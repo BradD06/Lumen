@@ -8,20 +8,25 @@ import 'package:http/http.dart' as http;
 
 import 'language.dart';
 import 'server_link.dart';
+import 'voice_design.dart';
 import 'voice_error.dart';
 
 /// Голос, который знает сервер (`GET /v1/voices`).
 final class VoiceInfo {
-  const VoiceInfo({required this.id, required this.name});
+  const VoiceInfo({required this.id, required this.name, this.custom = false});
 
   final String id;
   final String name;
 
-  @override
-  bool operator ==(Object other) => other is VoiceInfo && other.id == id && other.name == name;
+  /// Голос сделан в приложении по описанию: его можно убрать отсюда же.
+  final bool custom;
 
   @override
-  int get hashCode => Object.hash(id, name);
+  bool operator ==(Object other) =>
+      other is VoiceInfo && other.id == id && other.name == name && other.custom == custom;
+
+  @override
+  int get hashCode => Object.hash(id, name, custom);
 
   @override
   String toString() => 'VoiceInfo($id, $name)';
@@ -55,8 +60,99 @@ final class VoiceServer {
     return [
       for (final item in list)
         if (item is Map && item['id'] is String && item['name'] is String)
-          VoiceInfo(id: item['id'] as String, name: item['name'] as String),
+          VoiceInfo(
+            id: item['id'] as String,
+            name: item['name'] as String,
+            custom: item['custom'] == true,
+          ),
     ];
+  }
+
+  // ——— Голос по описанию ———
+
+  /// Варианты голоса бывают по 10 секунд wav: дольше обычного запроса.
+  static const variantTimeout = Duration(seconds: 60);
+
+  /// Можно ли делать голоса по описанию и что сервер делает сейчас. Старый сервер — [DesignInfo.outdated].
+  Future<DesignInfo> designInfo() async {
+    try {
+      final response = await _send(
+        () => _client.get(link.design, headers: _headers),
+        requestTimeout,
+      );
+      return DesignInfo.fromJson(_json(response));
+    } on VoiceError catch (error) {
+      if (error.status == 404) return DesignInfo.outdated;
+      rethrow;
+    }
+  }
+
+  /// Попросить три варианта голоса. [attempt] — «ещё три»: другие варианты того же описания.
+  Future<DesignJob> startDesign(String description, {int attempt = 0}) async {
+    final response = await _send(
+      () => _client.post(
+        link.design,
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode({'description': description, 'attempt': attempt}),
+      ),
+      requestTimeout,
+    );
+    return DesignJob.fromJson(_json(response)) ??
+        (throw const VoiceError(VoiceErrorKind.server, detail: 'сервер не принял описание'));
+  }
+
+  /// Как идут дела у просьбы.
+  Future<DesignJob> designStatus(String job) async {
+    final response = await _send(
+      () => _client.get(link.designJob(job), headers: _headers),
+      requestTimeout,
+    );
+    return DesignJob.fromJson(_json(response)) ??
+        (throw const VoiceError(VoiceErrorKind.server, detail: 'нет такого голоса'));
+  }
+
+  /// Звук варианта (wav), чтобы послушать.
+  Future<Uint8List> designVariant(String job, int variant) async {
+    final response = await _send(
+      () => _client.get(link.designJob(job, variant), headers: _headers),
+      variantTimeout,
+    );
+    if (response.bodyBytes.isEmpty) throw const VoiceError(VoiceErrorKind.noSound);
+    return response.bodyBytes;
+  }
+
+  /// Оставить вариант: он становится голосом сервера с именем [name].
+  Future<VoiceInfo> keepDesign(String job, int variant, {required String name}) async {
+    final response = await _send(
+      () => _client.post(
+        link.designJob(job, variant),
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode({'name': name}),
+      ),
+      requestTimeout,
+    );
+    final voice = switch (_json(response)) {
+      {'voice': {'id': final String id, 'name': final String name}} => VoiceInfo(
+        id: id,
+        name: name,
+        custom: true,
+      ),
+      _ => null,
+    };
+    return voice ?? (throw const VoiceError(VoiceErrorKind.server, detail: 'голос не сохранился'));
+  }
+
+  /// Убрать голос, сделанный в приложении.
+  Future<void> deleteVoice(String id) async {
+    await _send(() => _client.delete(link.voice(id), headers: _headers), requestTimeout);
+  }
+
+  static Object? _json(http.Response response) {
+    try {
+      return jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      return null;
+    }
   }
 
   /// Звук одной фразы (mp3 или wav).

@@ -222,3 +222,24 @@ class SettingsGroup extends StatelessWidget {
     ],
   );
 }
+
+/// Тихая кнопка-капсула с тонкой рамкой, рядом с [AccentButton].
+class QuietButton extends StatelessWidget {
+  const QuietButton({super.key, required this.label, this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    onPressed: onPressed,
+    style: OutlinedButton.styleFrom(
+      foregroundColor: Graphite.text,
+      minimumSize: const Size(0, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      shape: const StadiumBorder(),
+      side: const BorderSide(color: Graphite.glassBorder),
+    ),
+    child: Text(label),
+  );
+}

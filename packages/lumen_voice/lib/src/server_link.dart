@@ -26,5 +26,15 @@ final class ServerLink {
   Uri get speak => _at('/v1/speak');
   Uri get health => _at('/health');
 
+  /// Голос по описанию: `GET` — можно ли и что делается, `POST` — сделать.
+  Uri get design => _at('/v1/voices/design');
+
+  /// Состояние одной просьбы; с [variant] — звук варианта (`GET`) или «оставить» (`POST`).
+  Uri designJob(String job, [int? variant]) =>
+      _at('/v1/voices/design/$job${variant == null ? '' : '/$variant'}');
+
+  /// Один голос сервера (`DELETE` убирает сделанный в приложении).
+  Uri voice(String id) => _at('/v1/voices/$id');
+
   Uri _at(String path) => baseUrl.replace(path: '${baseUrl.path}$path');
 }

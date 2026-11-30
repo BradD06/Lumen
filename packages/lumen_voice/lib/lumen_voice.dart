@@ -11,5 +11,6 @@ export 'src/server_state.dart';
 export 'src/speech_alignment.dart';
 export 'src/speech_text.dart';
 export 'src/speech_timing.dart';
+export 'src/voice_design.dart';
 export 'src/voice_error.dart';
 export 'src/voice_server.dart';
