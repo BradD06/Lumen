@@ -130,4 +130,128 @@ void main() {
     await settings.forget();
     expect(store.values, isEmpty);
   });
+
+  group('голос по описанию', () {
+    http.Response json(Object body, [int status = 200]) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+    test('свои голоса помечены в списке', () async {
+      final server = VoiceServer(
+        link,
+        client: MockClient(
+          (_) async => json({
+            'voices': [
+              {'id': 'a', 'name': 'Бас', 'custom': false},
+              {'id': 'c', 'name': 'Мой', 'custom': true},
+            ],
+          }),
+        ),
+      );
+      expect(await server.voices(), const [
+        VoiceInfo(id: 'a', name: 'Бас'),
+        VoiceInfo(id: 'c', name: 'Мой', custom: true),
+      ]);
+    });
+
+    test('просьба, состояние, вариант и «оставить»', () async {
+      final seen = <String>[];
+      final server = VoiceServer(
+        link,
+        client: MockClient((request) async {
+          seen.add('${request.method} ${request.url.path}');
+          final path = request.url.path;
+          if (request.method == 'POST' && path == '/v1/voices/design') {
+            final body = jsonDecode(request.body) as Map;
+            expect(body, {'description': 'низкий бархатный', 'attempt': 1});
+            return json({'job': 'j1', 'state': 'working', 'step': 'Запускаю', 'variants': []}, 202);
+          }
+          if (path == '/v1/voices/design/j1') {
+            return json({
+              'job': 'j1',
+              'state': 'ready',
+              'variants': [1, 2, 3],
+              'total': 3,
+            });
+          }
+          if (request.method == 'GET' && path == '/v1/voices/design/j1/2') {
+            return http.Response.bytes([1, 2, 3], 200, headers: {'content-type': 'audio/wav'});
+          }
+          if (request.method == 'POST' && path == '/v1/voices/design/j1/2') {
+            expect(jsonDecode(request.body), {'name': 'Мой бас'});
+            return json({
+              'voice': {'id': 'c', 'name': 'Мой бас', 'custom': true},
+            });
+          }
+          if (request.method == 'DELETE' && path == '/v1/voices/c') return json({'ok': true});
+          return json({'error': 'нет'}, 404);
+        }),
+      );
+      final job = await server.startDesign('низкий бархатный', attempt: 1);
+      expect(job.id, 'j1');
+      expect(job.busy, isTrue);
+      expect(job.step, 'Запускаю');
+      final ready = await server.designStatus('j1');
+      expect(ready.state, DesignState.ready);
+      expect(ready.variants, [1, 2, 3]);
+      expect(await server.designVariant('j1', 2), [1, 2, 3]);
+      expect(
+        await server.keepDesign('j1', 2, name: 'Мой бас'),
+        const VoiceInfo(id: 'c', name: 'Мой бас', custom: true),
+      );
+      await server.deleteVoice('c');
+      expect(seen.last, 'DELETE /v1/voices/c');
+    });
+
+    test('старый сервер без голосов по описанию', () async {
+      final server = VoiceServer(
+        link,
+        client: MockClient((_) async => json({'error': 'Нет такой страницы'}, 404)),
+      );
+      final info = await server.designInfo();
+      expect(info.available, isFalse);
+      expect(info.reason, contains('Обновите'));
+    });
+
+    test('сервер занят другим голосом: ошибка с его текстом', () async {
+      final server = VoiceServer(
+        link,
+        client: MockClient((_) async => json({'error': 'Сервер уже делает голос.'}, 409)),
+      );
+      await expectLater(
+        server.startDesign('голос'),
+        throwsA(
+          isA<VoiceError>()
+              .having((e) => e.kind, 'kind', VoiceErrorKind.server)
+              .having((e) => e.detail, 'detail', 'Сервер уже делает голос.'),
+        ),
+      );
+    });
+
+    test('незаконченная просьба приходит вместе со сведениями', () async {
+      final server = VoiceServer(
+        link,
+        client: MockClient(
+          (_) async => json({
+            'available': true,
+            'reason': null,
+            'max_description': 400,
+            'job': {
+              'job': 'j9',
+              'state': 'working',
+              'step': 'Делаю',
+              'variants': [1],
+            },
+          }),
+        ),
+      );
+      final info = await server.designInfo();
+      expect(info.available, isTrue);
+      expect(info.maxDescription, 400);
+      expect(info.job?.id, 'j9');
+      expect(info.job?.variants, [1]);
+    });
+  });
 }

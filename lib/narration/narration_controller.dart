@@ -368,6 +368,29 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     notifyListeners();
   }
 
+  /// Сервер голоса для окна «Создать голос»; `null` — сервер не подключён.
+  VoiceServer? get voiceServer => _server;
+
+  /// На сервере появился голос, сделанный по описанию: список заново, и он сразу диктор.
+  Future<void> voiceAdded(VoiceInfo voice) async {
+    await refreshServer();
+    chooseVoice(_voices.firstWhere((v) => v.id == voice.id, orElse: () => voice));
+  }
+
+  /// Убрать голос, сделанный в приложении. Был диктором — дальше читает первый голос сервера.
+  /// `null` — получилось, иначе ошибка для окна.
+  Future<VoiceError?> removeVoice(VoiceInfo voice) async {
+    final server = _server;
+    if (server == null) return const VoiceError(VoiceErrorKind.notResponding);
+    try {
+      await server.deleteVoice(voice.id);
+    } on VoiceError catch (error) {
+      return error;
+    }
+    await refreshServer();
+    return null;
+  }
+
   /// Читать системным голосом, даже если сервер есть.
   void useSystemVoice() {
     _systemOnly = true;

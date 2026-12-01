@@ -8,6 +8,7 @@ import '../narration/narration_sheets.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'tab_page.dart';
+import 'voice_design_sheet.dart';
 
 /// «Голоса»: сервер голоса (ссылка из его окна) и голос диктора для всех книг.
 /// Озвученные заранее книги появятся здесь на этапе 8.
@@ -173,12 +174,12 @@ class _ServerCardState extends State<_ServerCard> {
                 label: _busy ? 'Проверяю…' : 'Подключить',
                 onPressed: _busy ? null : _connect,
               ),
-              _Quiet(label: 'Вставить ссылку', onPressed: _busy ? null : _paste),
-              if (link != null) _Quiet(label: 'Проверить', onPressed: _busy ? null : _check),
+              QuietButton(label: 'Вставить ссылку', onPressed: _busy ? null : _paste),
+              if (link != null) QuietButton(label: 'Проверить', onPressed: _busy ? null : _check),
               if (link != null)
-                _Quiet(label: 'Очистить озвучку', onPressed: _busy ? null : _clearCache),
+                QuietButton(label: 'Очистить озвучку', onPressed: _busy ? null : _clearCache),
               if (link != null)
-                _Quiet(
+                QuietButton(
                   label: 'Отключить',
                   onPressed: _busy
                       ? null
@@ -238,9 +239,10 @@ class _VoicesCard extends StatelessWidget {
           for (final voice in n.voices)
             _VoiceRow(
               title: voice.name,
-              subtitle: 'Голос Lumen',
+              subtitle: voice.custom ? 'Свой голос, сделан по описанию' : 'Голос Lumen',
               selected: !system && voice.id == n.voiceId,
               onTap: () => n.chooseVoice(voice),
+              onRemove: voice.custom ? () => _remove(context, voice) : null,
             ),
           _VoiceRow(
             title: 'Системный голос',
@@ -248,7 +250,68 @@ class _VoicesCard extends StatelessWidget {
             selected: system,
             onTap: n.voices.isEmpty ? null : n.useSystemVoice,
           ),
+          if (n.serverLink != null)
+            ListTile(
+              key: const Key('create-voice'),
+              leading: const Icon(Icons.add_rounded),
+              title: const Text('Создать голос'),
+              subtitle: const Text(
+                'Опишите словами, каким он должен быть: сервер сделает три варианта',
+                style: TextStyle(fontSize: 12, color: Graphite.textMuted),
+              ),
+              onTap: () => _create(context),
+            ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _create(BuildContext context) async {
+    final voice = await showVoiceDesign(context, narration);
+    if (voice == null || !context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text('Голос «${voice.name}» готов и читает книги')));
+  }
+
+  Future<void> _remove(BuildContext context, VoiceInfo voice) async {
+    final sure = await showGlassDialog<bool>(
+      context,
+      builder: (context) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Text(
+              'Убрать голос «${voice.name}»?',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const Text(
+              'Он пропадёт с сервера. Книги, которые он читал, продолжит другой голос.',
+              style: TextStyle(fontSize: 13, height: 1.4, color: Graphite.textMuted),
+            ),
+            Wrap(
+              spacing: 10,
+              children: [
+                AccentButton(label: 'Убрать', onPressed: () => Navigator.of(context).pop(true)),
+                QuietButton(label: 'Отмена', onPressed: () => Navigator.of(context).pop(false)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (sure != true) return;
+    final error = await narration.removeVoice(voice);
+    if (!context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          error == null
+              ? 'Голос «${voice.name}» убран'
+              : (error.detail.isNotEmpty ? error.detail : error.message),
+        ),
       ),
     );
   }
@@ -260,6 +323,7 @@ class _VoiceRow extends StatelessWidget {
     required this.subtitle,
     required this.selected,
     this.onTap,
+    this.onRemove,
   });
 
   final String title;
@@ -267,33 +331,28 @@ class _VoiceRow extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
 
+  /// Убрать голос: только у голосов, сделанных в приложении.
+  final VoidCallback? onRemove;
+
   @override
   Widget build(BuildContext context) => ListTile(
     selected: selected,
     selectedColor: Graphite.text,
     title: Text(title),
     subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: Graphite.textMuted)),
-    trailing: selected ? const Icon(Icons.check, size: 18) : null,
+    trailing: onRemove == null
+        ? (selected ? const Icon(Icons.check, size: 18) : null)
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) const Icon(Icons.check, size: 18),
+              IconButton(
+                tooltip: 'Убрать голос',
+                onPressed: onRemove,
+                icon: const Icon(Icons.delete_outline_rounded, size: 20),
+              ),
+            ],
+          ),
     onTap: onTap,
-  );
-}
-
-class _Quiet extends StatelessWidget {
-  const _Quiet({required this.label, this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => OutlinedButton(
-    onPressed: onPressed,
-    style: OutlinedButton.styleFrom(
-      foregroundColor: Graphite.text,
-      minimumSize: const Size(0, 48),
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      shape: const StadiumBorder(),
-      side: const BorderSide(color: Graphite.glassBorder),
-    ),
-    child: Text(label),
   );
 }
