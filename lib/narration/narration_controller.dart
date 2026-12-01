@@ -70,6 +70,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   static const _trackKey = 'narration.musicTrack';
   static const _voiceVolumeKey = 'narration.voiceVolume';
   static const _systemKey = 'narration.systemVoice';
+  static const _favoritesKey = 'voices.favorites';
+  static const _recentsKey = 'voices.recents';
 
   final Narrator narrator;
   final VoiceServerSettings _settings;
@@ -359,8 +361,33 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _prefs.setString(_voiceNameKey, voice.name);
   }
 
+  /// Голоса с сердечком (id через запятую в настройках).
+  Set<String> get favoriteVoices => _idList(_favoritesKey).toSet();
+
+  /// Голоса, которые недавно выбирали диктором: последний первым.
+  List<String> get recentVoices => _idList(_recentsKey);
+
+  List<String> _idList(String key) => [
+    for (final id in (_prefs.getString(key) ?? '').split(','))
+      if (id.isNotEmpty) id,
+  ];
+
+  /// Поставить или снять сердечко.
+  void toggleFavorite(String voiceId) {
+    final ids = favoriteVoices;
+    if (!ids.remove(voiceId)) ids.add(voiceId);
+    _prefs.setString(_favoritesKey, ids.join(','));
+    notifyListeners();
+  }
+
+  void _addRecent(String voiceId) {
+    final ids = [voiceId, ...recentVoices.where((id) => id != voiceId)].take(12);
+    _prefs.setString(_recentsKey, ids.join(','));
+  }
+
   /// Голос диктора для всех книг. Звучит со следующей фразы.
   void chooseVoice(VoiceInfo voice) {
+    _addRecent(voice.id);
     _rememberVoice(voice);
     _systemOnly = false;
     _prefs.setBool(_systemKey, false);
@@ -407,6 +434,19 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void startSleep(Duration after) => sleep.start(after);
   void sleepAtChapterEnd() => sleep.startEndOfChapter();
   void cancelSleep() => sleep.cancel();
+
+  /// Таймер из шторки плеера: минуты, `Duration.zero` — в конце главы, `null` — выключить.
+  void setSleep(Duration? after) => switch (after) {
+    null => cancelSleep(),
+    Duration.zero => sleepAtChapterEnd(),
+    final d => startSleep(d),
+  };
+
+  // ——— Вид читалки ———
+
+  /// Книга открыта пластинкой, а не текстом (Брэд, 01.12.2026); у каждой книги свой выбор.
+  bool vinylView(String bookId) => _prefs.getBool('reader.vinyl.$bookId') ?? false;
+  void setVinylView(String bookId, bool on) => _prefs.setBool('reader.vinyl.$bookId', on);
 
   // ——— Музыка ———
 

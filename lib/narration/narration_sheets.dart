@@ -1,4 +1,3 @@
-import 'package:lumen_player/lumen_player.dart';
 import 'package:lumen_voice/lumen_voice.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -40,50 +39,6 @@ Widget _row({
       : Text(subtitle, style: const TextStyle(fontSize: 12, color: Graphite.textMuted)),
   trailing: trailing ?? (selected ? const Icon(Icons.check, size: 18) : null),
   onTap: onTap,
-);
-
-/// Таймер сна: выключить, через 5–60 минут или в конце главы.
-Future<void> showSleepTimer(BuildContext context, NarrationController narration) => _sheet<void>(
-  context,
-  title: 'Таймер сна',
-  body: (context) => ListView(
-    shrinkWrap: true,
-    padding: const EdgeInsets.only(bottom: 10),
-    children: [
-      _row(
-        title: 'Выключен',
-        selected: !narration.sleep.isOn,
-        onTap: () {
-          narration.cancelSleep();
-          Navigator.of(context).pop();
-        },
-      ),
-      for (final after in SleepTimer.choices)
-        _row(
-          title: '${after.inMinutes} мин',
-          onTap: () {
-            narration.startSleep(after);
-            Navigator.of(context).pop();
-          },
-        ),
-      _row(
-        title: 'До конца главы',
-        selected: narration.sleep.endOfChapter,
-        onTap: () {
-          narration.sleepAtChapterEnd();
-          Navigator.of(context).pop();
-        },
-      ),
-      if (narration.sleep.remaining case final left?)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-          child: Text(
-            'Сейчас: пауза через ${left.inMinutes + 1} мин',
-            style: const TextStyle(fontSize: 12, color: Graphite.textMuted),
-          ),
-        ),
-    ],
-  ),
 );
 
 /// Голос диктора: голоса сервера и системный; если сервера нет или он молчит — почему.

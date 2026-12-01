@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart' hide TextRange;
 import 'package:flutter/services.dart' hide TextRange;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
+import 'package:lumen_voice/lumen_voice.dart' show SpeechBlock, SpeechPart, SpeechText;
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
 import '../library/book_transitions.dart';
@@ -15,7 +16,8 @@ import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
 import '../narration/narration_sheets.dart';
 import '../reader/narration_controls.dart';
-import '../reader/reading_panel.dart';
+import '../reader/player_sheet.dart';
+import '../reader/vinyl_view.dart';
 import '../shell/profile_button.dart';
 import '../shell/tabs.dart';
 import '../shell/app_shell.dart' show TabSwitcher;
@@ -235,6 +237,27 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
   /// Слово и предложение под голосом (места в главе) — их слушают абзацы.
   final _marks = ValueNotifier<_Marks?>(null);
 
+  /// Вид «Пластинка» вместо текста; у каждой книги свой.
+  var _vinyl = false;
+
+  /// Что показывает пластинка: звучащее предложение и следующее.
+  final _line = ValueNotifier<VinylLine?>(null);
+
+  /// Глава или вид сменились: открытая шторка плеера перестраивается.
+  final _screenChanged = ValueNotifier<int>(0);
+
+  Chapter? _sentencesChapter;
+  List<SpeechPart> _sentences = const [];
+
+  /// Предложения главы для пластинки; считаем один раз на главу.
+  List<SpeechPart> _sentencesOf(Chapter chapter) {
+    if (!identical(chapter, _sentencesChapter)) {
+      _sentencesChapter = chapter;
+      _sentences = SpeechText.parts(SpeechBlock.paragraphs(chapter.text, chapter.paragraphs));
+    }
+    return _sentences;
+  }
+
   /// Глава, которую голос читал в прошлый раз: голос перешёл к следующей — экран за ним.
   int? _narratedChapter;
 
@@ -244,7 +267,6 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
   double _bottomInset = 0;
 
   static const _column = 760.0;
-  static const _panelWidth = 680.0;
 
   List<Chapter> get _chapters => widget.book.chapters;
 
@@ -271,6 +293,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
         ..attachReader(widget.book.id)
         ..addListener(_onNarration);
       _narration.live.addListener(_onNarration);
+      _vinyl = _narration.vinylView(widget.book.id);
       _onNarration();
     }
   }
@@ -291,6 +314,8 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     _scroll.dispose();
     _progress.dispose();
     _marks.dispose();
+    _line.dispose();
+    _screenChanged.dispose();
     super.dispose();
   }
 
@@ -397,6 +422,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     _restoring = false;
     // Открытая глава сразу становится текущей.
     _save();
+    _updateLine();
   }
 
   void _go(int index, {bool byVoice = false}) {
@@ -408,6 +434,52 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     _progress.value = 0;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     _restore();
+    _screenChanged.value++;
+  }
+
+  /// Переключить «Текст» / «Пластинка» и запомнить для этой книги.
+  void _setVinyl(bool on) {
+    if (on == _vinyl) return;
+    _narration.setVinylView(widget.book.id, on);
+    setState(() => _vinyl = on);
+    _updateLine();
+    _screenChanged.value++;
+  }
+
+  /// Предложение для пластинки: то, что звучит, а без голоса — на месте чтения.
+  void _updateLine() {
+    if (!mounted) return;
+    final chapter = _chapters[_index];
+    final sentences = _sentencesOf(chapter);
+    final marks = _marks.value;
+    final text = chapter.text;
+    String? nextAfter(int end) {
+      final i = SpeechText.indexOf(end, sentences);
+      if (i == null) return null;
+      final next = sentences[i];
+      return next.start >= end ? next.raw.trim() : null;
+    }
+
+    final sentence = marks?.sentence;
+    if (sentence != null && sentence.end <= text.length) {
+      final word = marks?.word;
+      _line.value = VinylLine(
+        sentence: sentence.of(text),
+        word: word == null || word.start < sentence.start || word.end > sentence.end
+            ? null
+            : TextRange(word.start - sentence.start, word.length),
+        next: nextAfter(sentence.end),
+      );
+      return;
+    }
+    final at = offsetOfPlace(chapter, _placeNow() ?? _places.places[_index]);
+    final i = SpeechText.indexOf(at, sentences);
+    if (i == null) {
+      _line.value = null;
+      return;
+    }
+    final part = sentences[i];
+    _line.value = VinylLine(sentence: part.raw.trim(), next: nextAfter(part.end));
   }
 
   void _seek(double fraction) {
@@ -439,7 +511,25 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     _narratedChapter = sameBook ? n.chapterIndex : null;
     final narrated = _narrated;
     final s = n.state;
-    final view = NarrationView(
+    final view = _viewNow();
+    if (view != _view) setState(() => _view = view);
+    final marks = narrated && (s.word != null || s.sentence != null)
+        ? _Marks(word: s.word, sentence: s.sentence)
+        : null;
+    if (marks != _marks.value) {
+      _marks.value = marks;
+      if (marks != null && s.playing) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _followVoice());
+      }
+      if (_vinyl) _updateLine();
+    }
+  }
+
+  NarrationView _viewNow() {
+    final n = _narration;
+    final narrated = _narrated;
+    final s = n.state;
+    return NarrationView(
       playing: narrated && s.playing,
       loading: narrated && s.playing && s.loading,
       speed: n.speed,
@@ -451,16 +541,6 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       sleepTimer: n.sleep.remaining ?? (n.sleep.endOfChapter ? Duration.zero : null),
       notice: narrated ? _noticeOf(n) : null,
     );
-    if (view != _view) setState(() => _view = view);
-    final marks = narrated && (s.word != null || s.sentence != null)
-        ? _Marks(word: s.word, sentence: s.sentence)
-        : null;
-    if (marks != _marks.value) {
-      _marks.value = marks;
-      if (marks != null && s.playing) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _followVoice());
-      }
-    }
   }
 
   static String? _noticeOf(NarrationController n) {
@@ -601,58 +681,37 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       previousPhrase: here ? n.previousPhrase : null,
       nextPhrase: here ? n.nextPhrase : null,
       speed: n.setSpeed,
-      sleepTimer: () => showSleepTimer(context, n),
+      sleep: n.setSleep,
       voice: () => showVoicePicker(context, n, openServer: _openServer),
       music: n.setMusic,
       musicVolume: n.setMusicVolume,
       voiceVolume: n.setVoiceVolume,
       musicTrack: (i) => n.setTrack(MusicTrack.values[i]),
-      chapters: _pickChapter,
-      textLook: _soon,
     );
   }
 
   /// «Подключить сервер» из окна голоса: вкладка «Голоса» (книга в библиотеке остаётся).
-  void _openServer() => TabSwitcher.of(context)(AppTab.voices);
-
-  // «Вид текста» — этап 5.
-  static void _soon() {}
-
-  Future<void> _pickChapter() async {
-    final picked = await showGlassDialog<int>(
-      context,
-      maxHeight: 520,
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 18, 20, 8),
-            child: Text('Главы', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-          ),
-          Flexible(
-            child: ListView.builder(
-              shrinkWrap: true,
-              padding: const EdgeInsets.only(bottom: 10),
-              itemCount: _chapters.length,
-              itemBuilder: (context, i) => ListTile(
-                selected: i == _index,
-                selectedColor: Graphite.text,
-                selectedTileColor: Graphite.islandOn,
-                leading: Text(
-                  '${i + 1}',
-                  style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
-                ),
-                title: Text(_chapters[i].title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                onTap: () => Navigator.of(context).pop(i),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (picked != null) _go(picked);
+  void _openServer() {
+    Navigator.of(context, rootNavigator: true).popUntil((route) => route is! RawDialogRoute);
+    TabSwitcher.of(context)(AppTab.voices);
   }
+
+  /// Шторка плеера: всё, что не поместилось в капсулу.
+  void _openSheet() => showPlayerSheet(
+    context,
+    changes: Listenable.merge([_narration, _narration.live, _progress, _screenChanged]),
+    data: () => PlayerSheetData(
+      view: _viewNow(),
+      actions: _actions,
+      chapters: [for (final c in _chapters) c.title],
+      chapter: _index,
+      progress: _progress.value,
+      vinyl: _vinyl,
+      onSeek: _seek,
+      onChapter: _go,
+      onVinyl: _setVinyl,
+    ),
+  );
 
   bool _onScroll(ScrollNotification n) {
     // Читатель сам начал листать — место больше не держим.
@@ -683,15 +742,48 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     _topInset = _ChapterHeader.heightOf(context) + _ChapterHeader._fade + 4;
     // Абзацы и иллюстрации по порядку; считаем один раз на главу.
     final items = _itemsOf(chapter);
-    // Плеер — полоса во всю ширину у низа окна (остров в книге спрятан).
+    // Плеер — узкая капсула у низа окна (остров в книге спрятан).
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final panelInset = safeBottom > 0 ? safeBottom : 12.0;
-    final panelWidth = (MediaQuery.sizeOf(context).width - 24).clamp(0.0, _panelWidth);
-    // Строка прогресса 44 + блок озвучки + отступы: последние строки встают
-    // целиком над плеером, вместе с его стеклянной кромкой.
-    final textBottom =
-        panelInset + 12 + 44 + NarrationControls.heightFor(panelWidth) + ReadingPanel.fade + 12;
+    final capsuleBottom = (safeBottom > 0 ? safeBottom : 0) + 16.0;
+    final capsule = PlayerCapsule.heightOf(line: !_vinyl);
+    // Последние строки встают целиком над капсулой.
+    final textBottom = capsuleBottom + capsule + 16;
     _bottomInset = textBottom;
+    final list = NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _onMetrics(n.metrics),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: ListView.builder(
+          // Новая глава — новый список, без следов прошлой прокрутки.
+          key: ValueKey(_index),
+          controller: _scroll,
+          // Сверху место под шапку вместе с её стеклянной кромкой: в начале
+          // главы ничего не размыто, при прокрутке текст уходит под шапку.
+          padding: EdgeInsets.fromLTRB(20, _topInset, 20, textBottom),
+          itemCount: items.length,
+          itemBuilder: (context, i) {
+            return _ItemSlot(
+              index: i,
+              built: _built,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _column),
+                  child: switch (items[i]) {
+                    final ParagraphItem item => _NarratedParagraph(
+                      item: item,
+                      range: chapter.paragraphs[item.index],
+                      marks: _marks,
+                      onTap: _readFrom,
+                    ),
+                    final item => ChapterItemView(item: item),
+                  },
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
     return CallbackShortcuts(
       bindings: {
         // ⌥← / ⌥→ (Alt на Windows) — соседняя глава.
@@ -702,7 +794,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       // Свой фокус, чтобы клавиши экрана работали; ⌘1…⌘5 окна выше по дереву.
       child: Focus(
         autofocus: true,
-        // Уходя к списку глав, сразу запоминаем место: список покажет его.
+        // Уходя из книги, сразу запоминаем место.
         child: PopScope<Object?>(
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) _save();
@@ -711,74 +803,58 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
             type: MaterialType.transparency,
             child: Stack(
               children: [
+                // Текст строится и в виде «Пластинка» (невидимым): по нему считается
+                // место, он едет за голосом и сразу на месте, когда вернёшься к тексту.
                 Positioned.fill(
-                  child: NotificationListener<ScrollMetricsNotification>(
-                    onNotification: (n) => _onMetrics(n.metrics),
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: _onScroll,
-                      child: ListView.builder(
-                        // Новая глава — новый список, без следов прошлой прокрутки.
-                        key: ValueKey(_index),
-                        controller: _scroll,
-                        // Сверху место под шапку вместе с её стеклянной кромкой: в начале
-                        // главы ничего не размыто, при прокрутке текст уходит под шапку.
-                        padding: EdgeInsets.fromLTRB(20, _topInset, 20, textBottom),
-                        itemCount: items.length,
-                        itemBuilder: (context, i) {
-                          return _ItemSlot(
-                            index: i,
-                            built: _built,
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: _column),
-                                child: switch (items[i]) {
-                                  final ParagraphItem item => _NarratedParagraph(
-                                    item: item,
-                                    range: chapter.paragraphs[item.index],
-                                    marks: _marks,
-                                    onTap: _readFrom,
-                                  ),
-                                  final item => ChapterItemView(item: item),
-                                },
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                  child: Offstage(offstage: _vinyl, child: list),
+                ),
+                if (_vinyl)
+                  Positioned.fill(
+                    child: VinylView(
+                      book: widget.book,
+                      line: _line,
+                      progress: _progress,
+                      playing: _view.playing,
+                      onToggle: _playPause,
+                      top: _ChapterHeader.heightOf(context),
+                      bottom: textBottom,
                     ),
                   ),
-                ),
                 Positioned(
                   left: 0,
                   right: 0,
                   top: 0,
                   child: _ChapterHeader(
-                    bookTitle: widget.book.title,
                     chapterTitle: chapter.title,
                     column: _column,
+                    vinyl: _vinyl,
+                    onVinyl: _setVinyl,
                   ),
                 ),
+                // Текст, уходящий под капсулу, размывается и тает.
+                if (!_vinyl)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: capsuleBottom + capsule / 2 + _ChapterHeader._fade,
+                    child: const FadingGlass(
+                      fadeEdge: AxisDirection.up,
+                      fade: _ChapterHeader._fade,
+                    ),
+                  ),
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 0,
+                  bottom: capsuleBottom,
                   child: Center(
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _progress,
-                      // Блок озвучки строится один раз на кадр экрана, а не на каждый
-                      // шаг прокрутки: прогресс меняется 60 раз в секунду.
-                      child: NarrationControls(view: _view, actions: _actions),
-                      builder: (context, value, controls) => ReadingPanel(
-                        title: _view.notice ?? 'Глава ${_index + 1} из ${_chapters.length}',
-                        trailing: '${(value * 100).round()} %',
-                        value: value,
-                        onSeek: _seek,
-                        onPrevious: _index > 0 ? () => _go(_index - 1) : null,
-                        onNext: _index < _chapters.length - 1 ? () => _go(_index + 1) : null,
-                        maxWidth: _panelWidth,
-                        bottomInset: panelInset,
-                        controls: controls,
-                      ),
+                    child: PlayerCapsule(
+                      view: _view,
+                      actions: _actions,
+                      onOpen: _openSheet,
+                      progress: _vinyl ? null : _progress,
+                      onPreviousChapter: _index > 0 ? () => _go(_index - 1) : null,
+                      onNextChapter: _index < _chapters.length - 1 ? () => _go(_index + 1) : null,
                     ),
                   ),
                 ),
@@ -940,18 +1016,24 @@ class _ItemSlotState extends State<_ItemSlot> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Шапка текста главы, закреплённая сверху (Брэд, 27.11.2026): «Назад» в строке
-/// с кружком профиля, название книги и главы по центру экрана. Под шапкой
-/// жидкое стекло: текст, уходящий под неё при прокрутке, размывается, а нижний
-/// край стекла плавно сходит на нет.
+/// Шапка главы, закреплённая сверху (Брэд, 01.12.2026, минимализм со стеклом):
+/// «Назад» в тонком стеклянном кружке на месте профиля, название главы по центру,
+/// справа такой же кружок — «Текст» / «Пластинка». В виде «Текст» под шапкой
+/// жидкое стекло: уходящий под неё текст размывается.
 class _ChapterHeader extends StatelessWidget {
-  const _ChapterHeader({required this.bookTitle, required this.chapterTitle, required this.column});
+  const _ChapterHeader({
+    required this.chapterTitle,
+    required this.column,
+    required this.vinyl,
+    required this.onVinyl,
+  });
 
-  final String bookTitle;
   final String chapterTitle;
 
-  /// Ширина колонки текста: «Назад» стоит по её левому краю, когда окно широкое.
+  /// Ширина колонки текста: кнопки стоят по её краям, когда окно широкое.
   final double column;
+  final bool vinyl;
+  final ValueChanged<bool> onVinyl;
 
   /// Высота строки кнопок вместе с отступом сверху (под ней начинается текст).
   static double heightOf(BuildContext context) => _top(context) + _bar + _gap;
@@ -967,24 +1049,24 @@ class _ChapterHeader extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final height = heightOf(context);
     // «Назад» на месте кружка профиля (профиль в книге скрыт), а в широком
-    // окне — по левому краю колонки текста.
-    final backLeft = 20 + ((width - 40 - column).clamp(0, double.infinity) / 2);
-    // Название по центру экрана: поля с двух сторон одинаковые, чтобы не наехать на «Назад».
-    final side = backLeft + _bar + 12;
+    // окне — по краю колонки текста; «Текст / Пластинка» — у правого края так же.
+    final edge = 20 + ((width - 40 - column).clamp(0, double.infinity) / 2);
+    // Название по центру экрана: поля с двух сторон одинаковые.
+    final side = edge + _bar + 12;
     return SizedBox(
       height: height + _fade,
       child: Stack(
         children: [
-          // Стекло: сильное размытие под шапкой и всё слабее в полосе снизу.
-          const Positioned.fill(
-            child: FadingGlass(fadeEdge: AxisDirection.down, fade: _fade),
-          ),
+          if (!vinyl)
+            const Positioned.fill(
+              child: FadingGlass(fadeEdge: AxisDirection.down, fade: _fade),
+            ),
           Positioned(
-            left: backLeft,
+            left: edge,
             top: _top(context),
-            child: GlassIconButton(
-              icon: Icons24.back,
+            child: _CircleButton(
               label: 'Назад',
+              icon: PlayerPaths.back,
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
@@ -993,30 +1075,64 @@ class _ChapterHeader extends StatelessWidget {
             right: side,
             top: _top(context),
             height: _bar,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  bookTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12, color: Graphite.textMuted),
+            child: Center(
+              child: Text(
+                chapterTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: Graphite.textMuted,
                 ),
-                Text(
-                  chapterTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                ),
-              ],
+              ),
+            ),
+          ),
+          Positioned(
+            right: edge,
+            top: _top(context),
+            child: _CircleButton(
+              // Кружок показывает, куда переключит.
+              label: vinyl ? 'Текст' : 'Пластинка',
+              icon: vinyl ? PlayerPaths.lines : PlayerPaths.disc,
+              onPressed: () => onVinyl(!vinyl),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Кнопка шапки: иконка в тонком стеклянном кружке 44 pt.
+class _CircleButton extends StatelessWidget {
+  const _CircleButton({required this.label, required this.icon, required this.onPressed});
+
+  final String label;
+  final String icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: label,
+    child: Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: HairlineGlass(
+        radius: 22,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: SizedBox.square(
+            dimension: 44,
+            child: Center(child: PlayerIcon(icon, size: 20, color: Graphite.textMuted)),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Стеклянная плашка «подпись / значение» (Формат, Глав, Звука).

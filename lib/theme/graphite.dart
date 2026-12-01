@@ -31,6 +31,10 @@ abstract final class Graphite {
   static const glassHighlight = Color(0x38FFFFFF); // .22
   static const glassShadow = Color(0x47000000); // .28
 
+  /// Тонкое стекло читалки (Брэд, 01.12.2026): едва заметная заливка и волосяная кромка.
+  static const hairlineFill = Color(0x0DFFFFFF); // .05
+  static const hairlineBorder = Color(0x1FFFFFFF); // .12
+
   // Остров.
   static const islandFill = Color(0x61282838); // rgba(40,40,56,.38)
   static const islandBorder = Color(0x2EFFFFFF); // .18

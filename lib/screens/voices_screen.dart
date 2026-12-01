@@ -5,24 +5,41 @@ import 'package:material_ui/material_ui.dart';
 import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
 import '../narration/narration_sheets.dart';
+import '../narration/voice_preview.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'tab_page.dart';
-import 'voice_design_sheet.dart';
+import 'voice_gallery.dart';
 
-/// «Голоса»: сервер голоса (ссылка из его окна) и голос диктора для всех книг.
-/// Озвученные заранее книги появятся здесь на этапе 8.
-class VoicesScreen extends StatelessWidget {
+/// «Голоса»: цветные карточки и список голосов сервера (`VoiceGallery`), «Создать голос»
+/// и сервер голоса (ссылка из его окна). Без сервера его карточка стоит первой.
+class VoicesScreen extends StatefulWidget {
   const VoicesScreen({super.key});
+
+  @override
+  State<VoicesScreen> createState() => _VoicesScreenState();
+}
+
+class _VoicesScreenState extends State<VoicesScreen> {
+  VoicePreview? _preview;
+
+  @override
+  void dispose() {
+    _preview?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
+    final preview = _preview ??= VoicePreview(n);
+    final connected = n.serverLink != null;
     return TabPage(
       title: 'Голоса',
       children: [
-        _ServerCard(narration: n),
-        _VoicesCard(narration: n),
+        if (!connected) _ServerCard(narration: n),
+        VoiceGallery(narration: n, preview: preview),
+        if (connected) _ServerCard(narration: n),
       ],
     );
   }
@@ -205,154 +222,4 @@ class _ServerCardState extends State<_ServerCard> {
       ),
     );
   }
-}
-
-class _VoicesCard extends StatelessWidget {
-  const _VoicesCard({required this.narration});
-
-  final NarrationController narration;
-
-  @override
-  Widget build(BuildContext context) {
-    final n = narration;
-    final system = n.systemOnly || n.voices.isEmpty;
-    return Glass(
-      radius: 22,
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(18, 8, 18, 4),
-            child: Text(
-              'Голос диктора',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(18, 0, 18, 6),
-            child: Text(
-              'Один диктор на всю книгу: персонажей он различает интонацией.',
-              style: TextStyle(fontSize: 13, color: Graphite.textMuted),
-            ),
-          ),
-          for (final voice in n.voices)
-            _VoiceRow(
-              title: voice.name,
-              subtitle: voice.custom ? 'Свой голос, сделан по описанию' : 'Голос Lumen',
-              selected: !system && voice.id == n.voiceId,
-              onTap: () => n.chooseVoice(voice),
-              onRemove: voice.custom ? () => _remove(context, voice) : null,
-            ),
-          _VoiceRow(
-            title: 'Системный голос',
-            subtitle: 'Голос устройства, без сервера',
-            selected: system,
-            onTap: n.voices.isEmpty ? null : n.useSystemVoice,
-          ),
-          if (n.serverLink != null)
-            ListTile(
-              key: const Key('create-voice'),
-              leading: const Icon(Icons.add_rounded),
-              title: const Text('Создать голос'),
-              subtitle: const Text(
-                'Опишите словами, каким он должен быть: сервер сделает три варианта',
-                style: TextStyle(fontSize: 12, color: Graphite.textMuted),
-              ),
-              onTap: () => _create(context),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _create(BuildContext context) async {
-    final voice = await showVoiceDesign(context, narration);
-    if (voice == null || !context.mounted) return;
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text('Голос «${voice.name}» готов и читает книги')));
-  }
-
-  Future<void> _remove(BuildContext context, VoiceInfo voice) async {
-    final sure = await showGlassDialog<bool>(
-      context,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [
-            Text(
-              'Убрать голос «${voice.name}»?',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const Text(
-              'Он пропадёт с сервера. Книги, которые он читал, продолжит другой голос.',
-              style: TextStyle(fontSize: 13, height: 1.4, color: Graphite.textMuted),
-            ),
-            Wrap(
-              spacing: 10,
-              children: [
-                AccentButton(label: 'Убрать', onPressed: () => Navigator.of(context).pop(true)),
-                QuietButton(label: 'Отмена', onPressed: () => Navigator.of(context).pop(false)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-    if (sure != true) return;
-    final error = await narration.removeVoice(voice);
-    if (!context.mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          error == null
-              ? 'Голос «${voice.name}» убран'
-              : (error.detail.isNotEmpty ? error.detail : error.message),
-        ),
-      ),
-    );
-  }
-}
-
-class _VoiceRow extends StatelessWidget {
-  const _VoiceRow({
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    this.onTap,
-    this.onRemove,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  /// Убрать голос: только у голосов, сделанных в приложении.
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    selected: selected,
-    selectedColor: Graphite.text,
-    title: Text(title),
-    subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: Graphite.textMuted)),
-    trailing: onRemove == null
-        ? (selected ? const Icon(Icons.check, size: 18) : null)
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (selected) const Icon(Icons.check, size: 18),
-              IconButton(
-                tooltip: 'Убрать голос',
-                onPressed: onRemove,
-                icon: const Icon(Icons.delete_outline_rounded, size: 20),
-              ),
-            ],
-          ),
-    onTap: onTap,
-  );
 }

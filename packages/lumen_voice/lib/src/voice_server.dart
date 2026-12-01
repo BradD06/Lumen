@@ -13,20 +13,27 @@ import 'voice_error.dart';
 
 /// Голос, который знает сервер (`GET /v1/voices`).
 final class VoiceInfo {
-  const VoiceInfo({required this.id, required this.name, this.custom = false});
+  const VoiceInfo({required this.id, required this.name, this.custom = false, this.about = ''});
 
   final String id;
   final String name;
+
+  /// Короткая подпись: каким голос задуман («Низкий и весомый…»). Пусто — сервер не сказал.
+  final String about;
 
   /// Голос сделан в приложении по описанию: его можно убрать отсюда же.
   final bool custom;
 
   @override
   bool operator ==(Object other) =>
-      other is VoiceInfo && other.id == id && other.name == name && other.custom == custom;
+      other is VoiceInfo &&
+      other.id == id &&
+      other.name == name &&
+      other.custom == custom &&
+      other.about == about;
 
   @override
-  int get hashCode => Object.hash(id, name, custom);
+  int get hashCode => Object.hash(id, name, custom, about);
 
   @override
   String toString() => 'VoiceInfo($id, $name)';
@@ -64,6 +71,7 @@ final class VoiceServer {
             id: item['id'] as String,
             name: item['name'] as String,
             custom: item['custom'] == true,
+            about: item['about'] is String ? (item['about'] as String).trim() : '',
           ),
     ];
   }
@@ -132,11 +140,16 @@ final class VoiceServer {
       requestTimeout,
     );
     final voice = switch (_json(response)) {
-      {'voice': {'id': final String id, 'name': final String name}} => VoiceInfo(
-        id: id,
-        name: name,
-        custom: true,
-      ),
+      {
+        'voice':
+            {'id': final String id, 'name': final String name} && final Map<Object?, Object?> v,
+      } =>
+        VoiceInfo(
+          id: id,
+          name: name,
+          custom: true,
+          about: v['about'] is String ? v['about'] as String : '',
+        ),
       _ => null,
     };
     return voice ?? (throw const VoiceError(VoiceErrorKind.server, detail: 'голос не сохранился'));
