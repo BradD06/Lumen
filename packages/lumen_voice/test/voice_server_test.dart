@@ -105,6 +105,36 @@ void main() {
     }
   });
 
+  test('фраза готовится дольше ожидания, а сервер на связи — «Фраза ещё готовится»', () async {
+    Future<VoiceError> timedOut({required bool healthy}) async {
+      final server = VoiceServer(
+        link,
+        speakWait: const Duration(milliseconds: 50),
+        isOnline: () async => true,
+        client: MockClient((request) async {
+          if (request.url.path == '/health') {
+            if (!healthy) throw const SocketException('нет связи');
+            return http.Response('{"ok": true}', 200);
+          }
+          await Future<void>.delayed(const Duration(seconds: 1));
+          return http.Response.bytes([1], 200);
+        }),
+      );
+      try {
+        await server.speak('Порядок, хаос.', voice: 'trained');
+      } on VoiceError catch (e) {
+        return e;
+      }
+      fail('ошибки не было');
+    }
+
+    final slow = await timedOut(healthy: true);
+    expect(slow.kind, VoiceErrorKind.slow);
+    expect(slow.isTemporary, isTrue);
+    expect(slow.state, ServerState.connected);
+    expect((await timedOut(healthy: false)).kind, VoiceErrorKind.notResponding);
+  });
+
   test('ключ кеша зависит от сервера, голоса, языка и текста', () {
     final server = VoiceServer(link);
     final other = VoiceServer(ServerLink.parse('https://other.example/')!);
