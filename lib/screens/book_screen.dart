@@ -853,6 +853,8 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
                       actions: _actions,
                       onOpen: _openSheet,
                       progress: _vinyl ? null : _progress,
+                      onPreviousChapter: _index > 0 ? () => _go(_index - 1) : null,
+                      onNextChapter: _index < _chapters.length - 1 ? () => _go(_index + 1) : null,
                     ),
                   ),
                 ),

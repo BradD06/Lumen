@@ -42,8 +42,8 @@ class PlayerSheetData {
   final ValueChanged<bool>? onVinyl;
 }
 
-/// Плеер внизу читалки (Брэд, 01.12.2026): узкая капсула из тонкого стекла,
-/// в ней только предыдущая фраза, пауза и следующая. Чёрточка сверху — потянуть
+/// Плеер внизу читалки (Брэд, 01.12.2026): узкая капсула из тонкого стекла:
+/// −15 с, предыдущая глава, пауза, следующая глава, +15 с. Чёрточка сверху — потянуть
 /// вверх (или нажать): открывается шторка со всем остальным. В виде «Текст» под
 /// кнопками тонкая янтарная линия прогресса главы.
 class PlayerCapsule extends StatelessWidget {
@@ -53,11 +53,17 @@ class PlayerCapsule extends StatelessWidget {
     required this.actions,
     required this.onOpen,
     this.progress,
+    this.onPreviousChapter,
+    this.onNextChapter,
   });
 
   final NarrationView view;
   final NarrationActions actions;
   final VoidCallback onOpen;
+
+  /// Соседние главы; `null` — кнопка погашена (первая или последняя глава).
+  final VoidCallback? onPreviousChapter;
+  final VoidCallback? onNextChapter;
 
   /// Прогресс главы; `null` — без линии (у пластинки он на кольце).
   final ValueListenable<double>? progress;
@@ -75,7 +81,7 @@ class PlayerCapsule extends StatelessWidget {
       },
       child: HairlineGlass(
         radius: 30,
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -94,11 +100,16 @@ class PlayerCapsule extends StatelessWidget {
             ),
             Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: 22,
+              spacing: 8,
               children: [
                 PlayerButton(
-                  label: 'Предыдущая фраза',
-                  onPressed: actions.previousPhrase,
+                  label: 'Назад на 15 секунд',
+                  onPressed: actions.back15,
+                  child: const PlayerIcon(PlayerPaths.back15, size: 20),
+                ),
+                PlayerButton(
+                  label: 'Предыдущая глава',
+                  onPressed: onPreviousChapter,
                   child: const PlayerIcon(PlayerPaths.previous, size: 18, filled: true),
                 ),
                 PlayPauseButton(
@@ -108,9 +119,14 @@ class PlayerCapsule extends StatelessWidget {
                   size: 48,
                 ),
                 PlayerButton(
-                  label: 'Следующая фраза',
-                  onPressed: actions.nextPhrase,
+                  label: 'Следующая глава',
+                  onPressed: onNextChapter,
                   child: const PlayerIcon(PlayerPaths.next, size: 18, filled: true),
+                ),
+                PlayerButton(
+                  label: 'Вперёд на 15 секунд',
+                  onPressed: actions.forward15,
+                  child: const PlayerIcon(PlayerPaths.forward15, size: 20),
                 ),
               ],
             ),
@@ -118,7 +134,7 @@ class PlayerCapsule extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: SizedBox(
-                  width: 190,
+                  width: 230,
                   child: ValueListenableBuilder<double>(
                     valueListenable: progress,
                     builder: (context, value, _) => _Line(value: value),

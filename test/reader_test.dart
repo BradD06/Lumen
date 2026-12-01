@@ -196,22 +196,34 @@ void main() {
     addTearDown(tester.view.reset);
     await _openChapter(tester, 'Глава 2');
 
-    // Остров спрятан; в капсуле только фраза назад, пауза и фраза вперёд.
+    // Остров спрятан; в капсуле −15 с, главы, пауза и +15 с.
     expect(find.byType(NavIsland).hitTestable(), findsNothing);
     final capsule = _rect(tester, find.byType(PlayerCapsule));
     expect(capsule.center.dx, closeTo(195, 1));
-    expect(capsule.width, lessThan(300));
-    for (final label in ['Предыдущая фраза', 'Слушать  Пробел', 'Следующая фраза']) {
-      expect(find.byTooltip(label), findsOneWidget, reason: label);
-    }
-    expect(find.byTooltip('Назад на 15 секунд'), findsNothing);
+    expect(capsule.width, lessThan(340));
+    final labels = [
+      'Назад на 15 секунд',
+      'Предыдущая глава',
+      'Слушать  Пробел',
+      'Следующая глава',
+      'Вперёд на 15 секунд',
+    ];
+    final xs = [for (final l in labels) tester.getCenter(find.byTooltip(l)).dx];
+    expect(xs, orderedEquals([...xs]..sort()));
+    expect(find.byTooltip('Следующая фраза'), findsNothing);
+
+    // Кнопки капсулы листают главы.
+    await tester.tap(find.byTooltip('Следующая глава'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Предыдущая глава'));
+    await tester.pumpAndSettle();
     // Стекло под шапкой и под капсулой: уходящий текст размывается.
     expect(find.byType(FadingGlass), findsNWidgets(2));
 
     await _openSheet(tester);
     expect(find.text('Глава 2 из 3'), findsOneWidget);
     expect(find.text('0 %'), findsOneWidget);
-    for (final label in ['Назад на 15 секунд', 'Вперёд на 15 секунд']) {
+    for (final label in ['Предыдущая фраза', 'Следующая фраза']) {
       expect(find.byTooltip(label), findsOneWidget, reason: label);
     }
     await tester.tap(find.text('Главы'));

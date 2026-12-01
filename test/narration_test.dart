@@ -50,7 +50,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(_highlighted(tester), isTrue);
     // Кнопки перемотки работают, когда глава играет.
-    await tester.tap(find.byTooltip('Следующая фраза'));
+    await tester.tap(find.byTooltip('Вперёд на 15 секунд'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byTooltip('Пауза  Пробел'), findsOneWidget);
 
