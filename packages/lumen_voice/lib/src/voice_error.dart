@@ -9,6 +9,10 @@ enum VoiceErrorKind {
   /// Нет сети вообще.
   noInternet,
 
+  /// Сервер на связи, но фраза озвучивается дольше, чем телефон ждёт ответа. Сервер её
+  /// доделает и положит в кэш, повтор заберёт готовую.
+  slow,
+
   /// Сервер ответил, но ключ не подошёл (401, 403).
   wrongKey,
 
@@ -37,7 +41,10 @@ final class VoiceError implements Exception {
   /// Сбой, который проходит сам: сеть моргнула, сервер занят или перезапускается.
   /// Голос ждёт и пробует снова, а не сразу уходит на системный.
   bool get isTemporary => switch (kind) {
-    VoiceErrorKind.notResponding || VoiceErrorKind.noInternet || VoiceErrorKind.starting => true,
+    VoiceErrorKind.notResponding ||
+    VoiceErrorKind.noInternet ||
+    VoiceErrorKind.starting ||
+    VoiceErrorKind.slow => true,
     _ => false,
   };
 
@@ -46,6 +53,7 @@ final class VoiceError implements Exception {
     VoiceErrorKind.noInternet => ServerState.noInternet,
     VoiceErrorKind.wrongKey => ServerState.wrongKey,
     VoiceErrorKind.badAddress => ServerState.notSet,
+    VoiceErrorKind.slow => ServerState.connected,
     _ => ServerState.notResponding,
   };
 
@@ -53,6 +61,7 @@ final class VoiceError implements Exception {
   String get title => switch (kind) {
     VoiceErrorKind.notResponding => 'Сервер не отвечает',
     VoiceErrorKind.noInternet => 'Нет интернета',
+    VoiceErrorKind.slow => 'Фраза ещё готовится',
     VoiceErrorKind.wrongKey => 'Ключ не подходит',
     VoiceErrorKind.starting => 'Голос запускается',
     VoiceErrorKind.badAddress => 'Нет адреса сервера',
@@ -66,6 +75,8 @@ final class VoiceError implements Exception {
       'Сервер голоса не отвечает. Проверьте, что он запущен и доступен из этой сети.',
     VoiceErrorKind.noInternet =>
       'Нет подключения к интернету. Голос вернётся сам, когда сеть появится.',
+    VoiceErrorKind.slow =>
+      'Сервер на связи, но эта фраза озвучивается дольше обычного. Жду её, голос продолжит сам.',
     VoiceErrorKind.wrongKey =>
       'Ключ не подходит. Вставьте ссылку с ключом из окна сервера целиком.',
     VoiceErrorKind.starting => 'Голос на сервере ещё запускается, попробуйте через минуту.',

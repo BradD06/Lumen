@@ -42,15 +42,23 @@ final class VoiceInfo {
 /// Клиент сервера голоса lumen-voice-server (Qwen3-TTS). Сервер отдаёт фразу mp3 или wav,
 /// время слов считается по самому звуку (`SpeechAlignment`).
 final class VoiceServer {
-  VoiceServer(this.link, {http.Client? client, Future<bool> Function()? isOnline})
-    : _client = client ?? http.Client(),
-      _isOnline = isOnline ?? _probeInternet;
+  VoiceServer(
+    this.link, {
+    http.Client? client,
+    Future<bool> Function()? isOnline,
+    this.speakWait = speakTimeout,
+  }) : _client = client ?? http.Client(),
+       _isOnline = isOnline ?? _probeInternet;
 
   final ServerLink link;
   final http.Client _client;
   final Future<bool> Function() _isOnline;
 
-  /// Первая фраза может идти долго: сервер прогревается.
+  /// Сколько ждать звук одной фразы.
+  final Duration speakWait;
+
+  /// Первая фраза может идти долго: сервер прогревается. Не дождались, а сервер на связи —
+  /// [VoiceErrorKind.slow]: сервер доделает фразу, повтор заберёт её из кэша сервера.
   static const speakTimeout = Duration(seconds: 120);
   static const requestTimeout = Duration(seconds: 20);
 
@@ -179,7 +187,8 @@ final class VoiceServer {
         headers: {..._headers, 'Content-Type': 'application/json'},
         body: jsonEncode(body),
       ),
-      speakTimeout,
+      speakWait,
+      slowIfAlive: true,
     );
     if (response.bodyBytes.isEmpty) throw const VoiceError(VoiceErrorKind.noSound);
     return response.bodyBytes;
@@ -208,11 +217,16 @@ final class VoiceServer {
 
   Map<String, String> get _headers => {if (link.key != null) 'Authorization': 'Bearer ${link.key}'};
 
-  Future<http.Response> _send(Future<http.Response> Function() request, Duration timeout) async {
+  Future<http.Response> _send(
+    Future<http.Response> Function() request,
+    Duration timeout, {
+    bool slowIfAlive = false,
+  }) async {
     final http.Response response;
     try {
       response = await request().timeout(timeout);
     } on TimeoutException {
+      if (slowIfAlive && await _answers()) throw const VoiceError(VoiceErrorKind.slow);
       throw await _unreachable();
     } on SocketException {
       throw await _unreachable();
@@ -225,6 +239,16 @@ final class VoiceServer {
       throw parseError(response.statusCode, response.bodyBytes);
     }
     return response;
+  }
+
+  /// Сервер отвечает на `/health` за несколько секунд: он на связи, просто занят.
+  Future<bool> _answers() async {
+    try {
+      final response = await _client.get(link.health).timeout(const Duration(seconds: 5));
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Не дозвонились: нет сети вообще или молчит сам сервер.
