@@ -32,8 +32,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ночь была тиха.'), findsOneWidget);
 
-    // Вторая глава — через «Главы» в плеере.
-    await tester.tap(find.byTooltip('Главы'));
+    // Вторая глава — через «Главы» в шторке плеера.
+    await tester.tap(find.byTooltip('Плеер и настройки'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Главы'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Глава 2').last);
     await tester.pumpAndSettle();

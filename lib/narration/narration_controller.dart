@@ -435,6 +435,19 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void sleepAtChapterEnd() => sleep.startEndOfChapter();
   void cancelSleep() => sleep.cancel();
 
+  /// Таймер из шторки плеера: минуты, `Duration.zero` — в конце главы, `null` — выключить.
+  void setSleep(Duration? after) => switch (after) {
+    null => cancelSleep(),
+    Duration.zero => sleepAtChapterEnd(),
+    final d => startSleep(d),
+  };
+
+  // ——— Вид читалки ———
+
+  /// Книга открыта пластинкой, а не текстом (Брэд, 01.12.2026); у каждой книги свой выбор.
+  bool vinylView(String bookId) => _prefs.getBool('reader.vinyl.$bookId') ?? false;
+  void setVinylView(String bookId, bool on) => _prefs.setBool('reader.vinyl.$bookId', on);
+
   // ——— Музыка ———
 
   void setMusic(bool on) {
