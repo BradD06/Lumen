@@ -145,14 +145,14 @@ void main() {
           (_) async => json({
             'voices': [
               {'id': 'a', 'name': 'Бас', 'custom': false},
-              {'id': 'c', 'name': 'Мой', 'custom': true},
+              {'id': 'c', 'name': 'Мой', 'custom': true, 'about': ' Низкий '},
             ],
           }),
         ),
       );
       expect(await server.voices(), const [
         VoiceInfo(id: 'a', name: 'Бас'),
-        VoiceInfo(id: 'c', name: 'Мой', custom: true),
+        VoiceInfo(id: 'c', name: 'Мой', custom: true, about: 'Низкий'),
       ]);
     });
 
