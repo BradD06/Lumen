@@ -4,132 +4,237 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/graphite.dart';
 
-/// Цвета голоса: свои у каждого, всегда одни и те же (от его id и имени).
-/// Это «картинка» голоса, поэтому она цветная, как обложки книг; рамка приложения остаётся серой.
+/// Звуковой отпечаток голоса: кольцо из чёрточек разной длины вокруг яблока пластинки.
+/// Свой у каждого голоса и всегда один и тот же (от его id и имени).
 @immutable
-final class VoiceColors {
-  const VoiceColors(this.colors, this.spots);
+final class VoicePrint {
+  const VoicePrint(this.bars);
 
-  /// Три цвета пятен.
-  final List<Color> colors;
+  /// Длины чёрточек по кругу, 0…1.
+  final List<double> bars;
 
-  /// Где пятна (доли ширины и высоты) и какого они размера.
-  final List<(double, double, double)> spots;
+  static const count = 56;
 
-  factory VoiceColors.of(String seed) {
+  factory VoicePrint.of(String seed) {
     var hash = 0x811c9dc5;
     for (final unit in seed.codeUnits) {
       hash = ((hash ^ unit) * 0x01000193) & 0x7fffffff;
     }
     final random = math.Random(hash);
-    final hue = random.nextDouble() * 360;
-    final shifts = [0.0, 40 + random.nextDouble() * 80, 170 + random.nextDouble() * 60];
-    final colors = [
-      for (final shift in shifts)
-        HSLColor.fromAHSL(
-          1,
-          (hue + shift) % 360,
-          0.55 + random.nextDouble() * 0.25,
-          0.46 + random.nextDouble() * 0.14,
-        ).toColor(),
+    // Несколько волн с разными частотами: узор похож на запись голоса, а не на шум.
+    final waves = [
+      for (var i = 0; i < 4; i++)
+        (1 + random.nextInt(7), random.nextDouble() * math.pi * 2, 0.4 + random.nextDouble()),
     ];
-    final spots = [
-      for (var i = 0; i < 3; i++)
-        (
-          0.15 + random.nextDouble() * 0.7,
-          0.15 + random.nextDouble() * 0.7,
-          0.45 + random.nextDouble() * 0.3,
-        ),
-    ];
-    return VoiceColors(colors, spots);
+    final bars = <double>[];
+    for (var i = 0; i < count; i++) {
+      final t = i / count * math.pi * 2;
+      var v = 0.0;
+      for (final (k, phase, weight) in waves) {
+        v += math.sin(t * k + phase) * weight;
+      }
+      final jitter = random.nextDouble() * 0.35;
+      bars.add(((v / 3 + 1) / 2 * 0.75 + jitter).clamp(0.12, 1.0));
+    }
+    return VoicePrint(bars);
   }
 
-  /// Системный голос: серый шарик, без цвета.
-  static const system = VoiceColors(
-    [Color(0xFF6B6B78), Color(0xFF3A3A44), Color(0xFF9A9AA6)],
-    [(0.3, 0.3, 0.6), (0.7, 0.7, 0.6), (0.6, 0.25, 0.4)],
-  );
+  /// Системный голос: ровное кольцо, без своего голоса.
+  static final system = VoicePrint(List.filled(count, 0.3));
+
+  @override
+  bool operator ==(Object other) =>
+      other is VoicePrint && other.bars.length == bars.length && _same(other.bars);
+
+  bool _same(List<double> other) {
+    for (var i = 0; i < bars.length; i++) {
+      if (bars[i] != other[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(bars);
 }
 
-/// Размытые цветные пятна: фон крупной карточки голоса или его шарик.
-class _VoicePainter extends CustomPainter {
-  const _VoicePainter(this.voice, {required this.orb});
+/// Пластинка: тёмные дорожки, блик, яблоко с отпечатком голоса. Играет — отпечаток янтарный.
+class _VinylPainter extends CustomPainter {
+  const _VinylPainter(this.print, {required this.lit, required this.blank});
 
-  final VoiceColors voice;
-  final bool orb;
+  final VoicePrint print;
+  final bool lit;
+
+  /// Пустая пластинка без отпечатка («Создать голос»).
+  final bool blank;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final side = size.shortestSide;
-    if (orb) canvas.clipPath(Path()..addOval(rect));
-    canvas.drawRect(rect, Paint()..color = Color.lerp(voice.colors[1], Graphite.background, 0.55)!);
-    for (var i = 0; i < voice.colors.length; i++) {
-      final (x, y, r) = voice.spots[i];
-      canvas.drawCircle(
-        Offset(size.width * x, size.height * y),
-        side * r * (orb ? 0.6 : 0.75),
-        Paint()
-          ..color = voice.colors[i].withValues(alpha: 0.9)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, side * (orb ? 0.16 : 0.22)),
-      );
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    // Диск и дорожки.
+    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF0C0C10));
+    final groove = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.5, r / 160)
+      ..color = const Color(0x12FFFFFF);
+    for (var g = r * 0.97; g > r * 0.5; g -= math.max(1.6, r / 34)) {
+      canvas.drawCircle(c, g, groove);
     }
-    if (!orb) return;
-    // Свет сверху слева и тень снизу: пятна становятся шаром.
-    canvas.drawRect(
-      rect,
+    canvas.drawCircle(
+      c,
+      r - 0.5,
       Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.45, -0.55),
-          radius: 0.75,
-          colors: [Colors.white.withValues(alpha: 0.35), Colors.white.withValues(alpha: 0)],
-        ).createShader(rect),
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0x24FFFFFF),
     );
-    canvas.drawRect(
-      rect,
+    // Блик: два светлых сектора напротив друг друга.
+    canvas.drawCircle(
+      c,
+      r,
       Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0.2, 0.3),
-          radius: 0.9,
-          colors: [Colors.black.withValues(alpha: 0), Colors.black.withValues(alpha: 0.45)],
-          stops: const [0.55, 1],
-        ).createShader(rect),
+        ..shader = SweepGradient(
+          colors: const [
+            Color(0x00FFFFFF),
+            Color(0x1AFFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x14FFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          stops: const [0, 0.1, 0.22, 0.5, 0.6, 0.72, 1],
+          transform: const GradientRotation(-0.6),
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
     );
+    // Яблоко (наклейка) и отпечаток вокруг дырочки.
+    final label = r * 0.6;
+    canvas.drawCircle(c, label, Paint()..color = const Color(0xFF26262E));
+    canvas.drawCircle(
+      c,
+      label,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0x1FFFFFFF),
+    );
+    if (!blank) {
+      paintPrint(canvas, c, label, print, lit ? Graphite.amber : const Color(0xE6F2F2F5));
+    }
+    canvas.drawCircle(c, math.max(1.5, r * 0.035), Paint()..color = Graphite.background);
   }
 
   @override
-  bool shouldRepaint(_VoicePainter old) => old.voice != voice || old.orb != orb;
+  bool shouldRepaint(_VinylPainter old) =>
+      old.print != print || old.lit != lit || old.blank != blank;
 }
 
-/// Круглый шарик голоса в списке.
-class VoiceOrb extends StatelessWidget {
-  const VoiceOrb({super.key, required this.colors, this.size = 52, this.child});
+/// Кольцо отпечатка в круге радиуса [radius]: чёрточки от трети радиуса наружу.
+void paintPrint(Canvas canvas, Offset c, double radius, VoicePrint print, Color color) {
+  final inner = radius * 0.3;
+  final reach = radius * 0.6;
+  final bar = Paint()
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = math.max(1.0, inner * 2 * math.pi / print.bars.length * 0.5)
+    ..color = color;
+  for (var i = 0; i < print.bars.length; i++) {
+    final a = i / print.bars.length * math.pi * 2 - math.pi / 2;
+    final dir = Offset(math.cos(a), math.sin(a));
+    canvas.drawLine(c + dir * inner, c + dir * (inner + reach * print.bars[i]), bar);
+  }
+}
 
-  final VoiceColors colors;
-  final double size;
+class _PrintArtPainter extends CustomPainter {
+  const _PrintArtPainter(this.print, this.color);
 
-  /// Значок поверх шарика (пауза, «играет»).
-  final Widget? child;
+  final VoicePrint print;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: RepaintBoundary(
-      child: CustomPaint(
-        painter: _VoicePainter(colors, orb: true),
-        child: child == null ? null : Center(child: child),
-      ),
-    ),
-  );
+  void paint(Canvas canvas, Size size) =>
+      paintPrint(canvas, size.center(Offset.zero), size.shortestSide / 2, print, color);
+
+  @override
+  bool shouldRepaint(_PrintArtPainter old) => old.print != print || old.color != color;
 }
 
-/// Фон крупной карточки голоса: те же цвета, что у шарика, разлитые на всю карточку.
-class VoiceArt extends StatelessWidget {
-  const VoiceArt({super.key, required this.colors});
+/// Отпечаток голоса крупно, без пластинки: рисунок на конверте.
+class VoicePrintArt extends StatelessWidget {
+  const VoicePrintArt({super.key, required this.print, this.color = const Color(0x2EFFFFFF)});
 
-  final VoiceColors colors;
+  final VoicePrint print;
+  final Color color;
 
   @override
   Widget build(BuildContext context) =>
-      RepaintBoundary(child: CustomPaint(painter: _VoicePainter(colors, orb: false)));
+      RepaintBoundary(child: CustomPaint(painter: _PrintArtPainter(print, color)));
+}
+
+/// Пластинка голоса. Пока голос звучит, она медленно крутится.
+class VinylRecord extends StatefulWidget {
+  const VinylRecord({
+    super.key,
+    required this.print,
+    this.size = 56,
+    this.spinning = false,
+    this.blank = false,
+    this.child,
+  });
+
+  final VoicePrint print;
+  final double size;
+  final bool spinning;
+  final bool blank;
+
+  /// Значок поверх яблока («+», кольцо загрузки).
+  final Widget? child;
+
+  @override
+  State<VinylRecord> createState() => _VinylRecordState();
+}
+
+class _VinylRecordState extends State<VinylRecord> with SingleTickerProviderStateMixin {
+  late final _turn = AnimationController(vsync: this, duration: const Duration(seconds: 3));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.spinning) _turn.repeat();
+  }
+
+  @override
+  void didUpdateWidget(VinylRecord old) {
+    super.didUpdateWidget(old);
+    if (widget.spinning && !_turn.isAnimating) {
+      _turn.repeat();
+    } else if (!widget.spinning && _turn.isAnimating) {
+      _turn.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: widget.size,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        RotationTransition(
+          turns: _turn,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: Size.square(widget.size),
+              painter: _VinylPainter(widget.print, lit: widget.spinning, blank: widget.blank),
+            ),
+          ),
+        ),
+        ?widget.child,
+      ],
+    ),
+  );
 }
