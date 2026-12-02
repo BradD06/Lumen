@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../narration/narration_scope.dart';
 import '../shell/app_shell.dart' show islandClearance;
+import '../library/widgets.dart';
 import '../shell/mini_player.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
@@ -42,12 +43,14 @@ class TabPage extends StatelessWidget {
                         overline!,
                         style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
                       ),
+                    // Крупный жирный заголовок, как в Apple Music (Брэд, 02.12.2026).
                     Text(
                       title,
                       style: const TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.5,
+                        fontSize: 34,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.6,
                       ),
                     ),
                   ],
@@ -158,11 +161,12 @@ class AccentButton extends StatelessWidget {
         foregroundColor: Graphite.onAccent,
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 24),
-        shape: const StadiumBorder(),
+        // Скруглённый прямоугольник, как пара «Слушать / Текст» в макете.
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: const TextStyle(
           fontFamily: Graphite.font,
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
         ),
       ),
       child: Text(label),
@@ -170,28 +174,39 @@ class AccentButton extends StatelessWidget {
   }
 }
 
-/// Строка настроек в стеклянной группе.
+/// Строка настроек в группе: подпись, значение справа и «›», если строка открывает экран.
 class SettingsRow extends StatelessWidget {
-  const SettingsRow({super.key, required this.label, required this.value, this.last = false});
+  const SettingsRow({
+    super.key,
+    required this.label,
+    required this.value,
+    this.last = false,
+    this.onTap,
+  });
 
   final String label;
   final String value;
   final bool last;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+    final row = Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
       decoration: BoxDecoration(
         border: last ? null : const Border(bottom: BorderSide(color: Graphite.line)),
       ),
       child: Row(
+        spacing: 6,
         children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 15))),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 16))),
           Text(value, style: const TextStyle(fontSize: 15, color: Graphite.textMuted)),
+          if (onTap != null) const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
         ],
       ),
     );
+    if (onTap == null) return row;
+    return InkWell(onTap: onTap, child: row);
   }
 }
 
@@ -214,16 +229,24 @@ class SettingsGroup extends StatelessWidget {
           style: const TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
+            letterSpacing: 0.4,
             color: Graphite.textMuted,
           ),
         ),
       ),
-      Glass(radius: 22, child: Column(children: rows)),
+      Glass(
+        radius: 16,
+        shadow: false,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(children: rows),
+        ),
+      ),
     ],
   );
 }
 
-/// Тихая кнопка-капсула с тонкой рамкой, рядом с [AccentButton].
+/// Вторая кнопка рядом с [AccentButton]: серая заливка без рамки, как в Apple Music.
 class QuietButton extends StatelessWidget {
   const QuietButton({super.key, required this.label, this.onPressed});
 
@@ -231,15 +254,84 @@ class QuietButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton(
+  Widget build(BuildContext context) => FilledButton(
     onPressed: onPressed,
-    style: OutlinedButton.styleFrom(
+    style: FilledButton.styleFrom(
+      backgroundColor: Graphite.glassFillStrong,
       foregroundColor: Graphite.text,
+      disabledBackgroundColor: Graphite.glassFill,
+      disabledForegroundColor: Graphite.textFaint,
       minimumSize: const Size(0, 48),
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      shape: const StadiumBorder(),
-      side: const BorderSide(color: Graphite.glassBorder),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      textStyle: const TextStyle(
+        fontFamily: Graphite.font,
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     child: Text(label),
+  );
+}
+
+/// Заголовок полки: крупный текст и серая стрелка «›»; нажатие — весь список.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader({super.key, required this.title, this.onTap});
+
+  final String title;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.3),
+          ),
+        ),
+        if (onTap != null) const LineIcon(Icons24.forward, size: 20, color: Graphite.textFaint),
+      ],
+    );
+    if (onTap == null) return Align(alignment: Alignment.centerLeft, child: row);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Semantics(
+        button: true,
+        child: InkWell(borderRadius: BorderRadius.circular(8), onTap: onTap, child: row),
+      ),
+    );
+  }
+}
+
+/// Плитка с числом: «24 / книги» в профиле.
+class StatTile extends StatelessWidget {
+  const StatTile({super.key, required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(color: Graphite.glassFill, borderRadius: BorderRadius.circular(16)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: [
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+        ),
+        Text(label, style: const TextStyle(fontSize: 12, color: Graphite.textMuted)),
+      ],
+    ),
   );
 }

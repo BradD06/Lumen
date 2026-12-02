@@ -1,21 +1,60 @@
+import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_voice/lumen_voice.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../library/library_scope.dart';
 import '../narration/narration_scope.dart';
-
+import '../shell/app_shell.dart';
+import '../shell/tabs.dart';
 import 'tab_page.dart';
 
-class SettingsScreen extends StatelessWidget {
+/// Профиль в стиле Apple Music (Брэд, 02.12.2026): плитки с числами сверху,
+/// ниже группы строк со стрелкой «›».
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
   static const version = '0.1.0';
 
   @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  Library? _library;
+  Stream<List<Book>>? _books;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final library = LibraryScope.of(context);
+    if (library != _library) {
+      _library = library;
+      _books = library.store.watchBooks();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
+    void voices() => TabSwitcher.of(context)(AppTab.voices);
     return TabPage(
       title: 'Профиль и настройки',
       children: [
+        StreamBuilder<List<Book>>(
+          stream: _books,
+          builder: (context, snapshot) => Row(
+            spacing: 10,
+            children: [
+              Expanded(
+                child: StatTile(value: '${snapshot.data?.length ?? 0}', label: 'книг'),
+              ),
+              Expanded(
+                flex: 2,
+                child: StatTile(value: n.voiceName, label: 'голос диктора'),
+              ),
+            ],
+          ),
+        ),
         SettingsGroup(
           title: 'Озвучка',
           rows: [
@@ -28,8 +67,9 @@ class SettingsScreen extends StatelessWidget {
                 ServerState.noInternet => 'нет интернета',
                 ServerState.wrongKey => 'ключ не подходит',
               },
+              onTap: voices,
             ),
-            SettingsRow(label: 'Голос диктора', value: n.voiceName),
+            SettingsRow(label: 'Голос диктора', value: n.voiceName, onTap: voices),
             SettingsRow(
               label: 'Музыка на фоне',
               value: n.mix.musicOn ? n.track.title : 'выкл',
@@ -39,7 +79,7 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SettingsGroup(
           title: 'Приложение',
-          rows: [SettingsRow(label: 'О приложении', value: version, last: true)],
+          rows: [SettingsRow(label: 'О приложении', value: SettingsScreen.version, last: true)],
         ),
       ],
     );

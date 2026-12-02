@@ -111,22 +111,31 @@ class _AddBookScreenState extends State<AddBookScreen> {
         else
           _DropZone(busy: _busy, dragging: _dragging, onTap: _pickFile),
         if (_error != null) _ErrorCard(text: _error!),
+        // Пара кнопок, как «Слушать / Перемешать» в Apple Music (Брэд, 02.12.2026).
+        if (_added == null)
+          Row(
+            spacing: 10,
+            children: [
+              Expanded(
+                child: AccentButton(
+                  label: Platform.isIOS ? 'Открыть «Файлы»' : 'Выбрать файл',
+                  onPressed: _busy ? null : _pickFile,
+                ),
+              ),
+              Expanded(
+                child: QuietButton(label: 'Вставить текст', onPressed: _busy ? null : _pasteText),
+              ),
+            ],
+          ),
         Glass(
-          radius: 22,
+          radius: 16,
+          shadow: false,
           child: Column(
             children: [
-              // На iPhone и iPad книги чаще лежат в «Файлах»; большое поле выше
-              // делает то же, но так понятнее.
-              if (Platform.isIOS)
-                _SourceRow(
-                  icon: Icons24.file,
-                  label: 'Из «Файлов» или iCloud Drive',
-                  onTap: _busy ? null : _pickFile,
-                ),
               _SourceRow(
-                icon: Icons24.paste,
-                label: 'Вставить текст',
-                onTap: _busy ? null : _pasteText,
+                icon: AppTab.catalog.iconPath,
+                label: 'Из каталога',
+                onTap: () => TabSwitcher.of(context)(AppTab.catalog),
                 last: true,
               ),
             ],
@@ -342,7 +351,7 @@ class _SourceRow extends StatelessWidget {
         children: [
           LineIcon(icon),
           Expanded(child: Text(label, style: const TextStyle(fontSize: 15))),
-          const Text('›', style: TextStyle(fontSize: 17, color: Graphite.textMuted)),
+          const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
         ],
       ),
     ),

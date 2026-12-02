@@ -25,8 +25,9 @@ class LibraryScreen extends StatefulWidget {
 /// Стек экранов библиотеки: мини-плеер открывает через него играющую книгу.
 final libraryNavigator = GlobalKey<NavigatorState>(debugLabel: 'Библиотека');
 
-/// Открыть в библиотеке книгу на главе `chapter` (нажатие на мини-плеер).
-void openBookInLibrary(Book book, int chapter) {
+/// Открыть в библиотеке книгу на главе `chapter` (нажатие на мини-плеер);
+/// без главы — с места, где остановился (полка на главной).
+void openBookInLibrary(Book book, [int? chapter]) {
   final navigator = libraryNavigator.currentState;
   if (navigator == null) return;
   navigator.popUntil((route) => route.isFirst);
@@ -277,9 +278,10 @@ class BookTile extends StatelessWidget {
       color: const Color(0xF2202028),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       position: RelativeRect.fromRect(position & const Size(1, 1), Offset.zero & overlay.size),
-      items: const [
-        PopupMenuItem(value: 'open', child: Text('Открыть')),
-        PopupMenuItem(value: 'remove', child: Text('Убрать из библиотеки')),
+      // Значок справа от подписи, как в меню Apple Music (Брэд, 02.12.2026).
+      items: [
+        _menuItem('open', 'Открыть', 'M7 4.5v15l13-7.5z', filled: true),
+        _menuItem('remove', 'Убрать из библиотеки', Icons24.trash),
       ],
     );
     if (!context.mounted) return;
@@ -290,6 +292,22 @@ class BookTile extends StatelessWidget {
         await removeBook(context, book);
     }
   }
+
+  static PopupMenuItem<String> _menuItem(
+    String value,
+    String label,
+    String icon, {
+    bool filled = false,
+  }) => PopupMenuItem(
+    value: value,
+    child: Row(
+      spacing: 24,
+      children: [
+        Expanded(child: Text(label, style: const TextStyle(fontSize: 16))),
+        LineIcon(icon, size: 18, filled: filled),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
