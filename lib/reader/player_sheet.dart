@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:lumen_player/lumen_player.dart' show SleepTimer;
 import 'package:material_ui/material_ui.dart';
 
+import '../library/widgets.dart' show ThickSlider;
 import '../theme/graphite.dart';
 import 'narration_controls.dart';
 import 'reading_panel.dart';
@@ -397,24 +398,29 @@ class _Tabs extends StatelessWidget {
 
   Widget _pill(PlayerTab tab) {
     final on = tab == selected;
-    final text = Text(
-      tab.label,
-      style: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-        color: on ? Graphite.text : Graphite.textFaint,
-      ),
-    );
-    const padding = EdgeInsets.symmetric(horizontal: 13, vertical: 7);
+    // Выбранная вкладка — белая таблетка с тёмным текстом, остальные — серые
+    // таблетки (макет в стиле Apple Music, Брэд, 02.12.2026).
     return Semantics(
       button: true,
       selected: on,
-      child: InkWell(
-        onTap: () => onSelect(tab),
-        borderRadius: BorderRadius.circular(16),
-        child: on
-            ? HairlineGlass(radius: 16, padding: padding, child: text)
-            : Padding(padding: padding, child: text),
+      child: Material(
+        color: on ? Graphite.accent : Graphite.glassFill,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => onSelect(tab),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+            child: Text(
+              tab.label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                color: on ? Graphite.onAccent : Graphite.text,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -504,7 +510,7 @@ class _Choices<T> extends StatelessWidget {
   ];
 }
 
-/// Тонкий белый ползунок громкости.
+/// Белая толстая полоса громкости без кружка (Apple Music).
 class _Volume extends StatelessWidget {
   const _Volume({required this.label, required this.value, this.onChanged});
 
@@ -520,21 +526,7 @@ class _Volume extends StatelessWidget {
         padding: const EdgeInsets.only(top: 8),
         child: Text(label, style: const TextStyle(fontSize: 15, color: Graphite.textMuted)),
       ),
-      SliderTheme(
-        data: const SliderThemeData(
-          activeTrackColor: Graphite.text,
-          inactiveTrackColor: Graphite.hairlineBorder,
-          thumbColor: Graphite.text,
-          overlayColor: Color(0x14FFFFFF),
-          trackHeight: 2,
-          thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6),
-          padding: EdgeInsets.symmetric(vertical: 12),
-        ),
-        child: Semantics(
-          label: label,
-          child: Slider(value: value.clamp(0.0, 1.0), onChanged: onChanged),
-        ),
-      ),
+      ThickSlider(value: value, label: label, onChanged: onChanged),
     ],
   );
 }

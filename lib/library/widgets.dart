@@ -245,3 +245,89 @@ void showNotice(BuildContext context, String text) {
     ),
   );
 }
+
+/// Толстая полоса без кружка, как в Apple Music (Брэд, 02.12.2026): пока её тянут,
+/// она утолщается. Прогресс книги — янтарный, громкость — белая.
+class ThickSlider extends StatefulWidget {
+  const ThickSlider({
+    super.key,
+    required this.value,
+    required this.label,
+    this.onChanged,
+    this.color = Graphite.text,
+  });
+
+  final double value;
+  final String label;
+  final ValueChanged<double>? onChanged;
+  final Color color;
+
+  @override
+  State<ThickSlider> createState() => _ThickSliderState();
+}
+
+class _ThickSliderState extends State<ThickSlider> {
+  bool _held = false;
+
+  void _set(Offset local, double width) {
+    if (width <= 0) return;
+    widget.onChanged?.call((local.dx / width).clamp(0.0, 1.0));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = widget.value.clamp(0.0, 1.0);
+    final enabled = widget.onChanged != null;
+    return Semantics(
+      slider: true,
+      label: widget.label,
+      value: '${(value * 100).round()} %',
+      increasedValue: '${((value + .1).clamp(0.0, 1.0) * 100).round()} %',
+      decreasedValue: '${((value - .1).clamp(0.0, 1.0) * 100).round()} %',
+      onIncrease: enabled ? () => widget.onChanged!((value + .1).clamp(0.0, 1.0)) : null,
+      onDecrease: enabled ? () => widget.onChanged!((value - .1).clamp(0.0, 1.0)) : null,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: enabled ? (d) => _set(d.localPosition, width) : null,
+            onHorizontalDragStart: enabled
+                ? (d) {
+                    setState(() => _held = true);
+                    _set(d.localPosition, width);
+                  }
+                : null,
+            onHorizontalDragUpdate: enabled ? (d) => _set(d.localPosition, width) : null,
+            onHorizontalDragEnd: enabled ? (_) => setState(() => _held = false) : null,
+            onHorizontalDragCancel: enabled ? () => setState(() => _held = false) : null,
+            // Поле касания выше самой полосы.
+            child: SizedBox(
+              height: 32,
+              child: Center(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOut,
+                  height: _held ? 12 : 7,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: Graphite.track,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: value,
+                      heightFactor: 1,
+                      child: ColoredBox(color: widget.color),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
