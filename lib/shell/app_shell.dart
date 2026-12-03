@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../library/widgets.dart';
 import '../screens/add_book_screen.dart';
 import '../screens/catalog_screen.dart';
 import '../screens/home_screen.dart';
@@ -119,7 +120,34 @@ class _AppShellState extends State<AppShell> {
                       ),
                     ),
                   ),
-                  // Мини-плеер над островом, пока книга играет (в книге его место — плеер).
+                  // Поиск — кружок справа вверху главной, как в Apple Music: открывает
+                  // поиск в библиотеке.
+                  // Кружок есть всегда (прячется вне главной), чтобы остров не
+                  // перестраивался при смене раздела.
+                  Positioned(
+                    right: ProfileButton.left,
+                    top: top + ProfileButton.top,
+                    child: IgnorePointer(
+                      ignoring: _tab != AppTab.home,
+                      child: ExcludeSemantics(
+                        excluding: _tab != AppTab.home,
+                        child: AnimatedOpacity(
+                          opacity: _tab == AppTab.home ? 1 : 0,
+                          duration: const Duration(milliseconds: 160),
+                          child: GlassIconButton(
+                            icon: Icons24.search,
+                            label: 'Поиск',
+                            onPressed: () {
+                              _select(AppTab.library);
+                              librarySearchRequests.value++;
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Мини-плеер над островом, пока книга играет (в книге его место — плеер);
+                  // на широком окне он стоит рядом с островом.
                   Positioned(
                     left: 12,
                     right: 12,
@@ -140,7 +168,11 @@ class _AppShellState extends State<AppShell> {
                           ),
                         );
                       },
-                      child: const Center(child: MiniPlayer()),
+                      child: Center(
+                        child: MiniPlayer.besideIsland(context)
+                            ? const SizedBox.shrink()
+                            : const MiniPlayer(),
+                      ),
                     ),
                   ),
                   // В открытой книге остров уезжает вниз, его место занимает плеер
@@ -171,7 +203,18 @@ class _AppShellState extends State<AppShell> {
                         );
                       },
                       child: Center(
-                        child: NavIsland(selected: _tab, onSelect: _select),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            NavIsland(selected: _tab, onSelect: _select),
+                            if (MiniPlayer.besideIsland(context))
+                              const Padding(
+                                padding: EdgeInsets.only(left: MiniPlayer.gap),
+                                child: MiniPlayer(inline: true),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

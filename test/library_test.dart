@@ -42,7 +42,7 @@ void main() {
     expect(find.text('Наступило утро.'), findsOneWidget);
   });
 
-  testWidgets('сетка книг сразу под поиском, даже с «чёлкой» iPhone', (tester) async {
+  testWidgets('строки разделов сразу под поиском, даже с «чёлкой» iPhone', (tester) async {
     tester.view.physicalSize = const Size(1179, 2556);
     tester.view.devicePixelRatio = 3;
     tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
@@ -56,9 +56,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final search = tester.getRect(find.byType(TextField));
-    final cover = tester.getRect(find.byType(BookCover).first);
-    // Поле 46 pt, текст в нём по центру: от текста до обложки — не больше обычного зазора.
-    expect(cover.top - search.bottom, lessThan(40));
+    final rows = tester.getRect(find.text('Книги'));
+    // Поле 46 pt, текст в нём по центру: от текста до строк разделов — обычный зазор.
+    expect(rows.top - search.bottom, lessThan(50));
   });
 
   testWidgets('поиск по названию и автору', (tester) async {

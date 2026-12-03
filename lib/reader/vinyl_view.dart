@@ -29,99 +29,29 @@ class VinylLine {
   int get hashCode => Object.hash(sentence, word, next);
 }
 
-/// Вид «Пластинка» (Брэд, 01.12.2026): вместо страницы текста — пластинка с круглой
-/// обложкой книги, пока голос читает, она крутится и на ней лежит тонарм; тонкое
-/// янтарное кольцо вокруг — сколько главы прочитано. Под пластинкой (на широком
-/// окне — справа) звучащее предложение. Нажатие на пластинку — пауза / «Слушать».
-class VinylView extends StatelessWidget {
-  const VinylView({
+/// Звучащее предложение крупно (слово под голосом — янтарная плашка) и следующее
+/// бледно; на широком окне — справа от пластинки полноэкранного плеера.
+class VinylSentence extends StatelessWidget {
+  const VinylSentence({
     super.key,
-    required this.book,
     required this.line,
-    required this.progress,
-    required this.playing,
-    this.onToggle,
-    this.top = 0,
-    this.bottom = 0,
+    this.size = 21,
+    this.align = TextAlign.center,
   });
 
-  final Book book;
-  final ValueListenable<VinylLine?> line;
-  final ValueListenable<double> progress;
-  final bool playing;
-  final VoidCallback? onToggle;
-
-  /// Место под шапку и под плеер.
-  final double top;
-  final double bottom;
-
-  /// С какой ширины пластинка слева, а текст справа.
-  static const wideFrom = 760.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final width = box.maxWidth;
-        final height = (box.maxHeight - top - bottom).clamp(0.0, double.infinity);
-        final wide = width >= wideFrom;
-        final size = wide
-            ? math.min(height * .78, width * .36).clamp(160.0, 480.0)
-            : math.min(width - 96, height * .5).clamp(140.0, 360.0);
-        final deck = Turntable(
-          size: size,
-          book: book,
-          progress: progress,
-          spinning: playing,
-          onTap: onToggle,
-        );
-        final text = ValueListenableBuilder<VinylLine?>(
-          valueListenable: line,
-          builder: (context, value, _) => _Sentence(line: value, wide: wide),
-        );
-        return Padding(
-          padding: EdgeInsets.only(top: top, bottom: bottom),
-          child: wide
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 64),
-                  child: Row(
-                    spacing: 72,
-                    children: [
-                      deck,
-                      Expanded(child: text),
-                    ],
-                  ),
-                )
-              : Column(
-                  children: [
-                    const Spacer(),
-                    deck,
-                    const SizedBox(height: 32),
-                    Padding(padding: const EdgeInsets.symmetric(horizontal: 28), child: text),
-                    const Spacer(flex: 2),
-                  ],
-                ),
-        );
-      },
-    );
-  }
-}
-
-class _Sentence extends StatelessWidget {
-  const _Sentence({required this.line, required this.wide});
-
   final VinylLine? line;
-  final bool wide;
+  final double size;
+  final TextAlign align;
 
   @override
   Widget build(BuildContext context) {
     final line = this.line;
     if (line == null) return const SizedBox.shrink();
-    final align = wide ? TextAlign.start : TextAlign.center;
     final base = TextStyle(
-      fontSize: wide ? 28 : 21,
-      height: 1.4,
-      fontWeight: FontWeight.w500,
+      fontSize: size,
+      height: 1.35,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.2,
       color: Graphite.text,
     );
     final word = line.word;
@@ -148,15 +78,16 @@ class _Sentence extends StatelessWidget {
     } else {
       spans.add(TextSpan(text: s));
     }
+    final start = align == TextAlign.start;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: wide ? CrossAxisAlignment.start : CrossAxisAlignment.center,
-      spacing: 12,
+      crossAxisAlignment: start ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      spacing: 10,
       children: [
         Text.rich(
           TextSpan(style: base, children: spans),
           textAlign: align,
-          maxLines: wide ? 6 : 5,
+          maxLines: 5,
           overflow: TextOverflow.ellipsis,
         ),
         if (line.next case final next?)
@@ -165,11 +96,21 @@ class _Sentence extends StatelessWidget {
             textAlign: align,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: wide ? 17 : 15, height: 1.4, color: Graphite.textFaint),
+            style: TextStyle(
+              fontSize: size * .8,
+              height: 1.35,
+              fontWeight: FontWeight.w700,
+              color: Graphite.text.withValues(alpha: .3),
+            ),
           ),
       ],
     );
   }
+}
+
+/// Где пластинка встаёт слева от кнопок.
+abstract final class VinylView {
+  static const wideFrom = 760.0;
 }
 
 /// Проигрыватель: пластинка с круглой обложкой, кольцо прогресса и тонарм.
@@ -354,15 +295,15 @@ class _ProgressRing extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size s) {
-    final r = Rect.fromCircle(center: s.center(Offset.zero), radius: s.shortestSide / 2 - 1);
+    final r = Rect.fromCircle(center: s.center(Offset.zero), radius: s.shortestSide / 2 - 1.5);
     canvas.drawArc(
       r,
       0,
       math.pi * 2,
       false,
       Paint()
-        ..color = const Color(0x14FFFFFF)
-        ..strokeWidth = 1.5
+        ..color = const Color(0x1AFFFFFF)
+        ..strokeWidth = 3
         ..style = PaintingStyle.stroke,
     );
     if (value > 0) {
@@ -373,7 +314,7 @@ class _ProgressRing extends CustomPainter {
         false,
         Paint()
           ..color = Graphite.amber
-          ..strokeWidth = 1.5
+          ..strokeWidth = 3
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round,
       );

@@ -95,6 +95,12 @@ class _DepthObserver extends NavigatorObserver {
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) => _later();
 }
 
+/// «Поиск» на главной: библиотека открывается с полем поиска в фокусе.
+final librarySearchRequests = ValueNotifier<int>(0);
+
+/// Что показывает библиотека: разделы и недавние, все книги, авторы, книги автора, дослушанные.
+enum _Section { root, all, authors, author, finished }
+
 class _LibraryList extends StatefulWidget {
   const _LibraryList();
 
@@ -102,10 +108,26 @@ class _LibraryList extends StatefulWidget {
   State<_LibraryList> createState() => _LibraryListState();
 }
 
+/// Библиотека в стиле Apple Music (Брэд, 02.12.2026): поиск, строки разделов
+/// «Книги · Авторы · Дослушаны» со «›» и сетка «Недавно добавлены». Раздел
+/// открывается на том же месте, сверху «‹ Библиотека» — назад.
 class _LibraryListState extends State<_LibraryList> {
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   Stream<List<Book>>? _books;
   Library? _library;
+  var _section = _Section.root;
+  String? _author;
+
+  /// Дослушанные книги (по месту чтения), считаются при смене списка книг.
+  Future<Set<String>>? _finished;
+  List<Book>? _finishedFor;
+
+  @override
+  void initState() {
+    super.initState();
+    librarySearchRequests.addListener(_focusSearch);
+  }
 
   @override
   void didChangeDependencies() {
@@ -119,8 +141,35 @@ class _LibraryListState extends State<_LibraryList> {
 
   @override
   void dispose() {
+    librarySearchRequests.removeListener(_focusSearch);
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  void _focusSearch() {
+    if (!mounted) return;
+    setState(() => _section = _Section.root);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.requestFocus();
+    });
+  }
+
+  void _open(_Section section, [String? author]) => setState(() {
+    _section = section;
+    _author = author;
+  });
+
+  Future<Set<String>> _findFinished(List<Book> books) async {
+    final store = _library!.store;
+    final done = <String>{};
+    for (final book in books) {
+      final p = await store.progress(book.id);
+      final current = p.current;
+      if (current == null || book.chapters.isEmpty) continue;
+      if (current >= book.chapters.length - 1 && p.finished(current)) done.add(book.id);
+    }
+    return done;
   }
 
   @override
@@ -144,31 +193,143 @@ class _LibraryListState extends State<_LibraryList> {
             ],
           );
         }
-        return ListenableBuilder(
-          listenable: _search,
-          builder: (context, _) {
-            final found = _filter(books, _search.text);
-            return TabPage(
-              title: 'Библиотека',
-              children: [
-                _SearchField(controller: _search),
-                if (found.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
-                    child: Text(
-                      'Ничего не нашлось',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Graphite.textMuted),
-                    ),
-                  )
-                else
-                  _BookGrid(books: found),
-              ],
-            );
-          },
+        if (!identical(_finishedFor, books)) {
+          _finishedFor = books;
+          _finished = _findFinished(books);
+        }
+        return FutureBuilder<Set<String>>(
+          future: _finished,
+          builder: (context, done) => ListenableBuilder(
+            listenable: _search,
+            builder: (context, _) => _page(books, done.data ?? const {}),
+          ),
         );
       },
     );
+  }
+
+  Widget _page(List<Book> books, Set<String> finished) {
+    final back = _section == _Section.root
+        ? null
+        : () => _open(_section == _Section.author ? _Section.authors : _Section.root);
+    final authors = _authorsOf(books);
+    switch (_section) {
+      case _Section.all:
+        final sorted = [...books]
+          ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        return TabPage(
+          title: 'Книги',
+          overline: '‹ Библиотека',
+          onOverline: back,
+          children: [_BookGrid(books: sorted)],
+        );
+      case _Section.authors:
+        return TabPage(
+          title: 'Авторы',
+          overline: '‹ Библиотека',
+          onOverline: back,
+          children: [
+            SettingsGroup(
+              rows: [
+                for (final (i, (name, count)) in authors.indexed)
+                  SettingsRow(
+                    label: name,
+                    value: '$count',
+                    last: i == authors.length - 1,
+                    onTap: () => _open(_Section.author, name),
+                  ),
+              ],
+            ),
+          ],
+        );
+      case _Section.author:
+        return TabPage(
+          title: _author ?? '',
+          overline: '‹ Авторы',
+          onOverline: back,
+          children: [
+            _BookGrid(
+              books: [
+                for (final b in books)
+                  if (_authorOf(b) == _author) b,
+              ],
+            ),
+          ],
+        );
+      case _Section.finished:
+        final done = [
+          for (final b in books)
+            if (finished.contains(b.id)) b,
+        ];
+        return TabPage(
+          title: 'Дослушаны',
+          overline: '‹ Библиотека',
+          onOverline: back,
+          children: [
+            if (done.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Text(
+                  'Здесь будут книги, которые вы дослушали до конца',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Graphite.textMuted),
+                ),
+              )
+            else
+              _BookGrid(books: done),
+          ],
+        );
+      case _Section.root:
+        break;
+    }
+    final query = _search.text;
+    final found = _filter(books, query);
+    final recent = [...books]
+      ..sort((a, b) => (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)));
+    return TabPage(
+      title: 'Библиотека',
+      children: [
+        _SearchField(controller: _search, focus: _searchFocus),
+        if (query.trim().isNotEmpty) ...[
+          if (found.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Text(
+                'Ничего не нашлось',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Graphite.textMuted),
+              ),
+            )
+          else
+            _BookGrid(books: found),
+        ] else ...[
+          _Rows(
+            rows: [
+              (Icons24.books, 'Книги', books.length, () => _open(_Section.all)),
+              (Icons24.person, 'Авторы', authors.length, () => _open(_Section.authors)),
+              (Icons24.check, 'Дослушаны', finished.length, () => _open(_Section.finished)),
+            ],
+          ),
+          const SectionHeader(title: 'Недавно добавлены'),
+          _BookGrid(books: recent.take(12).toList()),
+        ],
+      ],
+    );
+  }
+
+  static String _authorOf(Book b) {
+    final a = b.author?.trim();
+    return a == null || a.isEmpty ? 'Автор не указан' : a;
+  }
+
+  /// Авторы по алфавиту и сколько у каждого книг.
+  static List<(String, int)> _authorsOf(List<Book> books) {
+    final counts = <String, int>{};
+    for (final b in books) {
+      counts.update(_authorOf(b), (n) => n + 1, ifAbsent: () => 1);
+    }
+    final names = counts.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return [for (final n in names) (n, counts[n]!)];
   }
 
   static List<Book> _filter(List<Book> books, String query) {
@@ -181,10 +342,55 @@ class _LibraryListState extends State<_LibraryList> {
   }
 }
 
+/// Строки разделов, как в библиотеке Apple Music: значок, название, число и «›»,
+/// тонкие линии между строками.
+class _Rows extends StatelessWidget {
+  const _Rows({required this.rows});
+
+  final List<(String, String, int, VoidCallback)> rows;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: Column(
+      children: [
+        for (final (i, (icon, label, count, onTap)) in rows.indexed)
+          Semantics(
+            button: true,
+            label: '$label, $count',
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                height: 52,
+                decoration: BoxDecoration(
+                  border: i == rows.length - 1
+                      ? null
+                      : const Border(bottom: BorderSide(color: Graphite.line)),
+                ),
+                child: Row(
+                  spacing: 14,
+                  children: [
+                    LineIcon(icon, size: 22),
+                    Expanded(child: Text(label, style: const TextStyle(fontSize: 19))),
+                    Text('$count', style: const TextStyle(fontSize: 15, color: Graphite.textFaint)),
+                    const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
 class _SearchField extends StatelessWidget {
-  const _SearchField({required this.controller});
+  const _SearchField({required this.controller, required this.focus});
 
   final TextEditingController controller;
+  final FocusNode focus;
 
   @override
   Widget build(BuildContext context) => Glass(
@@ -200,6 +406,7 @@ class _SearchField extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              focusNode: focus,
               style: const TextStyle(fontSize: 15, color: Graphite.text),
               cursorColor: Graphite.text,
               decoration: const InputDecoration(

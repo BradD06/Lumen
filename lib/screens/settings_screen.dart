@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/library_scope.dart';
 import '../narration/narration_scope.dart';
+import '../reader/narration_controls.dart' show NarrationView;
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import 'tab_page.dart';
@@ -70,9 +71,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: voices,
             ),
             SettingsRow(label: 'Голос диктора', value: n.voiceName, onTap: voices),
+            // Скорость по кругу, как кнопка скорости в плеере.
             SettingsRow(
-              label: 'Музыка на фоне',
+              label: 'Скорость',
+              value: NarrationView.speedLabel(n.speed),
+              onTap: () {
+                const all = NarrationView.speeds;
+                final i = all.indexWhere((s) => s > n.speed + .001);
+                n.setSpeed(i < 0 ? all.first : all[i]);
+              },
+            ),
+            SettingsRow(
+              label: 'Музыка под голосом',
               value: n.mix.musicOn ? n.track.title : 'выкл',
+              onTap: () => n.setMusic(!n.mix.musicOn),
               last: true,
             ),
           ],

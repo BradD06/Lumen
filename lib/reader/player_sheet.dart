@@ -1,6 +1,5 @@
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart';
 import 'package:lumen_player/lumen_player.dart' show SleepTimer;
 import 'package:material_ui/material_ui.dart';
 
@@ -43,112 +42,6 @@ class PlayerSheetData {
   final ValueChanged<bool>? onVinyl;
 }
 
-/// Плеер внизу читалки (Брэд, 01.12.2026): узкая капсула из тонкого стекла:
-/// −15 с, предыдущая глава, пауза, следующая глава, +15 с. Чёрточка сверху — потянуть
-/// вверх (или нажать): открывается шторка со всем остальным. В виде «Текст» под
-/// кнопками тонкая янтарная линия прогресса главы.
-class PlayerCapsule extends StatelessWidget {
-  const PlayerCapsule({
-    super.key,
-    required this.view,
-    required this.actions,
-    required this.onOpen,
-    this.progress,
-    this.onPreviousChapter,
-    this.onNextChapter,
-  });
-
-  final NarrationView view;
-  final NarrationActions actions;
-  final VoidCallback onOpen;
-
-  /// Соседние главы; `null` — кнопка погашена (первая или последняя глава).
-  final VoidCallback? onPreviousChapter;
-  final VoidCallback? onNextChapter;
-
-  /// Прогресс главы; `null` — без линии (у пластинки он на кольце).
-  final ValueListenable<double>? progress;
-
-  /// Высота капсулы: с линией прогресса и без неё.
-  static double heightOf({required bool line}) => line ? 100 : 86;
-
-  @override
-  Widget build(BuildContext context) {
-    final progress = this.progress;
-    return GestureDetector(
-      // Потянуть капсулу вверх — шторка.
-      onVerticalDragEnd: (d) {
-        if ((d.primaryVelocity ?? 0) < -100) onOpen();
-      },
-      child: HairlineGlass(
-        radius: 30,
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Tooltip(
-              message: 'Плеер и настройки',
-              child: Semantics(
-                button: true,
-                label: 'Плеер и настройки',
-                excludeSemantics: true,
-                child: InkWell(
-                  onTap: onOpen,
-                  borderRadius: BorderRadius.circular(8),
-                  child: const SizedBox(width: 64, height: 20, child: Center(child: _Grabber())),
-                ),
-              ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 8,
-              children: [
-                PlayerButton(
-                  label: 'Назад на 15 секунд',
-                  onPressed: actions.back15,
-                  child: const PlayerIcon(PlayerPaths.back15, size: 20),
-                ),
-                PlayerButton(
-                  label: 'Предыдущая глава',
-                  onPressed: onPreviousChapter,
-                  child: const PlayerIcon(PlayerPaths.previous, size: 18, filled: true),
-                ),
-                PlayPauseButton(
-                  playing: view.playing,
-                  loading: view.loading,
-                  onPressed: actions.playPause,
-                  size: 48,
-                ),
-                PlayerButton(
-                  label: 'Следующая глава',
-                  onPressed: onNextChapter,
-                  child: const PlayerIcon(PlayerPaths.next, size: 18, filled: true),
-                ),
-                PlayerButton(
-                  label: 'Вперёд на 15 секунд',
-                  onPressed: actions.forward15,
-                  child: const PlayerIcon(PlayerPaths.forward15, size: 20),
-                ),
-              ],
-            ),
-            if (progress != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: SizedBox(
-                  width: 230,
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: progress,
-                    builder: (context, value, _) => _Line(value: value),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Чёрточка «потяни».
 class _Grabber extends StatelessWidget {
   const _Grabber();
@@ -160,29 +53,6 @@ class _Grabber extends StatelessWidget {
     decoration: BoxDecoration(
       color: Graphite.hairlineBorder,
       borderRadius: BorderRadius.circular(2),
-    ),
-  );
-}
-
-/// Тонкая янтарная линия прогресса.
-class _Line extends StatelessWidget {
-  const _Line({required this.value});
-
-  final double value;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 1.5,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        const ColoredBox(color: Graphite.hairlineBorder),
-        FractionallySizedBox(
-          alignment: Alignment.centerLeft,
-          widthFactor: value.clamp(0.0, 1.0),
-          child: const ColoredBox(color: Graphite.amber),
-        ),
-      ],
     ),
   );
 }
@@ -204,37 +74,41 @@ Future<void> showPlayerSheet(
   BuildContext context, {
   required Listenable changes,
   required PlayerSheetData Function() data,
-}) => showGeneralDialog<void>(
-  context: context,
-  barrierDismissible: true,
-  barrierLabel: 'Закрыть плеер',
-  barrierColor: const Color(0x4D000000),
-  transitionDuration: const Duration(milliseconds: 320),
-  transitionBuilder: (context, animation, _, child) {
-    final curve = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
-    return SlideTransition(
-      position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(curve),
-      child: child,
-    );
-  },
-  pageBuilder: (context, _, _) => Align(
-    alignment: Alignment.bottomCenter,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 560),
-      child: ListenableBuilder(
-        listenable: changes,
-        builder: (context, _) => PlayerSheet(data: data()),
+  PlayerTab? tab,
+}) {
+  if (tab != null) PlayerSheet.lastTab = tab;
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Закрыть плеер',
+    barrierColor: const Color(0x4D000000),
+    transitionDuration: const Duration(milliseconds: 320),
+    transitionBuilder: (context, animation, _, child) {
+      final curve = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return SlideTransition(
+        position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(curve),
+        child: child,
+      );
+    },
+    pageBuilder: (context, _, _) => Align(
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: ListenableBuilder(
+          listenable: changes,
+          builder: (context, _) => PlayerSheet(data: data()),
+        ),
       ),
     ),
-  ),
-);
+  );
+}
 
 /// Шторка плеера: матовое стекло снизу экрана, сквозь него размыто видна книга.
-/// Сверху прогресс главы, под ним все кнопки плеера, ниже вкладки
+/// Сверху прогресс главы (кнопки плеера — на самом экране), ниже вкладки
 /// «Голос · Музыка · Главы · Текст · Сон». Потянуть вниз — закрыть.
 class PlayerSheet extends StatefulWidget {
   const PlayerSheet({super.key, required this.data});
@@ -317,40 +191,6 @@ class _PlayerSheetState extends State<PlayerSheet> {
                           ),
                         ),
                         Text('${(d.progress * 100).round()} %', style: muted),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      spacing: 14,
-                      children: [
-                        PlayerButton(
-                          label: 'Назад на 15 секунд',
-                          onPressed: a.back15,
-                          child: const PlayerIcon(PlayerPaths.back15),
-                        ),
-                        PlayerButton(
-                          label: 'Предыдущая фраза',
-                          onPressed: a.previousPhrase,
-                          child: const PlayerIcon(PlayerPaths.previous, size: 18, filled: true),
-                        ),
-                        PlayPauseButton(
-                          playing: view.playing,
-                          loading: view.loading,
-                          onPressed: a.playPause,
-                          size: 58,
-                          glass: true,
-                        ),
-                        PlayerButton(
-                          label: 'Следующая фраза',
-                          onPressed: a.nextPhrase,
-                          child: const PlayerIcon(PlayerPaths.next, size: 18, filled: true),
-                        ),
-                        PlayerButton(
-                          label: 'Вперёд на 15 секунд',
-                          onPressed: a.forward15,
-                          child: const PlayerIcon(PlayerPaths.forward15),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 18),

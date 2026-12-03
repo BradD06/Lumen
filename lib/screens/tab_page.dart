@@ -12,10 +12,19 @@ import '../theme/graphite.dart';
 /// Общая раскладка раздела: заголовок сверху (под кружком профиля в углу),
 /// колонка до 1100 px по центру, снизу место под остров.
 class TabPage extends StatelessWidget {
-  const TabPage({super.key, required this.title, this.overline, required this.children});
+  const TabPage({
+    super.key,
+    required this.title,
+    this.overline,
+    this.onOverline,
+    required this.children,
+  });
 
   final String title;
   final String? overline;
+
+  /// Нажатие на подпись над заголовком («‹ Библиотека» — назад).
+  final VoidCallback? onOverline;
   final List<Widget> children;
 
   /// На Mac кнопки окна лежат поверх приложения (прозрачный заголовок).
@@ -39,10 +48,29 @@ class TabPage extends StatelessWidget {
                   spacing: 4,
                   children: [
                     if (overline != null)
-                      Text(
-                        overline!,
-                        style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
-                      ),
+                      onOverline == null
+                          ? Text(
+                              overline!,
+                              style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                            )
+                          : Semantics(
+                              button: true,
+                              child: InkWell(
+                                onTap: onOverline,
+                                borderRadius: BorderRadius.circular(6),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  child: Text(
+                                    overline!,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      color: Graphite.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                     // Крупный жирный заголовок, как в Apple Music (Брэд, 02.12.2026).
                     Text(
                       title,
@@ -74,7 +102,7 @@ class BottomRoom extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
-    final player = n.book != null && n.text != null;
+    final player = n.book != null && n.text != null && !MiniPlayer.besideIsland(context);
     return SizedBox(
       height: islandClearance(context) + (player ? MiniPlayer.gap + MiniPlayer.height : 0) + 24,
     );
@@ -212,9 +240,9 @@ class SettingsRow extends StatelessWidget {
 
 /// Группа настроек: подпись и стеклянный блок строк.
 class SettingsGroup extends StatelessWidget {
-  const SettingsGroup({super.key, required this.title, required this.rows});
+  const SettingsGroup({super.key, this.title, required this.rows});
 
-  final String title;
+  final String? title;
   final List<Widget> rows;
 
   @override
@@ -222,18 +250,19 @@ class SettingsGroup extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 8,
     children: [
-      Padding(
-        padding: const EdgeInsets.only(left: 4),
-        child: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.4,
-            color: Graphite.textMuted,
+      if (title != null)
+        Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: Text(
+            title!,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.4,
+              color: Graphite.textMuted,
+            ),
           ),
         ),
-      ),
       Glass(
         radius: 16,
         shadow: false,

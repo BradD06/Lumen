@@ -135,6 +135,15 @@ abstract final class PlayerPaths {
   static const pause = 'M7 4h4v16H7zM13 4h4v16h-4z';
   static const back = 'M15 5l-7 7 7 7';
 
+  /// Предыдущая и следующая фраза — двойные треугольники, как в Apple Music.
+  static const rewind = 'M21 6.5v11l-8-5.5zM12 6.5v11l-8-5.5z';
+  static const fastForward = 'M3 6.5v11l8-5.5zM12 6.5v11l8-5.5z';
+
+  /// «Ещё»: три точки.
+  static const more =
+      'M5 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM12 10.2a1.8 1.8 0 1 1 0 3.6 '
+      '1.8 1.8 0 0 1 0-3.6zM19 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z';
+
   /// «Текст»: строки.
   static const lines = 'M4 6h16M4 11h16M4 16h10';
 
@@ -237,7 +246,8 @@ class PlayerButton extends StatelessWidget {
 }
 
 /// Пауза / «Слушать» белым значком; пока голос готовит фразу — янтарное кольцо вокруг.
-/// [glass] — в тонком стеклянном круге (шторка плеера).
+/// [glass] — в тонком стеклянном круге; [bare] — крупный значок без круга, как в
+/// полноэкранном плеере Apple Music.
 class PlayPauseButton extends StatelessWidget {
   const PlayPauseButton({
     super.key,
@@ -246,6 +256,7 @@ class PlayPauseButton extends StatelessWidget {
     this.onPressed,
     this.size = 52,
     this.glass = false,
+    this.bare = false,
   });
 
   final bool playing;
@@ -253,6 +264,7 @@ class PlayPauseButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final double size;
   final bool glass;
+  final bool bare;
 
   @override
   Widget build(BuildContext context) {
@@ -262,7 +274,7 @@ class PlayPauseButton extends StatelessWidget {
       child: PlayerIcon(
         playing ? PlayerPaths.pause : PlayerPaths.play,
         key: ValueKey(playing),
-        size: size * .46,
+        size: size * (bare ? .62 : .46),
         filled: true,
         color: onPressed == null ? Graphite.track : Graphite.text,
       ),
@@ -289,7 +301,10 @@ class PlayPauseButton extends StatelessWidget {
                 IgnorePointer(
                   child: SizedBox.square(
                     dimension: size,
-                    child: const CircularProgressIndicator(strokeWidth: 1.5, color: Graphite.amber),
+                    child: CircularProgressIndicator(
+                      strokeWidth: bare ? 2.5 : 1.5,
+                      color: Graphite.amber,
+                    ),
                   ),
                 ),
             ],

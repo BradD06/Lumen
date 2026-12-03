@@ -44,6 +44,11 @@ abstract final class Icons24 {
   static const trash = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3';
   static const close = 'M6 6l12 12M18 6L6 18';
   static const more = 'M5 12h.01M12 12h.01M19 12h.01';
+
+  /// Разделы библиотеки: корешки книг, человек, галочка.
+  static const books = 'M5 4v16M10 4v16M14.5 4.8l4.6 15';
+  static const person = 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6';
+  static const check = 'M5 12l5 5 9-10';
 }
 
 /// Круглая стеклянная кнопка 44 pt с иконкой.
