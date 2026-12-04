@@ -45,7 +45,8 @@ class BookCover extends StatelessWidget {
                 cacheWidth: 400,
                 errorBuilder: (_, _, _) => _drawn(),
               )
-            : _drawn(),
+            // Нарисованная обложка — картинка: крупный шрифт системы её не меняет.
+            : MediaQuery.withNoTextScaling(child: _drawn()),
       ),
     );
   }
@@ -59,22 +60,28 @@ class BookCover extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Flexible: на крошечной обложке (шапка главы) длинное название
+          // обрезается краем обложки, а не выдаёт полосу переполнения.
           children: [
-            Text(
-              book.author ?? '',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: titleSize * .8, color: fg.withValues(alpha: .8)),
+            Flexible(
+              child: Text(
+                book.author ?? '',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: titleSize * .8, color: fg.withValues(alpha: .8)),
+              ),
             ),
-            Text(
-              book.title,
-              maxLines: 5,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: titleSize,
-                height: 1.15,
-                fontWeight: FontWeight.w700,
-                color: fg,
+            Flexible(
+              child: Text(
+                book.title,
+                maxLines: 5,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: titleSize,
+                  height: 1.15,
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                ),
               ),
             ),
           ],
