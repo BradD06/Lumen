@@ -4,6 +4,7 @@ import 'package:lumen/narration/audio_outputs.dart';
 import 'package:lumen/narration/narration_controller.dart';
 import 'package:lumen/narration/prefs.dart';
 import 'package:lumen/library/chapter_content.dart';
+import 'package:lumen/shell/island.dart' show NavIsland;
 import 'package:lumen/shell/mini_player.dart';
 import 'package:lumen/shell/tabs.dart';
 import 'package:lumen_core/lumen_core.dart';
@@ -67,6 +68,29 @@ void main() {
     expect(find.text('Абзац 0 главы 1. Ночь была тиха, и город спал.'), findsNothing);
     expect(find.byTooltip('Слушать'), findsNothing);
   });
+
+  for (final size in const [Size(390, 844), Size(1280, 800)]) {
+    testWidgets('Мини-плеер стоит над островом (${size.width.toInt()} px)', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _openChapter(tester);
+      await tester.tap(find.byTooltip('Слушать  Пробел'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byTooltip('Назад').last);
+      await tester.pumpAndSettle();
+      final player = tester.getRect(find.byType(MiniPlayer));
+      final island = tester.getRect(find.byType(NavIsland));
+      expect(player.bottom, lessThan(island.top), reason: 'плеер над островом, а не рядом');
+      expect(player.center.dx, closeTo(island.center.dx, 1));
+      // На широком окне есть «предыдущая фраза».
+      expect(find.byTooltip('Предыдущая фраза'), size.width >= 960 ? findsOneWidget : findsNothing);
+      await tester.tap(find.byTooltip('Пауза'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Закрыть'));
+      await tester.pump();
+    });
+  }
 
   testWidgets('«Голоса»: не ссылка — понятная ошибка', (tester) async {
     await tester.pumpWidget(const LumenApp());

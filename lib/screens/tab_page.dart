@@ -102,7 +102,7 @@ class BottomRoom extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
-    final player = n.book != null && n.text != null && !MiniPlayer.besideIsland(context);
+    final player = n.book != null && n.text != null;
     return SizedBox(
       height: islandClearance(context) + (player ? MiniPlayer.gap + MiniPlayer.height : 0) + 24,
     );
