@@ -146,8 +146,8 @@ class _AppShellState extends State<AppShell> {
                       ),
                     ),
                   ),
-                  // Мини-плеер над островом, пока книга играет (в книге его место — плеер);
-                  // на широком окне он стоит рядом с островом.
+                  // Мини-плеер над островом, пока книга играет, на любой ширине окна
+                  // (Брэд, 06.12.2026); в книге его место — плеер.
                   Positioned(
                     left: 12,
                     right: 12,
@@ -168,11 +168,7 @@ class _AppShellState extends State<AppShell> {
                           ),
                         );
                       },
-                      child: Center(
-                        child: MiniPlayer.besideIsland(context)
-                            ? const SizedBox.shrink()
-                            : const MiniPlayer(),
-                      ),
+                      child: const Center(child: MiniPlayer()),
                     ),
                   ),
                   // В открытой книге остров уезжает вниз, его место занимает плеер
@@ -203,18 +199,7 @@ class _AppShellState extends State<AppShell> {
                         );
                       },
                       child: Center(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            NavIsland(selected: _tab, onSelect: _select),
-                            if (MiniPlayer.besideIsland(context))
-                              const Padding(
-                                padding: EdgeInsets.only(left: MiniPlayer.gap),
-                                child: MiniPlayer(inline: true),
-                              ),
-                          ],
-                        ),
+                        child: NavIsland(selected: _tab, onSelect: _select),
                       ),
                     ),
                   ),

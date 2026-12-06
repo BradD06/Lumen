@@ -9,33 +9,23 @@ import '../screens/library_screen.dart' show openBookInLibrary;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'app_shell.dart' show TabSwitcher;
-import 'island.dart' show IslandMetrics;
 import 'tabs.dart';
 
 /// Мини-плеер, как в Apple Music (Брэд, 02.12.2026): книга играет, пока ходишь по
-/// разделам. На телефоне — стеклянная плашка над островом: обложка, книга и глава,
-/// пауза и следующая фраза, снизу тонкая янтарная полоска главы. На широком окне он
-/// стоит в одном ряду с островом (DESIGN.md): обложка, книга, глава и полоска,
-/// «предыдущая фраза», белая пауза, «следующая фраза». На паузе вместо следующей
-/// фразы — крестик: убрать книгу из плеера. Нажатие — открыть книгу.
+/// разделам. Стеклянная плашка над островом на любой ширине окна (Брэд, 06.12.2026):
+/// обложка, книга и глава, пауза и следующая фраза, снизу тонкая янтарная полоска
+/// главы. На широком окне добавлены «предыдущая фраза» и белая пауза. На паузе вместо
+/// следующей фразы — крестик: убрать книгу из плеера. Нажатие — открыть книгу.
 class MiniPlayer extends StatelessWidget {
-  const MiniPlayer({super.key, this.inline = false});
-
-  /// Рядом с островом на широком окне.
-  final bool inline;
+  const MiniPlayer({super.key});
 
   static const height = 62.0;
 
   /// Зазор между мини-плеером и островом.
   static const gap = 10.0;
 
-  /// Ширина мини-плеера рядом с островом.
-  static const inlineWidth = 420.0;
-
-  /// С какой ширины окна мини-плеер стоит рядом с островом, а не над ним.
-  static const besideFrom = 960.0;
-
-  static bool besideIsland(BuildContext context) => MediaQuery.sizeOf(context).width >= besideFrom;
+  /// С какой ширины окна у мини-плеера кнопки, как у широкого плеера.
+  static const wideFrom = 960.0;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +33,7 @@ class MiniPlayer extends StatelessWidget {
     final book = n.book;
     final text = n.text;
     if (book == null || text == null) return const SizedBox.shrink();
+    final wide = MediaQuery.sizeOf(context).width >= wideFrom;
     final s = n.state;
     final chapter = book.chapters[n.chapterIndex];
     void open() {
@@ -51,13 +42,6 @@ class MiniPlayer extends StatelessWidget {
     }
 
     final playing = s.playing;
-    final pause = _MiniButton(
-      label: playing ? 'Пауза' : 'Слушать',
-      loading: playing && s.loading,
-      white: inline,
-      path: playing ? PlayerPaths.pause : PlayerPaths.play,
-      onPressed: n.toggle,
-    );
     // На паузе вместо «следующей фразы» — крестик.
     final last = playing
         ? _MiniButton(
@@ -71,77 +55,46 @@ class MiniPlayer extends StatelessWidget {
       builder: (context, live, _) => _Bar(value: text.progressAt(live.offset)),
     );
     final subtitle = s.waiting?.title ?? chapter.title;
-    final Widget body;
-    if (inline) {
-      body = SizedBox(
-        width: inlineWidth,
-        height: IslandMetrics.height,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 10, 0),
-          child: Row(
-            spacing: 10,
-            children: [
-              _Cover(book: book, height: 48),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 6,
-                  children: [
-                    Row(
-                      spacing: 8,
-                      children: [
-                        Expanded(child: _title(book.title, 13)),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 130),
-                          child: _subtitle(subtitle, 13),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 4, child: bar),
-                  ],
-                ),
-              ),
-              _MiniButton(
-                label: 'Предыдущая фраза',
-                path: PlayerPaths.rewind,
-                onPressed: n.previousPhrase,
-              ),
-              pause,
-              last,
-            ],
-          ),
-        ),
-      );
-    } else {
-      body = SizedBox(
-        height: height,
-        child: Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
-              child: Row(
-                spacing: 10,
-                children: [
-                  _Cover(book: book, height: 44),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [_title(book.title, 15), _subtitle(subtitle, 12)],
-                    ),
+    final body = SizedBox(
+      height: height,
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
+            child: Row(
+              spacing: 10,
+              children: [
+                _Cover(book: book, height: 44),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [_title(book.title, 15), _subtitle(subtitle, 12)],
                   ),
-                  pause,
-                  last,
-                ],
-              ),
+                ),
+                if (wide)
+                  _MiniButton(
+                    label: 'Предыдущая фраза',
+                    path: PlayerPaths.rewind,
+                    onPressed: n.previousPhrase,
+                  ),
+                _MiniButton(
+                  label: playing ? 'Пауза' : 'Слушать',
+                  loading: playing && s.loading,
+                  white: wide,
+                  path: playing ? PlayerPaths.pause : PlayerPaths.play,
+                  onPressed: n.toggle,
+                ),
+                last,
+              ],
             ),
-            // Сколько главы прослушано — тонкая янтарная полоска по низу.
-            Positioned(left: 50, right: 18, bottom: 0, height: 2, child: bar),
-          ],
-        ),
-      );
-    }
-    final radius = inline ? IslandMetrics.height / 2 : 18.0;
+          ),
+          // Сколько главы прослушано — тонкая янтарная полоска по низу.
+          Positioned(left: 50, right: 18, bottom: 0, height: 2, child: bar),
+        ],
+      ),
+    );
+    const radius = 18.0;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),
       child: Semantics(
