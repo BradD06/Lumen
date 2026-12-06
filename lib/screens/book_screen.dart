@@ -1145,6 +1145,13 @@ class _NowReading extends StatelessWidget {
   final String chapter;
   final VoidCallback onTap;
 
+  /// Две строки по 15 и 13 pt с высотой строки 1,2 — 34 pt в полосе 44 pt.
+  /// Высота задана явно: без неё строку меряют по шрифту системы, и на Windows
+  /// (Segoe UI, кириллица) она выше, чем на Mac, — подпись вылезала за полосу.
+  /// Крупный системный шрифт растит строки не больше чем в 1,25 раза: 42 pt.
+  static const _line = 1.2;
+  static const _maxScale = 1.25;
+
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
@@ -1158,23 +1165,30 @@ class _NowReading extends StatelessWidget {
         children: [
           SizedBox(width: 30, height: 42, child: BookCover(book: book, radius: 5, titleSize: 5)),
           Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  chapter,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  book.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
-                ),
-              ],
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: _maxScale,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    chapter,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      height: _line,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    book.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, height: _line, color: Graphite.textMuted),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

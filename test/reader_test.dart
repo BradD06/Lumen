@@ -149,6 +149,26 @@ void main() {
     });
   }
 
+  testWidgets('подпись в шапке не вылезает за полосу при крупном шрифте системы', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _openChapter(tester, 'Глава 1');
+    // Шрифт крупнее вдвое (как «Масштаб 200 %» в Windows): строки шапки не шире полосы.
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    await tester.pumpAndSettle();
+
+    final back = tester.getRect(find.byTooltip('Назад').last);
+    final header = find.bySemanticsLabel('Плеер: Глава 1');
+    final title = tester.getRect(find.descendant(of: header, matching: find.text('Глава 1')));
+    final book = tester.getRect(
+      find.descendant(of: header, matching: find.text('Тихая ночь')).last,
+    );
+    expect(title.top, greaterThanOrEqualTo(back.top));
+    expect(book.bottom, lessThanOrEqualTo(back.bottom));
+  });
+
   testWidgets('книга снова открывается там, где остановился', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
