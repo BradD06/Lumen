@@ -4,7 +4,8 @@ import 'package:flutter/rendering.dart' hide TextRange;
 import 'package:flutter/services.dart' hide TextRange;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
-import 'package:lumen_voice/lumen_voice.dart' show SpeechBlock, SpeechPart, SpeechText;
+import 'package:lumen_voice/lumen_voice.dart'
+    show CatalogChapterState, SpeechBlock, SpeechPart, SpeechText;
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
 import '../library/book_cover.dart';
@@ -26,6 +27,7 @@ import '../shell/app_shell.dart' show TabSwitcher;
 import '../theme/fading_glass.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
+import 'catalog_screen.dart' show chapterNote;
 import 'tab_page.dart';
 
 /// Верх экрана: кнопки стоят на одной высоте с кружком профиля
@@ -99,13 +101,36 @@ class _BookScreenState extends State<BookScreen> {
   Future<void> _load() async {
     final store = LibraryScope.of(context).store;
     // Книга и место читаются одновременно; книга — в фоновом потоке.
+    final narration = NarrationScope.read(context);
     final (book, progress) = await (store.book(widget.bookId), store.progress(widget.bookId)).wait;
+    // Книга из каталога: какие главы сервер уже озвучил (без сервера — что было скачано).
+    if (book?.catalog != null) {
+      await narration
+          .syncCatalogBook(book!)
+          .timeout(const Duration(seconds: 8), onTimeout: () => null)
+          .catchError((Object _) => null);
+    }
     if (!mounted) return;
     setState(() {
       _book = book;
       _progress = progress;
       _loaded = true;
     });
+  }
+
+  /// Книга из каталога открывается на озвученной главе: эта, а нет — ближайшая следующая,
+  /// иначе первая озвученная.
+  int _available(Book book, int index) {
+    final narration = NarrationScope.read(context);
+    if (narration.chapterAvailable(book, index)) return index;
+    final count = book.chapters.length;
+    for (var i = index + 1; i < count; i++) {
+      if (narration.chapterAvailable(book, i)) return i;
+    }
+    for (var i = 0; i < index; i++) {
+      if (narration.chapterAvailable(book, i)) return i;
+    }
+    return index;
   }
 
   @override
@@ -132,10 +157,9 @@ class _BookScreenState extends State<BookScreen> {
                   curve: const Interval(.4, 1, curve: Curves.easeOut),
                   child: ChapterTextScreen(
                     book: book,
-                    index: BookScreen.startChapter(
-                      _progress,
-                      book.chapters.length,
-                      widget.openChapter,
+                    index: _available(
+                      book,
+                      BookScreen.startChapter(_progress, book.chapters.length, widget.openChapter),
                     ),
                     progress: _progress,
                   ),
@@ -429,6 +453,11 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
 
   void _go(int index, {bool byVoice = false}) {
     if (index < 0 || index >= _chapters.length || index == _index) return;
+    // Книга из каталога: эту главу сервер ещё не озвучил.
+    if (!byVoice && !_narration.chapterAvailable(widget.book, index)) {
+      showNotice(context, 'Эта глава ещё не озвучена');
+      return;
+    }
     // Голос читает эту главу — он тоже переходит.
     if (!byVoice && _narrated) _narration.goToChapter(index);
     _save();
@@ -707,6 +736,14 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       view: _viewNow(),
       actions: _actions,
       chapters: [for (final c in _chapters) c.title],
+      chapterNotes: [
+        if (widget.book.catalog != null)
+          for (var i = 0; i < _chapters.length; i++)
+            switch (_narration.chapterState(widget.book, i)) {
+              null || CatalogChapterState.ready => null,
+              final state => chapterNote(state),
+            },
+      ],
       chapter: _index,
       progress: _progress.value,
       vinyl: _vinyl,

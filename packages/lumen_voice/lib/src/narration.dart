@@ -1,5 +1,6 @@
 import 'package:lumen_core/lumen_core.dart';
 
+import 'catalog.dart';
 import 'language.dart';
 import 'phrase_cache.dart';
 import 'phrase_queue.dart';
@@ -11,8 +12,12 @@ import 'voice_server.dart';
 /// абзацев в нём (как `Chapter.text` и `Chapter.paragraphs`), плюс `id` для места
 /// прослушивания. Своей модели книги у озвучки нет.
 final class NarrationText {
-  NarrationText({required this.id, required this.text, List<TextRange> paragraphs = const []})
-    : blocks = SpeechBlock.paragraphs(text, paragraphs);
+  NarrationText({
+    required this.id,
+    required this.text,
+    List<TextRange> paragraphs = const [],
+    this.recording,
+  }) : blocks = SpeechBlock.paragraphs(text, paragraphs);
 
   /// Из готовых абзацев: склеиваются через пустую строку, места считаются сами.
   factory NarrationText.fromParagraphs(String id, List<String> paragraphs) {
@@ -30,6 +35,10 @@ final class NarrationText {
   final String text;
   final List<SpeechBlock> blocks;
 
+  /// Глава уже озвучена на сервере (книга из каталога): диктор играет этот звук, а не
+  /// просит фразы заново. `null` — обычная озвучка на лету.
+  final Recording? recording;
+
   /// Предложения: по ним идёт подсветка, и ими читает системный голос.
   late final List<SpeechPart> sentences = SpeechText.parts(blocks);
 
@@ -40,7 +49,8 @@ final class NarrationText {
   bool get serverVoiceSupports => VoiceLanguages.supports(language);
 
   /// Части для голоса сервера: с места `offset` одно предложение, дальше абзацы с разгоном.
-  List<SpeechPart> serverParts(int offset) => SpeechText.ramped(blocks, startingAt: offset);
+  List<SpeechPart> serverParts(int offset) =>
+      recording?.parts ?? SpeechText.ramped(blocks, startingAt: offset);
 
   /// Доля прочитанного 0…1 по месту в тексте.
   double progressAt(int offset) {

@@ -13,6 +13,7 @@ final class Book {
     this.coverPath,
     this.addedAt,
     this.sourceName,
+    this.catalog,
   });
 
   final String id;
@@ -38,6 +39,9 @@ final class Book {
   /// Имя файла, из которого добавили книгу (`Война и мир.epub`).
   final String? sourceName;
 
+  /// Книга из каталога сервера голоса: её главы озвучены заранее. `null` — своя книга.
+  final CatalogSource? catalog;
+
   Book copyWith({
     String? title,
     String? author,
@@ -47,6 +51,7 @@ final class Book {
     String? coverPath,
     DateTime? addedAt,
     String? sourceName,
+    CatalogSource? catalog,
   }) => Book(
     id: id,
     title: title ?? this.title,
@@ -57,7 +62,23 @@ final class Book {
     coverPath: coverPath ?? this.coverPath,
     addedAt: addedAt ?? this.addedAt,
     sourceName: sourceName ?? this.sourceName,
+    catalog: catalog ?? this.catalog,
   );
+}
+
+/// Откуда книга из каталога: id книги на сервере голоса и голос, которым она озвучена.
+final class CatalogSource {
+  const CatalogSource({required this.id, required this.voice});
+
+  final String id;
+  final String voice;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CatalogSource && other.id == id && other.voice == voice;
+
+  @override
+  int get hashCode => Object.hash(id, voice);
 }
 
 /// Глава: чистый текст и его абзацы.

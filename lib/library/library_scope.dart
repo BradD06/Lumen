@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_import/lumen_import.dart';
 import 'package:lumen_storage/lumen_storage.dart';
+import 'package:lumen_voice/lumen_voice.dart' show CatalogBook;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -78,6 +79,52 @@ class Library {
     return _save(imported);
   }
 
+  /// Книга из каталога сервера в библиотеку: текст глав как на сервере (тогда записанный
+  /// звук ложится на него точно), обложка, откуда она. Уже добавлена — та же книга.
+  Future<Book> addFromCatalog(CatalogBook info, {Uint8List? cover}) async {
+    final known = await findCatalogBook(info.id);
+    if (known != null) return known;
+    final id = newBookId();
+    final coverPath = cover == null
+        ? null
+        : await store.saveCover(id, cover, _imageExtension(cover));
+    final book = Book(
+      id: id,
+      title: info.title.isEmpty ? 'Без названия' : info.title,
+      author: info.author.isEmpty ? null : info.author,
+      addedAt: DateTime.now(),
+      coverPath: coverPath,
+      catalog: CatalogSource(id: info.id, voice: info.voice),
+      chapters: [
+        for (var i = 0; i < info.chapters.length; i++)
+          Chapter.fromParagraphs(
+            id: Chapter.makeId(id, i),
+            index: i,
+            title: info.chapters[i].title,
+            paragraphs: info.chapters[i].paragraphs,
+          ),
+      ],
+    );
+    await store.save(book);
+    return book;
+  }
+
+  /// Книга каталога [catalogId], если её уже добавили в библиотеку.
+  Future<Book?> findCatalogBook(String catalogId) async {
+    final books = await store.watchBooks().first;
+    for (final book in books) {
+      if (book.catalog?.id == catalogId) return book;
+    }
+    return null;
+  }
+
+  static String _imageExtension(Uint8List bytes) {
+    if (bytes.length > 3 && bytes[0] == 0x89 && bytes[1] == 0x50) return 'png';
+    if (bytes.length > 3 && bytes[0] == 0x47 && bytes[1] == 0x49) return 'gif';
+    if (bytes.length > 11 && bytes[8] == 0x57 && bytes[9] == 0x45) return 'webp';
+    return 'jpg';
+  }
+
   Future<ImportedBook> _parsePdf(String fileName, Uint8List bytes) async {
     try {
       return await importPdf(fileName, bytes);
@@ -129,6 +176,7 @@ String newBookId() {
 
 /// Формат книги для подписи: EPUB, FB2, TXT или «Текст» для вставленного.
 String bookFormat(Book book) {
+  if (book.catalog != null) return 'Каталог';
   final name = book.sourceName?.toLowerCase();
   if (name == null) return 'Текст';
   if (name.endsWith('.fb2') || name.endsWith('.fb2.zip') || name.endsWith('.zip')) return 'FB2';

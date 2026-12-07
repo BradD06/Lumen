@@ -45,6 +45,20 @@ void main() {
     store.close();
   });
 
+  test('книга из каталога помнит, откуда она', () async {
+    var store = SqliteBookStore.open(dir.path);
+    await store.save(
+      sample('b9').copyWith(
+        catalog: const CatalogSource(id: 'srv1', voice: 'anna'),
+      ),
+    );
+    store.close();
+    store = SqliteBookStore.open(dir.path);
+    expect((await store.book('b9'))!.catalog, const CatalogSource(id: 'srv1', voice: 'anna'));
+    expect((await store.watchBooks().first).single.catalog?.id, 'srv1');
+    store.close();
+  });
+
   test('сохранение без глав не стирает главы; удаление убирает всё', () async {
     final store = SqliteBookStore.inMemory(coverDirectory: dir.path);
     final cover = await store.saveCover('b1', [9], 'jpg');

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lumen_player/lumen_player.dart';
+import 'package:lumen_core/lumen_core.dart' show TextRange;
 import 'package:lumen_voice/lumen_voice.dart';
 import 'package:test/test.dart';
 
@@ -269,5 +270,34 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 40));
     expect(fired, 1);
     expect(timer.isOn, isFalse);
+  });
+
+  test('записанная глава из каталога играет свои части без сервера и без разгона', () async {
+    final speech = FakeSpeech();
+    final player = FakePlayer();
+    final n = narrator(speech, player);
+    final parts = [
+      const SpeechPart(spoken: 'Первая фраза здесь. Вторая фраза тут.', start: 0, length: 37),
+      const SpeechPart(spoken: 'Третья фраза в новом абзаце.', start: 39, length: 28),
+    ];
+    final recorded = NarrationText(
+      id: 'каталог/0',
+      text: chapter.text,
+      paragraphs: [for (final b in chapter.blocks) TextRange(b.start, b.text.length)],
+      recording: Recording(
+        parts: parts,
+        load: (part) async =>
+            PhraseAudio(data: Uint8List.fromList(utf8.encode('rec:${part.start}'))),
+      ),
+    );
+    var finished = false;
+    n.onFinished = () => finished = true;
+    n.load(recorded);
+    expect(n.state.engine, VoiceEngine.server);
+    n.play();
+    await until(() => finished);
+    expect(player.played, ['rec:0', 'rec:39']);
+    expect(speech.said, isEmpty);
+    n.dispose();
   });
 }

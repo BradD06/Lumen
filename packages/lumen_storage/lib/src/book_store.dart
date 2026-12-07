@@ -47,6 +47,7 @@ final class MemoryBookStore implements BookStore {
         coverPath: b.coverPath,
         addedAt: b.addedAt,
         sourceName: b.sourceName,
+        catalog: b.catalog,
       ),
     ),
   );
