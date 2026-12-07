@@ -36,5 +36,22 @@ final class ServerLink {
   /// Один голос сервера (`DELETE` убирает сделанный в приложении).
   Uri voice(String id) => _at('/v1/voices/$id');
 
+  /// Каталог: книги, озвученные на сервере заранее.
+  Uri get catalog => _at('/v1/catalog');
+
+  /// Книга каталога: текст по главам и что озвучено голосом [voice].
+  Uri catalogBook(String id, {String? voice}) {
+    final uri = _at('/v1/catalog/${Uri.encodeComponent(id)}');
+    return voice == null || voice.isEmpty ? uri : uri.replace(queryParameters: {'voice': voice});
+  }
+
+  Uri catalogCover(String id) => _at('/v1/catalog/${Uri.encodeComponent(id)}/cover');
+
+  /// Звук части [part] главы [chapter].
+  Uri catalogAudio(String id, int chapter, int part, {String? voice}) {
+    final uri = _at('/v1/catalog/${Uri.encodeComponent(id)}/audio/$chapter/$part');
+    return voice == null || voice.isEmpty ? uri : uri.replace(queryParameters: {'voice': voice});
+  }
+
   Uri _at(String path) => baseUrl.replace(path: '${baseUrl.path}$path');
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -174,6 +175,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       id: chapter.id,
       text: chapter.text,
       paragraphs: chapter.paragraphs,
+      recording: _recordingOf(book, i),
     );
     final at = offset ?? offsetOfPlace(chapter, place);
     _savedOffset = at;
@@ -185,6 +187,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void goToChapter(int index, {bool? play}) {
     final book = _book;
     if (book == null || index < 0 || index >= book.chapters.length) return;
+    if (!chapterAvailable(book, index)) return;
     final playing = play ?? state.playing;
     _saveNow();
     _text = null;
@@ -207,11 +210,125 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     if (book == null) return;
     _store?.saveProgress(book.id, _chapter, 1, place: null);
     final stop = sleep.chapterEnded();
-    if (_chapter + 1 < book.chapters.length) {
+    // Книга из каталога: следующую главу сервер ещё не озвучил — дальше тишина.
+    if (_chapter + 1 < book.chapters.length && chapterAvailable(book, _chapter + 1)) {
       goToChapter(_chapter + 1, play: !stop);
     } else {
       notifyListeners();
     }
+  }
+
+  // ——— Каталог сервера ———
+
+  /// Сведения каталога о книгах библиотеки (id книги на устройстве → что озвучено).
+  final _catalogBooks = <String, CatalogBook>{};
+
+  /// Каталог сервера; `null` — сервер не подключён. Бросает [VoiceError].
+  Future<Catalog?> loadCatalog() async => _server?.catalog();
+
+  /// Книга каталога с текстом, как её отдал сервер (и сам ответ, чтобы сохранить копию).
+  Future<(CatalogBook, String)?> fetchCatalogBook(String id, {String? voice}) async {
+    final json = await _server?.catalogBookJson(id, voice: voice);
+    if (json == null) return null;
+    final book = CatalogBook.fromJson(_decode(json));
+    return book == null ? null : (book, json);
+  }
+
+  final _covers = <String, Future<Uint8List?>>{};
+
+  /// Обложка книги каталога (одна загрузка на книгу, пока приложение открыто).
+  Future<Uint8List?> catalogCover(String id) {
+    final server = _server;
+    if (server == null) return Future.value();
+    return _covers[id] ??= server.catalogCover(id).catchError((Object _) {
+      _covers.remove(id);
+      return null;
+    });
+  }
+
+  /// Книга из каталога добавлена в библиотеку как [bookId]: запомнить, что озвучено.
+  Future<void> keepCatalogBook(String bookId, CatalogBook info, String json) async {
+    _catalogBooks[bookId] = info;
+    notifyListeners();
+    final file = await _catalogFile(bookId);
+    if (file != null) {
+      await file.parent.create(recursive: true);
+      await file.writeAsString(json);
+    }
+  }
+
+  /// Свежие сведения о книге из каталога: какие главы уже озвучены. Без сервера — копия
+  /// на устройстве. Для своей книги ничего не делает.
+  Future<CatalogBook?> syncCatalogBook(Book book) async {
+    final source = book.catalog;
+    if (source == null) return null;
+    try {
+      final fresh = await fetchCatalogBook(source.id, voice: source.voice);
+      if (fresh != null) {
+        await keepCatalogBook(book.id, fresh.$1, fresh.$2);
+        return fresh.$1;
+      }
+    } on VoiceError {
+      // Сервер не отвечает: что было скачано, то и слушаем.
+    }
+    if (_catalogBooks[book.id] case final known?) return known;
+    final file = await _catalogFile(book.id);
+    if (file == null || !await file.exists()) return null;
+    final saved = CatalogBook.fromJson(_decode(await file.readAsString()));
+    if (saved != null) _catalogBooks[book.id] = saved;
+    return saved;
+  }
+
+  /// Что сервер знает о главе книги из каталога; `null` — своя книга или пока неизвестно.
+  CatalogChapterState? chapterState(Book book, int index) {
+    if (book.catalog == null) return null;
+    final chapters = _catalogBooks[book.id]?.chapters;
+    if (chapters == null) return null;
+    return index < chapters.length ? chapters[index].state : CatalogChapterState.none;
+  }
+
+  /// Главу можно открыть и слушать: своя книга — всегда, из каталога — когда она озвучена.
+  bool chapterAvailable(Book book, int index) {
+    final state = chapterState(book, index);
+    return state == null || state == CatalogChapterState.ready;
+  }
+
+  Future<File?> _catalogFile(String bookId) async {
+    final folder = cacheFolder;
+    if (folder == null) return null;
+    final dir = await folder;
+    return File('${dir.path}${Platform.pathSeparator}catalog${Platform.pathSeparator}$bookId.json');
+  }
+
+  static Object? _decode(String json) {
+    try {
+      return jsonDecode(json);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Записанный сервером звук главы книги из каталога; `null` — читать как обычно.
+  Recording? _recordingOf(Book book, int index) {
+    final source = book.catalog;
+    final info = _catalogBooks[book.id];
+    final server = _server;
+    final cache = _cache;
+    if (source == null || info == null || server == null || cache == null) return null;
+    if (index >= info.chapters.length) return null;
+    final chapter = book.chapters[index];
+    final voice = source.voice.isEmpty ? info.voice : source.voice;
+    // Скачанные части лежат в кеше фраз: второй раз и без сервера звучат с устройства.
+    return Recording.of(
+      info.chapters[index],
+      chapter.text,
+      chapter.paragraphs,
+      (k, part) => cache.audio(
+        server.catalogCacheKey(source.id, voice, index, k),
+        part.spoken,
+        () => server.catalogAudio(source.id, index, k, voice: voice),
+      ),
+    );
   }
 
   // ——— Кнопки ———
@@ -282,6 +399,15 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       server.close();
       return error;
     }
+  }
+
+  /// Сервер без проверки и без кеша на диске: каталог в тестах.
+  @visibleForTesting
+  void attachServer(VoiceServer server) {
+    _link = server.link;
+    _server = server;
+    _serverState = ServerState.connected;
+    notifyListeners();
   }
 
   /// Забыть сервер: дальше читает системный голос.
@@ -571,6 +697,11 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   double get _chapterSeconds {
     final text = _text;
     if (text == null) return 0;
+    // Записанная глава из каталога: длина звука точно известна.
+    final known = _catalogBooks[_book?.id]?.chapters.elementAtOrNull(_chapter);
+    if (text.recording != null && known != null && known.seconds > 0) {
+      return known.seconds.toDouble();
+    }
     return SpeechText.estimatedSeconds(text.sentences);
   }
 

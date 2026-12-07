@@ -21,6 +21,7 @@ class PlayerSheetData {
     this.onSeek,
     this.onChapter,
     this.onVinyl,
+    this.chapterNotes = const [],
   });
 
   final NarrationView view;
@@ -28,6 +29,10 @@ class PlayerSheetData {
 
   /// Названия глав по порядку.
   final List<String> chapters;
+
+  /// Книга из каталога: подпись главы, которую ещё нельзя слушать («Не озвучена»),
+  /// `null` — можно. Пусто — все главы доступны.
+  final List<String?> chapterNotes;
 
   /// Открытая глава.
   final int chapter;
@@ -477,8 +482,9 @@ class _ChaptersTab extends StatelessWidget {
         itemCount: data.chapters.length,
         itemBuilder: (context, i) {
           final here = i == data.chapter;
-          return InkWell(
-            onTap: data.onChapter == null ? null : () => data.onChapter!(i),
+          final note = i < data.chapterNotes.length ? data.chapterNotes[i] : null;
+          final row = InkWell(
+            onTap: data.onChapter == null || note != null ? null : () => data.onChapter!(i),
             borderRadius: BorderRadius.circular(10),
             child: Row(
               spacing: 14,
@@ -500,14 +506,26 @@ class _ChaptersTab extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 15,
-                      color: here ? Graphite.text : Graphite.textMuted,
+                      color: here
+                          ? Graphite.text
+                          : (note == null ? Graphite.textMuted : Graphite.textFaint),
                       fontWeight: here ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),
                 ),
+                // Глава из каталога, которую сервер ещё не озвучил: видна, но не открывается.
+                if (note != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(
+                      note,
+                      style: const TextStyle(fontSize: 13, color: Graphite.textFaint),
+                    ),
+                  ),
               ],
             ),
           );
+          return note == null ? row : Opacity(opacity: .55, child: row);
         },
       ),
     );

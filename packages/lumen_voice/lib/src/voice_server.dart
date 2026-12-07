@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import 'catalog.dart';
 import 'language.dart';
 import 'server_link.dart';
 import 'voice_design.dart';
@@ -166,6 +167,83 @@ final class VoiceServer {
   /// Убрать голос, сделанный в приложении.
   Future<void> deleteVoice(String id) async {
     await _send(() => _client.delete(link.voice(id), headers: _headers), requestTimeout);
+  }
+
+  // ——— Каталог ———
+
+  /// Каталог сервера. Старый сервер без каталога — пустой каталог.
+  Future<Catalog> catalog() async {
+    try {
+      final response = await _send(
+        () => _client.get(link.catalog, headers: _headers),
+        requestTimeout,
+      );
+      return Catalog.fromJson(_json(response));
+    } on VoiceError catch (error) {
+      if (error.status == 404) return Catalog.empty;
+      rethrow;
+    }
+  }
+
+  /// Книга каталога с текстом и состоянием глав; `null` — её убрали с сервера.
+  Future<CatalogBook?> catalogBook(String id, {String? voice}) async {
+    try {
+      final response = await _send(
+        () => _client.get(link.catalogBook(id, voice: voice), headers: _headers),
+        variantTimeout,
+      );
+      return CatalogBook.fromJson(_json(response));
+    } on VoiceError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// То же, что [catalogBook], но как пришло с сервера: приложение хранит копию на диске,
+  /// чтобы слушать скачанное и без сервера.
+  Future<String?> catalogBookJson(String id, {String? voice}) async {
+    try {
+      final response = await _send(
+        () => _client.get(link.catalogBook(id, voice: voice), headers: _headers),
+        variantTimeout,
+      );
+      return utf8.decode(response.bodyBytes);
+    } on VoiceError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Обложка книги каталога; `null` — её нет.
+  Future<Uint8List?> catalogCover(String id) async {
+    try {
+      final response = await _send(
+        () => _client.get(link.catalogCover(id), headers: _headers),
+        requestTimeout,
+      );
+      return response.bodyBytes.isEmpty ? null : response.bodyBytes;
+    } on VoiceError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Звук части главы, озвученной заранее.
+  Future<Uint8List> catalogAudio(String id, int chapter, int part, {String? voice}) async {
+    final response = await _send(
+      () => _client.get(link.catalogAudio(id, chapter, part, voice: voice), headers: _headers),
+      variantTimeout,
+    );
+    if (response.bodyBytes.isEmpty) throw const VoiceError(VoiceErrorKind.noSound);
+    return response.bodyBytes;
+  }
+
+  /// Имя файла в кеше для части главы из каталога.
+  String catalogCacheKey(String id, String voice, int chapter, int part) {
+    final host = link.baseUrl.hasPort
+        ? '${link.baseUrl.host}:${link.baseUrl.port}'
+        : link.baseUrl.host;
+    return sha256.convert(utf8.encode('catalog|$host|$id|$voice|$chapter|$part')).toString();
   }
 
   static Object? _json(http.Response response) {
