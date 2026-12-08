@@ -5,9 +5,12 @@
 Пишет готовые файлы для Windows (.ico 16–256), macOS, iOS и Android.
 Рисунок: белый лист с тремя строками и сиреневая плашка под ним
 на графитовом фоне (как в Lumen_exemple, docs/design/app-icon).
+Зимой поверх фона гирлянда и снег (WINTER ниже).
 """
 import io
 import json
+import math
+import random
 import struct
 from pathlib import Path
 
@@ -22,6 +25,11 @@ PAPER, LINE, ACCENT = (255, 255, 255), (0xC9, 0xC9, 0xD0), (0x84, 0x82, 0xFF)
 # Размер листа относительно плитки, как в Lumen_exemple (1.0). Владелец
 # просил лист не увеличивать: крупнее должна быть сама плитка.
 GLYPH_SCALE = 1.0
+
+# Зимнее оформление (выбрал владелец 08.12.2026: «Гирлянда + снег»):
+# гирлянда сверху, снегопад и сугроб снизу, сам лист не меняется.
+# После праздников поставить False и запустить скрипт ещё раз.
+WINTER = True
 
 
 def gradient(size):
@@ -56,6 +64,90 @@ def draw_glyph(img, box, scale=GLYPH_SCALE, small=False):
     rrect(35, 74, 30, 9, 4.5, ACCENT)
 
 
+def draw_winter(img, box, small=False):
+    """Гирлянда, снег и сугроб в квадрате box=(x, y, side), координаты 0–100.
+
+    Рисуется под листом. В маленьких размерах (до 32 px) снежинки
+    превращаются в шум, поэтому там только гирлянда и сугроб.
+    """
+    bx, by, side = box
+
+    def P(x, y):
+        return bx + x * side / 100, by + y * side / 100
+
+    def k(v):
+        return v * side / 100
+
+    def ellipse(d, x0, y0, x1, y1, fill):
+        d.ellipse((*P(x0, y0), *P(x1, y1)), fill=fill)
+
+    def layer():
+        return Image.new("RGBA", img.size, (0, 0, 0, 0))
+
+    # Снегопад: точки и несколько крупных снежинок, мимо листа и гирлянды.
+    if not small:
+        snow = layer()
+        d = ImageDraw.Draw(snow)
+        rnd = random.Random(5)
+        avoid = [(26, 15, 74, 86), (-3, -3, 103, 20)]
+        placed = 0
+        while placed < 55:
+            x, y = rnd.uniform(4, 96), rnd.uniform(4, 96)
+            if any(a[0] < x < a[2] and a[1] < y < a[3] for a in avoid):
+                continue
+            r = rnd.choice([0.55, 0.7, 0.9, 1.1])
+            ellipse(d, x - r, y - r, x + r, y + r, (255, 255, 255, rnd.randint(110, 230)))
+            placed += 1
+        for x, y, r, a in [(14, 30, 4.4, 200), (86, 40, 3.6, 170), (15, 72, 3.0, 150), (85, 76, 4.0, 180)]:
+            w = max(1, round(k(0.75)))
+            cx, cy = P(x, y)
+            for i in range(6):
+                ang = math.pi / 3 * i - math.pi / 2
+                d.line((cx, cy, cx + math.cos(ang) * k(r), cy + math.sin(ang) * k(r)),
+                       fill=(255, 255, 255, a), width=w)
+                for t, length in ((0.5, 0.32), (0.75, 0.2)):
+                    sx, sy = cx + math.cos(ang) * k(r) * t, cy + math.sin(ang) * k(r) * t
+                    for s in (-1, 1):
+                        b = ang + s * math.pi / 4
+                        d.line((sx, sy, sx + math.cos(b) * k(r * length), sy + math.sin(b) * k(r * length)),
+                               fill=(255, 255, 255, a), width=w)
+        img.alpha_composite(snow)
+
+    # Сугроб по низу: голубоватая тень и белый снег поверх.
+    drift = layer()
+    d = ImageDraw.Draw(drift)
+    for col, dy in (((205, 214, 232, 255), -0.8), ((246, 249, 255, 255), 0)):
+        pts = [P(0, 101)]
+        for i in range(41):
+            t = i / 40
+            h = 3.2 * math.sin(t * math.pi * 1.7 + 0.6) + 2.2 * math.sin(t * math.pi * 4.1 + 1)
+            pts.append(P(t * 100, 93 - h + dy))
+        pts.append(P(100, 101))
+        d.polygon(pts, fill=col)
+    img.alpha_composite(drift)
+
+    # Гирлянда: провисающий провод и лампочки (тёплая, акцент, белая).
+    def curve(t):
+        return 4 + 92 * t, 6 + 8 * math.sin(math.pi * t)
+
+    wire = layer()
+    glow = layer()
+    d, g = ImageDraw.Draw(wire), ImageDraw.Draw(glow)
+    d.line([P(*curve(i / 60)) for i in range(61)], fill=(70, 70, 78, 255),
+           width=max(1, round(k(0.45))), joint="curve")
+    colors = [(255, 214, 120), ACCENT, (255, 255, 255), ACCENT]
+    for i in range(7):
+        x, y = curve((i + 0.5) / 7)
+        c = colors[i % len(colors)]
+        ellipse(g, x - 5, y - 1.5, x + 5, y + 8, c + (130,))
+        d.rounded_rectangle((*P(x - 1, y - 0.3), *P(x + 1, y + 1.3)), radius=k(0.3), fill=(90, 90, 98, 255))
+        ellipse(d, x - 2.1, y + 0.7, x + 2.1, y + 6, c + (255,))
+        if not small:
+            ellipse(d, x - 1.1, y + 1.6, x - 0.2, y + 3, (255, 255, 255, 200))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(k(1.6))))
+    img.alpha_composite(wire)
+
+
 def finish(big, size):
     return big.resize((size, size), Image.LANCZOS)
 
@@ -64,6 +156,8 @@ def full_square(size):
     """Квадрат без прозрачности: iOS (система сама скругляет углы)."""
     s = size * SS
     img = gradient(s).convert("RGBA")
+    if WINTER:
+        draw_winter(img, (0, 0, s), small=size <= 32)
     draw_glyph(img, (0, 0, s), small=size <= 32)
     return finish(img, size).convert("RGB")
 
@@ -87,6 +181,8 @@ def tile(size, inset, radius, shadow=False, border=False, scale=GLYPH_SCALE):
         sh = sh.filter(ImageFilter.GaussianBlur(s * 0.012))
         img.alpha_composite(sh)
     body = gradient(s).convert("RGBA")
+    if WINTER:
+        draw_winter(body, (x0, x0, side), small=size <= 32)
     draw_glyph(body, (x0, x0, side), scale=scale, small=size <= 32)
     if border:
         ImageDraw.Draw(body).rounded_rectangle(
@@ -153,10 +249,13 @@ def android():
     # платформах относительно видимой части.
     for name, k in [("mdpi", 1), ("hdpi", 1.5), ("xhdpi", 2), ("xxhdpi", 3), ("xxxhdpi", 4)]:
         n = round(108 * k)
-        save(gradient(n), f"{res}/drawable-{name}/ic_launcher_background.png")
-        fg = Image.new("RGBA", (n * SS, n * SS), (0, 0, 0, 0))
         visible = n * SS * 72 / 108
         off = (n * SS - visible) / 2
+        bg = gradient(n * SS).convert("RGBA")
+        if WINTER:  # украшения на фоне, в видимой части
+            draw_winter(bg, (off, off, visible))
+        save(finish(bg, n).convert("RGB"), f"{res}/drawable-{name}/ic_launcher_background.png")
+        fg = Image.new("RGBA", (n * SS, n * SS), (0, 0, 0, 0))
         draw_glyph(fg, (off, off, visible))
         save(finish(fg, n), f"{res}/drawable-{name}/ic_launcher_foreground.png")
         # Старые Android (до 8): готовая плитка 48 dp.
