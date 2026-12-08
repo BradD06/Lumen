@@ -105,6 +105,31 @@ void main() {
     narration.dispose();
   });
 
+  testWidgets('«Шаблон» заполняет описание, написанное заменяет только с согласия', (tester) async {
+    final server = VoiceServer(
+      ServerLink.parse('https://voice.example.ts.net/#key=k')!,
+      client: MockClient((_) async => json({'available': true, 'job': null})),
+    );
+    final narration = NarrationController(player: _NoPlayer(), speech: _NoSpeech());
+    await show(tester, narration, server);
+    await tester.pumpAndSettle();
+    String text() =>
+        tester.widget<TextField>(find.byKey(const Key('design-description'))).controller!.text;
+
+    await tester.tap(find.text('Шаблон'));
+    await tester.pumpAndSettle();
+    expect(text(), designTemplate);
+
+    await tester.enterText(find.byKey(const Key('design-description')), 'Своё');
+    await tester.tap(find.text('Шаблон'));
+    await tester.pumpAndSettle();
+    expect(find.text('Заменить описание шаблоном?'), findsOneWidget);
+    await tester.tap(find.text('Заменить'));
+    await tester.pumpAndSettle();
+    expect(text(), designTemplate);
+    narration.dispose();
+  });
+
   testWidgets('старый сервер: окно говорит, что его нужно обновить', (tester) async {
     final server = VoiceServer(
       ServerLink.parse('https://voice.example.ts.net/#key=k')!,

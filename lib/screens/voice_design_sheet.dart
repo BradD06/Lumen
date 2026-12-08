@@ -6,6 +6,7 @@ import 'package:lumen_voice/lumen_voice.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../library/widgets.dart' show confirm;
 import '../narration/narration_controller.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
@@ -22,6 +23,16 @@ Future<VoiceInfo?> showVoiceDesign(BuildContext context, NarrationController nar
     );
 
 /// Подсказки к описанию: нажатие дописывает слово в описание.
+/// Шаблон описания (Брэд, 08.12.2026): строки по порядку, каждую можно поправить под себя.
+/// Уже как есть он даёт спокойного рассказчика для аудиокниг.
+const designTemplate =
+    'Пол и возраст: мужчина, около 45 лет.\n'
+    'Тембр: низкий, бархатный, с лёгкой хрипотцой.\n'
+    'Темп: неторопливый, с паузами между фразами.\n'
+    'Манера: спокойный рассказчик, тёплый и уверенный, без театральности.\n'
+    'Для чего: аудиокниги, фантастика и приключения.\n'
+    'Звук: чистая студийная запись, без эха и шума.';
+
 const designHints = [
   'мужской',
   'женский',
@@ -260,6 +271,23 @@ class _VoiceDesignFlowState extends State<VoiceDesignFlow> {
     }
   }
 
+  /// Вставить шаблон: пустое поле — сразу, а написанное не затирается без спроса.
+  Future<void> _template() async {
+    if (_description.text.trim().isNotEmpty) {
+      final replace = await confirm(
+        context,
+        title: 'Заменить описание шаблоном?',
+        text: 'То, что уже написано, пропадёт.',
+        action: 'Заменить',
+      );
+      if (!replace || !mounted) return;
+    }
+    _description.value = const TextEditingValue(
+      text: designTemplate,
+      selection: TextSelection.collapsed(offset: designTemplate.length),
+    );
+  }
+
   void _hint(String word) {
     final text = _description.text.trimRight();
     final joined = text.isEmpty
@@ -346,6 +374,7 @@ class _VoiceDesignFlowState extends State<VoiceDesignFlow> {
         spacing: 8,
         runSpacing: 8,
         children: [
+          _Hint(label: 'Шаблон', plus: false, onTap: _sending ? null : _template),
           for (final word in designHints)
             _Hint(label: word, onTap: _sending ? null : () => _hint(word)),
         ],
@@ -538,9 +567,10 @@ class _VariantRow extends StatelessWidget {
 }
 
 class _Hint extends StatelessWidget {
-  const _Hint({required this.label, this.onTap});
+  const _Hint({required this.label, this.onTap, this.plus = true});
 
   final String label;
+  final bool plus;
   final VoidCallback? onTap;
 
   @override
@@ -552,7 +582,7 @@ class _Hint extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        child: Text('+ $label', style: const TextStyle(fontSize: 13)),
+        child: Text(plus ? '+ $label' : label, style: const TextStyle(fontSize: 13)),
       ),
     ),
   );
