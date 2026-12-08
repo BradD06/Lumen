@@ -409,6 +409,8 @@ class _VoiceDesignFlowState extends State<VoiceDesignFlow> {
         text: job.step.isEmpty ? 'Сервер делает голос…' : '${job.step}…',
         done: job.variants.length,
         total: job.total,
+        value: job.progress,
+        time: designTime(job),
       ),
       const Text(
         'Можно закрыть окно: варианты дождутся вас на сервере.',
@@ -505,12 +507,28 @@ InputDecoration glassInput(String hint, {int hintLines = 1}) => InputDecoration(
 );
 
 /// Янтарное кольцо и что делает сервер; янтарь — только для хода работы.
+/// «Идёт 1:40 · осталось около 2 мин»; null, если сервер старый и времени не присылает.
+String? designTime(DesignJob job) {
+  final elapsed = job.elapsed;
+  if (elapsed == null) return null;
+  final clock = '${elapsed ~/ 60}:${(elapsed % 60).toString().padLeft(2, '0')}';
+  final left = job.left ?? 0;
+  final rest = left <= 0
+      ? 'ещё немного'
+      : left < 90
+      ? 'осталось около $left с'
+      : 'осталось около ${(left / 60).round()} мин';
+  return 'Идёт $clock · $rest';
+}
+
 class _Progress extends StatelessWidget {
-  const _Progress({required this.text, this.done = 0, this.total = 0});
+  const _Progress({required this.text, this.done = 0, this.total = 0, this.value, this.time});
 
   final String text;
   final int done;
   final int total;
+  final double? value;
+  final String? time;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -522,13 +540,20 @@ class _Progress extends StatelessWidget {
           strokeWidth: 2.5,
           color: Graphite.amber,
           backgroundColor: Graphite.track,
-          value: total > 0 && done > 0 ? done / total : null,
+          value: value ?? (total > 0 && done > 0 ? done / total : null),
         ),
       ),
       Expanded(
-        child: Text(
-          total > 0 && done > 0 ? '$text  $done из $total' : text,
-          style: const TextStyle(fontSize: 14, height: 1.35),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              total > 0 && done > 0 ? '$text  $done из $total' : text,
+              style: const TextStyle(fontSize: 14, height: 1.35),
+            ),
+            if (time case final time?)
+              Text(time, style: const TextStyle(fontSize: 12, color: Graphite.textFaint)),
+          ],
         ),
       ),
     ],
