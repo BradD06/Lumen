@@ -130,6 +130,22 @@ void main() {
     narration.dispose();
   });
 
+  test('время и плавный прогресс от сервера', () {
+    final job = DesignJob.fromJson({
+      'job': 'j',
+      'state': 'working',
+      'variants': <int>[],
+      'elapsed': 100,
+      'left': 118,
+      'progress': 0.41,
+    })!;
+    expect(job.progress, 0.41);
+    expect(designTime(job), 'Идёт 1:40 · осталось около 2 мин');
+    final old = DesignJob.fromJson({'job': 'j', 'state': 'working'})!;
+    expect(old.progress, isNull);
+    expect(designTime(old), isNull);
+  });
+
   testWidgets('старый сервер: окно говорит, что его нужно обновить', (tester) async {
     final server = VoiceServer(
       ServerLink.parse('https://voice.example.ts.net/#key=k')!,

@@ -34,6 +34,9 @@ final class DesignJob {
     this.variants = const [],
     this.total = 3,
     this.description = '',
+    this.elapsed,
+    this.left,
+    this.progress,
   });
 
   final String id;
@@ -47,6 +50,15 @@ final class DesignJob {
   final List<int> variants;
   final int total;
   final String description;
+
+  /// Сколько секунд сервер уже делает голос (старый сервер не присылает).
+  final int? elapsed;
+
+  /// Сколько примерно осталось, секунды: сервер считает по прошлым замерам.
+  final int? left;
+
+  /// Плавная доля готовности 0…1 (старый сервер не присылает).
+  final double? progress;
 
   bool get busy => state == DesignState.queued || state == DesignState.working;
 
@@ -66,6 +78,9 @@ final class DesignJob {
       ],
       total: total is int && total > 0 ? total : 3,
       description: json['description'] is String ? json['description'] as String : '',
+      elapsed: json['elapsed'] is num ? (json['elapsed'] as num).round() : null,
+      left: json['left'] is num ? (json['left'] as num).round() : null,
+      progress: json['progress'] is num ? (json['progress'] as num).toDouble().clamp(0, 1) : null,
     );
   }
 }
