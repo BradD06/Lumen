@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/widgets.dart';
 import '../screens/add_book_screen.dart';
-import '../screens/catalog_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/library_screen.dart';
 import '../screens/settings_screen.dart';
@@ -17,7 +16,7 @@ import 'mini_player.dart';
 import 'profile_button.dart';
 import 'tabs.dart';
 
-/// Корень окна: пять разделов и плавающий остров внизу.
+/// Корень окна: четыре раздела и плавающий остров внизу.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -52,7 +51,7 @@ class _AppShellState extends State<AppShell> {
     final top = MediaQuery.paddingOf(context).top + TabPage.windowBar;
     return CallbackShortcuts(
       bindings: {
-        // ⌘1…⌘5 — разделы острова, ⌘, — профиль.
+        // ⌘1…⌘4 — разделы острова, ⌘, — профиль.
         for (final tab in AppTab.values) _cmd(tab.key): () => _select(tab),
         _cmd(LogicalKeyboardKey.keyO): () => _select(AppTab.add),
       },
@@ -70,7 +69,6 @@ class _AppShellState extends State<AppShell> {
                       index: _tab.index,
                       children: const [
                         HomeScreen(),
-                        CatalogScreen(),
                         AddBookScreen(),
                         LibraryScreen(),
                         VoicesScreen(),

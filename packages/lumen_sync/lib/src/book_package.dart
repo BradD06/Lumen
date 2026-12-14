@@ -20,11 +20,9 @@ abstract final class BookPackage {
     'voice': ?b.narratorVoiceId,
     'source': ?b.sourceName,
     'added': ?b.addedAt?.millisecondsSinceEpoch,
-    if (b.catalog case final c?) 'catalog': {'id': c.id, 'voice': c.voice},
   };
 
   static Book bookOf(String id, Map<String, Object?> meta, {List<Chapter> chapters = const []}) {
-    final catalog = meta['catalog'] as Map<String, Object?>?;
     final added = meta['added'] as int?;
     return Book(
       id: id,
@@ -34,9 +32,6 @@ abstract final class BookPackage {
       narratorVoiceId: meta['voice'] as String?,
       sourceName: meta['source'] as String?,
       addedAt: added == null ? null : DateTime.fromMillisecondsSinceEpoch(added),
-      catalog: catalog == null
-          ? null
-          : CatalogSource(id: catalog['id'] as String, voice: catalog['voice'] as String),
       chapters: chapters,
     );
   }

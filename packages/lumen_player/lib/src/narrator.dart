@@ -160,10 +160,7 @@ final class Narrator {
   TextRange? _systemWord;
   Timer? _ticker;
 
-  /// Голос сервера: озвучка на лету или записанный заранее звук главы (`recording`).
-  bool get _wantServer =>
-      !_serverDown &&
-      (_text?.recording != null || (_server != null && (_text?.serverVoiceSupports ?? false)));
+  bool get _wantServer => _server != null && !_serverDown && (_text?.serverVoiceSupports ?? false);
 
   /// Части, которыми сейчас читается глава.
   List<SpeechPart> get parts => _parts;
@@ -184,8 +181,7 @@ final class Narrator {
         voice != null &&
         identical(old.server, voice.server) &&
         identical(old.cache, voice.cache)) {
-      // Записанная глава звучит своим голосом, смена диктора её не трогает.
-      if (old.voice != voice.voice && _text?.recording == null) _queue?.invalidate();
+      if (old.voice != voice.voice) _queue?.invalidate();
       return;
     }
     _serverDown = false;
@@ -197,11 +193,6 @@ final class Narrator {
   }
 
   void _makeQueue() {
-    final recording = _text?.recording;
-    if (recording != null) {
-      _queue = PhraseQueue(load: recording.load, onWaiting: _onWaiting, onLoading: _onLoading);
-      return;
-    }
     final voice = _server;
     _queue = voice == null
         ? null
