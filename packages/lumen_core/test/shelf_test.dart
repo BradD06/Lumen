@@ -109,8 +109,14 @@ void main() {
       emboss: Emboss.gold,
       spineWidth: .7,
       spineOffset: .3,
+      spineCrop: [.4, .05, .52, .95],
+      spineTurns: 1,
+      spineAspect: .11,
+      spineHeight: .55,
     );
     expect(BookLook.fromJson(look.toJson()), look);
+    expect(look.copyWith(clearSpineCrop: true).spineCrop, isNull);
+    expect(look.copyWith(clearSpineHeight: true).spineHeight, isNull);
     expect(BookLook.none.toJson(), isEmpty);
     expect(look.spineSource, 'p1.jpg');
     expect(look.coverReset().cover, CoverSource.file);

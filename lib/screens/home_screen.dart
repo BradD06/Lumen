@@ -5,14 +5,17 @@ import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_cover.dart';
+import '../library/book_look_sheet.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
+import '../reading/reader_controls.dart' show ReaderIcons;
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import '../theme/graphite.dart';
-import '../shelves/decor_art.dart' show wallOf;
+import '../shelves/book_stage.dart';
 import '../shelves/shelf_art.dart';
+import '../shelves/shelf_sheets.dart' show showToShelf;
 import '../shelves/shelves_data.dart';
 import 'book_screen.dart' show BookMode;
 import 'library_screen.dart' show openBookInLibrary, openShelfInLibrary;
@@ -140,6 +143,32 @@ class _StartedShelfState extends State<_StartedShelf> {
 void _openBook(BuildContext context, Book book, [int? chapter, BookMode? mode]) {
   TabSwitcher.of(context)(AppTab.library);
   openBookInLibrary(book, chapter, mode);
+}
+
+/// Книга с полки на главной: подлетает обложкой вперёд, под ней кнопки.
+Future<void> _bookStage(BuildContext context, Book book, Rect rect) async {
+  final choice = await showBookStage(
+    context,
+    book: book,
+    from: rect,
+    actions: [
+      ('read', 'Читать', ReaderIcons.book),
+      ('listen', 'Слушать', ReaderIcons.listen),
+      ('look', 'Изменить вид', lookIcon),
+      ('shelf', 'На полку…', Icons24.books),
+    ],
+  );
+  if (!context.mounted) return;
+  switch (choice) {
+    case 'read':
+      _openBook(context, book, null, BookMode.read);
+    case 'listen':
+      _openBook(context, book, null, BookMode.listen);
+    case 'look':
+      await showBookLook(context, book);
+    case 'shelf':
+      await showToShelf(context, book);
+  }
 }
 
 /// Сколько минут звука осталось в главе: ~15 знаков в секунду.
@@ -601,16 +630,16 @@ class _HomeShelf extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: ColoredBox(
-              color: wallOf(shelf.wall),
+              color: Graphite.hairlineFill,
               child: Padding(
                 padding: const EdgeInsets.only(top: 14),
                 child: ShelfArt(
                   shelf: shelf,
                   things: data.thingsOf(shelf),
                   finished: data.finished,
-                  scale: .62 * ShelfArt.sizeFor(context),
+                  scale: ShelfArt.previewFor(context),
                   maxRows: 1,
-                  onBook: (book, _) => _openBook(context, book),
+                  onBook: (book, rect) => _bookStage(context, book, rect),
                 ),
               ),
             ),
