@@ -265,6 +265,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
                             ),
                           ),
                         ShelfArt(
+                          scale: ShelfArt.sizeFor(context),
                           shelf: shelf,
                           things: things,
                           finished: data.finished,

@@ -73,6 +73,17 @@ class ShelfArt extends StatelessWidget {
   /// Книга, выдвинутая из ряда (открыто её меню).
   final String? lifted;
 
+  /// Во сколько раз полка крупнее на большом окне (Брэд, 14.12.2026: на MacBook книги
+  /// были слишком мелкие): от 1000 pt — вдвое, от 700 pt — в полтора раза.
+  static double sizeFor(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return width >= 1000
+        ? 2
+        : width >= 700
+        ? 1.5
+        : 1;
+  }
+
   double get _row => 150 * scale;
   double get _plank => 12 * scale;
   double get _gap => 3 * scale;
