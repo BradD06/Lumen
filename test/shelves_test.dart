@@ -4,6 +4,7 @@ import 'package:lumen/library/bookcase.dart';
 import 'package:lumen/library/book_cover.dart';
 import 'package:lumen/shelves/group_sheets.dart';
 import 'package:lumen/shelves/plaque_art.dart';
+import 'package:lumen/shelves/shelf_art.dart';
 import 'package:lumen/shell/tabs.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_import/lumen_import.dart';
@@ -86,6 +87,30 @@ void main() {
     expect(find.text('Без полки'), findsNothing);
     expect(find.bySemanticsLabel('Тихая ночь'), findsOneWidget);
     expect(find.byTooltip('Вид библиотеки: Список'), findsOneWidget);
+  });
+
+  testWidgets('шкаф: названия полок можно скрыть, полку открывает долгое нажатие', (tester) async {
+    caseView();
+    final store = await phone(tester);
+    await store.saveShelf(const Shelf(id: 's1', name: 'На лето', items: [ShelfItem.book('b1')]));
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    expect(find.text('На лето'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Вид библиотеки: Шкаф'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Названия полок'));
+    await tester.pumpAndSettle();
+    expect(find.text('На лето'), findsNothing);
+
+    // Пустое место на полке справа от книг.
+    await tester.longPressAt(
+      tester.getTopRight(find.byType(ShelfArt).first) + const Offset(-20, 20),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('На лето'), findsOneWidget);
+    expect(find.text('Украсить'), findsOneWidget);
   });
 
   testWidgets('«Читать» открывает книгу страницами; касание посередине — строка настроек', (

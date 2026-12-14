@@ -59,6 +59,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     'reader.page.width',
     'reader.page.light',
     'library.view',
+    'library.shelfTitles',
   };
   static const syncedPrefixes = ['reader.vinyl.'];
 
