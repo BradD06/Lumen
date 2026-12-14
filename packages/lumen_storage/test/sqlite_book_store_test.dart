@@ -220,4 +220,53 @@ void main() {
     expect(days.secondsOn(day), 120);
     store.close();
   });
+
+  test('вид книги, картинки и группы на полках переживают перезапуск', () async {
+    var store = SqliteBookStore.open(dir.path);
+    await store.save(sample('b1'));
+    await store.save(sample('b2'));
+    final pic = await store.savePicture([1, 2, 3, 4]);
+    expect(await store.savePicture([1, 2, 3, 4]), pic);
+    expect(isPictureName(pic), isTrue);
+    final look = BookLook(
+      cover: CoverSource.picture,
+      coverPicture: pic,
+      spine: SpineBase.picture,
+      binding: SpineBinding.leather,
+      emboss: Emboss.gold,
+    );
+    await store.saveLook('b1', look);
+    await store.saveLook('нет такой', look);
+    const group = ShelfGroup(id: 'g', name: 'Пушкин', style: PlaqueStyle.chalk, color: 0xFF1F5E5B);
+    await store.saveShelf(
+      const Shelf(
+        id: 's1',
+        name: 'Классика',
+        groups: [group],
+        items: [
+          ShelfItem.book('b1', group: 'g'),
+          ShelfItem.decor(Decor.lamp, group: 'g'),
+        ],
+      ),
+    );
+    store.close();
+
+    store = SqliteBookStore.open(dir.path);
+    expect(await store.watchLooks().first, {'b1': look});
+    expect(await store.readPicture(pic), [1, 2, 3, 4]);
+    expect(store.picturePath('../lumen.db'), isNull);
+    final shelf = (await store.watchShelves().first).single;
+    expect(shelf.groups, [group]);
+    expect(shelf.items, const [
+      ShelfItem.book('b1', group: 'g'),
+      ShelfItem.decor(Decor.lamp, group: 'g'),
+    ]);
+
+    await store.saveLook('b1', BookLook.none);
+    expect(await store.watchLooks().first, isEmpty);
+    await store.saveLook('b2', look);
+    await store.delete('b2');
+    expect(await store.watchLooks().first, isEmpty);
+    store.close();
+  });
 }

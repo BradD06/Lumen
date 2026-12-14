@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/glass.dart';
 import 'book_cover.dart';
+import 'book_look_art.dart';
 
 /// Переходы книги (Брэд, 27.11.2026; заменяют «зум как на Windows» для книги):
 /// без наложения двух экранов друг на друга и без рывков.
@@ -94,7 +95,10 @@ class BigCover extends StatelessWidget {
       ),
     );
     final path = book.coverPath;
-    if (path == null) return small;
+    // Свой вид книги рисует сама BookCover; картинка из файла — крупнее поверх.
+    if (path == null || BookLooksScope.lookOf(context, book.id).cover != CoverSource.file) {
+      return small;
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Stack(

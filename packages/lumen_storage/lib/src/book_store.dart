@@ -49,7 +49,37 @@ abstract interface class BookStore {
   /// Записать секунды дня [day] (`ГГГГ-ММ-ДД`) целиком: синхронизация складывает
   /// минуты всех устройств.
   Future<void> setReadingSeconds(String day, int seconds);
+
+  /// Свой вид книг (id книги → вид); новое значение после каждого изменения.
+  Stream<Map<String, BookLook>> watchLooks();
+
+  /// Сохранить вид книги; `BookLook.none` — убрать свой вид.
+  Future<void> saveLook(String bookId, BookLook look);
+
+  /// Сохранить картинку (обложки или корешка); вернёт её имя — одно и то же для одних байтов.
+  Future<String> savePicture(List<int> bytes, {String extension = 'jpg'});
+
+  /// Путь к картинке на устройстве; `null` — её здесь нет.
+  String? picturePath(String name);
+
+  Future<List<int>?> readPicture(String name);
 }
+
+/// Имя картинки по её байтам (два 32-битных FNV-1a): одинаковые картинки — один файл.
+String pictureName(List<int> bytes, String extension) {
+  var a = 0x811c9dc5;
+  var b = 0x050c5d1f;
+  for (final byte in bytes) {
+    a = ((a ^ byte) * 0x01000193) & 0xFFFFFFFF;
+    b = ((b ^ byte) * 0x01000193 + 0x9e3779b9) & 0xFFFFFFFF;
+  }
+  final ext = RegExp(r'^[a-z0-9]{1,5}$').hasMatch(extension) ? extension : 'jpg';
+  String hex(int v) => v.toRadixString(16).padLeft(8, '0');
+  return '${hex(a)}${hex(b)}.$ext';
+}
+
+/// Имя картинки, которое можно открыть как файл (из облака приходят только такие).
+bool isPictureName(String name) => RegExp(r'^[0-9a-f]{16}\.[a-z0-9]{1,5}$').hasMatch(name);
 
 /// Книги в памяти: для тестов и пока нет базы.
 final class MemoryBookStore implements BookStore {
@@ -58,6 +88,38 @@ final class MemoryBookStore implements BookStore {
   final _progress = <String, ReadingProgress>{};
   final _shelves = <String, Shelf>{};
   final _shelfChanges = StreamController<List<Shelf>>.broadcast();
+  final _looks = <String, BookLook>{};
+  final _lookChanges = StreamController<Map<String, BookLook>>.broadcast();
+  final _pictures = <String, List<int>>{};
+
+  @override
+  Stream<Map<String, BookLook>> watchLooks() async* {
+    yield {..._looks};
+    yield* _lookChanges.stream;
+  }
+
+  @override
+  Future<void> saveLook(String bookId, BookLook look) async {
+    if (look.isDefault) {
+      _looks.remove(bookId);
+    } else if (_books.containsKey(bookId)) {
+      _looks[bookId] = look;
+    }
+    _lookChanges.add({..._looks});
+  }
+
+  @override
+  Future<String> savePicture(List<int> bytes, {String extension = 'jpg'}) async {
+    final name = pictureName(bytes, extension);
+    _pictures[name] = bytes;
+    return name;
+  }
+
+  @override
+  String? picturePath(String name) => null;
+
+  @override
+  Future<List<int>?> readPicture(String name) async => _pictures[name];
   final _days = <String, int>{};
 
   List<Book> get _all => List.unmodifiable(
@@ -103,6 +165,7 @@ final class MemoryBookStore implements BookStore {
   @override
   Future<void> delete(String id) async {
     _progress.remove(id);
+    if (_looks.remove(id) != null) _lookChanges.add({..._looks});
     if (_books.remove(id) != null) _changes.add(_all);
     var changed = false;
     for (final shelf in [..._shelves.values]) {

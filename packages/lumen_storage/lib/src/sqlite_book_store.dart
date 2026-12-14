@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -44,6 +45,7 @@ final class SqliteBookStore implements BookStore {
   final String? _dbPath;
   final _changes = StreamController<List<Book>>.broadcast();
   final _shelfChanges = StreamController<List<Shelf>>.broadcast();
+  final _lookChanges = StreamController<Map<String, BookLook>>.broadcast();
 
   static final _migrations = <void Function(Database)>[
     // v1: книги, главы, абзацы, реплики.
@@ -141,6 +143,15 @@ final class SqliteBookStore implements BookStore {
         day TEXT PRIMARY KEY NOT NULL,
         seconds INTEGER NOT NULL
       );
+    '''),
+    // v7: свой вид книг (обложка и корешок) и группы книг на полках с табличками.
+    (db) => db.execute('''
+      CREATE TABLE book_look (
+        book_id TEXT PRIMARY KEY NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+        look TEXT NOT NULL
+      );
+      ALTER TABLE shelf ADD COLUMN groups TEXT;
+      ALTER TABLE shelf_item ADD COLUMN group_id TEXT;
     '''),
   ];
 
@@ -454,6 +465,7 @@ final class SqliteBookStore implements BookStore {
     if (images.existsSync()) images.deleteSync(recursive: true);
     _changes.add(_all());
     _shelfChanges.add(_shelves());
+    _lookChanges.add(_looks());
   }
 
   @override
@@ -468,13 +480,14 @@ final class SqliteBookStore implements BookStore {
   List<Shelf> _shelves() {
     final items = <String, List<ShelfItem>>{};
     for (final row in _db.select(
-      'SELECT shelf_id, book_id, decor, front FROM shelf_item ORDER BY shelf_id, idx',
+      'SELECT shelf_id, book_id, decor, front, group_id FROM shelf_item ORDER BY shelf_id, idx',
     )) {
       final book = row['book_id'] as String?;
       final decor = Decor.byName(row['decor'] as String?);
+      final group = row['group_id'] as String?;
       final item = book != null
-          ? ShelfItem.book(book, front: row['front'] == 1)
-          : (decor == null ? null : ShelfItem.decor(decor));
+          ? ShelfItem.book(book, front: row['front'] == 1, group: group)
+          : (decor == null ? null : ShelfItem.decor(decor, group: group));
       if (item != null) (items[row['shelf_id'] as String] ??= []).add(item);
     }
     return [
@@ -490,6 +503,11 @@ final class SqliteBookStore implements BookStore {
           items: items[row['id']] ?? const [],
           position: row['position'] as int,
           createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
+          groups: [
+            if (row['groups'] case final String json)
+              for (final g in (jsonDecode(json) as List).cast<Map<dynamic, dynamic>>())
+                ShelfGroup.fromJson(g),
+          ],
         ),
     ];
   }
@@ -505,11 +523,11 @@ final class SqliteBookStore implements BookStore {
     _db.execute('BEGIN');
     try {
       _db.execute(
-        '''INSERT INTO shelf (id, name, wood, wall, lit, on_home, rule, position, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        '''INSERT INTO shelf (id, name, wood, wall, lit, on_home, rule, position, created_at, groups)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET name = excluded.name, wood = excluded.wood,
              wall = excluded.wall, lit = excluded.lit, on_home = excluded.on_home,
-             rule = excluded.rule, position = excluded.position''',
+             rule = excluded.rule, position = excluded.position, groups = excluded.groups''',
         [
           shelf.id,
           shelf.name,
@@ -520,12 +538,13 @@ final class SqliteBookStore implements BookStore {
           shelf.rule?.name,
           shelf.position,
           (shelf.createdAt ?? DateTime.now()).millisecondsSinceEpoch,
+          shelf.groups.isEmpty ? null : jsonEncode([for (final g in shelf.groups) g.toJson()]),
         ],
       );
       _db.execute('DELETE FROM shelf_item WHERE shelf_id = ?', [shelf.id]);
       final insert = _db.prepare(
-        'INSERT INTO shelf_item (shelf_id, idx, book_id, decor, front) '
-        'SELECT ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM book WHERE id = ?)',
+        'INSERT INTO shelf_item (shelf_id, idx, book_id, decor, front, group_id) '
+        'SELECT ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM book WHERE id = ?)',
       );
       try {
         for (final (i, item) in shelf.items.indexed) {
@@ -535,6 +554,7 @@ final class SqliteBookStore implements BookStore {
             item.bookId,
             item.decor?.name,
             item.front ? 1 : 0,
+            item.group,
             item.bookId,
             item.bookId,
           ]);
@@ -585,9 +605,62 @@ final class SqliteBookStore implements BookStore {
     );
   }
 
+  Map<String, BookLook> _looks() => {
+    for (final row in _db.select('SELECT book_id, look FROM book_look'))
+      row['book_id'] as String: BookLook.fromJson(jsonDecode(row['look'] as String) as Map),
+  };
+
+  @override
+  Stream<Map<String, BookLook>> watchLooks() async* {
+    yield _looks();
+    yield* _lookChanges.stream;
+  }
+
+  @override
+  Future<void> saveLook(String bookId, BookLook look) async {
+    if (look.isDefault) {
+      _db.execute('DELETE FROM book_look WHERE book_id = ?', [bookId]);
+    } else {
+      _db.execute(
+        '''INSERT INTO book_look (book_id, look)
+           SELECT ?, ? WHERE EXISTS (SELECT 1 FROM book WHERE id = ?)
+           ON CONFLICT(book_id) DO UPDATE SET look = excluded.look''',
+        [bookId, jsonEncode(look.toJson()), bookId],
+      );
+    }
+    _lookChanges.add(_looks());
+  }
+
+  /// Папка своих картинок обложек и корешков: рядом с папкой обложек.
+  Directory get _pictureDir =>
+      Directory('${_coverDir.parent.path}${Platform.pathSeparator}pictures');
+
+  @override
+  Future<String> savePicture(List<int> bytes, {String extension = 'jpg'}) async {
+    final name = pictureName(bytes, extension);
+    final dir = _pictureDir..createSync(recursive: true);
+    final file = File('${dir.path}${Platform.pathSeparator}$name');
+    if (!file.existsSync()) await file.writeAsBytes(bytes, flush: true);
+    return name;
+  }
+
+  @override
+  String? picturePath(String name) {
+    if (!isPictureName(name)) return null;
+    final path = '${_pictureDir.path}${Platform.pathSeparator}$name';
+    return File(path).existsSync() ? path : null;
+  }
+
+  @override
+  Future<List<int>?> readPicture(String name) async {
+    final path = picturePath(name);
+    return path == null ? null : File(path).readAsBytes();
+  }
+
   void close() {
     _changes.close();
     _shelfChanges.close();
+    _lookChanges.close();
     _db.close();
   }
 }

@@ -7,6 +7,7 @@ import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
 import '../library/book_cover.dart';
+import '../library/book_look_art.dart';
 import '../screens/voice_art.dart';
 import '../theme/graphite.dart';
 
@@ -241,7 +242,12 @@ class _RoundCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) = BookCover.colorsFor(book.id);
+    final (auto, autoFg) = BookCover.colorsFor(book.id);
+    final custom = BookLooksScope.lookOf(context, book.id);
+    final bg = custom.cover == CoverSource.drawn && custom.coverColor != null
+        ? Color(custom.coverColor!)
+        : auto;
+    final fg = bg == auto ? autoFg : inkOn(bg);
     final drawn = ColoredBox(
       color: bg,
       child: Center(
@@ -262,7 +268,10 @@ class _RoundCover extends StatelessWidget {
         ),
       ),
     );
-    final path = book.coverPath;
+    final looks = BookLooksScope.maybeOf(context);
+    final look = looks?.of(book.id) ?? BookLook.none;
+    final picture = look.cover == CoverSource.picture ? looks?.picture(look.coverPicture) : null;
+    final path = picture ?? (look.cover == CoverSource.file ? book.coverPath : null);
     final cover = path == null
         ? drawn
         : Image.file(

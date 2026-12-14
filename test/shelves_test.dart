@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/app.dart';
+import 'package:lumen/library/book_cover.dart';
+import 'package:lumen/shelves/group_sheets.dart';
+import 'package:lumen/shelves/plaque_art.dart';
 import 'package:lumen/shell/tabs.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_import/lumen_import.dart';
@@ -90,5 +93,88 @@ void main() {
     await store.addReadingTime(day, 90);
     await store.addReadingTime(day, 60);
     expect((await store.readingDays()).minutesOn(day), 2);
+  });
+
+  testWidgets('«Изменить вид»: нарисованная обложка своего цвета и корешок из кожи', (
+    tester,
+  ) async {
+    final store = await phone(tester);
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.bySemanticsLabel('Тихая ночь'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Изменить вид'));
+    await tester.pumpAndSettle();
+    expect(find.text('Вид книги'), findsOneWidget);
+
+    await tester.tap(find.text('Нарисовать'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Цвет 1'));
+    await tester.tap(find.text('Рамка'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Корешок'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Кожа'));
+    await tester.tap(find.text('Золото'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+
+    final look = (await store.watchLooks().first)['b1']!;
+    expect(look.cover, CoverSource.drawn);
+    expect(look.coverColor, 0xFF1C1C1F);
+    expect(look.pattern, CoverPattern.frame);
+    expect(look.binding, SpineBinding.leather);
+    expect(look.emboss, Emboss.gold);
+  });
+
+  testWidgets('группа книг на полке с табличкой', (tester) async {
+    final store = await phone(tester);
+    await store.save(
+      parsePlainText('Глава 1\n\nТекст.', title: 'Вторая').toBook('b2', addedAt: DateTime(2026)),
+    );
+    await store.saveShelf(
+      const Shelf(
+        id: 's1',
+        name: 'Любимое',
+        wood: ShelfWood.walnut,
+        wall: ShelfWall.graphite,
+        items: [ShelfItem.book('b1'), ShelfItem.decor(Decor.plant), ShelfItem.book('b2')],
+      ),
+    );
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Полки'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Любимое'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Украсить'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Группы'));
+    await tester.pumpAndSettle();
+
+    final covers = find.descendant(of: find.byType(GroupsPane), matching: find.byType(BookCover));
+    await tester.tap(covers.at(0));
+    await tester.tap(covers.at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сделать группу: 2 книги'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Фэнтези');
+    await tester.tap(find.text('Мел'));
+    await tester.tap(find.text('Сделать'));
+    await tester.pumpAndSettle();
+
+    final shelf = (await store.watchShelves().first).single;
+    final group = shelf.groups.single;
+    expect(group.name, 'Фэнтези');
+    expect(group.style, PlaqueStyle.chalk);
+    // Книги группы встали рядом, предмет — после них.
+    expect([for (final i in shelf.items) i.bookId ?? i.decor!.name], ['b1', 'b2', 'plant']);
+    expect([for (final i in shelf.items) i.group], [group.id, group.id, null]);
+    expect(find.widgetWithText(Plaque, 'Фэнтези'), findsOneWidget);
   });
 }
