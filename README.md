@@ -18,7 +18,7 @@
 
 ---
 
-Lumen turns the text books you already have into audiobooks. Add an EPUB, FB2, PDF or plain text file, or pick a ready book from the catalog, and one narrator reads the whole book with a neural voice (Qwen3-TTS from [lumen-voice-server](https://github.com/BradD06/lumen-voice-server)). There are no separate voices per character: the narrator tells them apart by intonation, the way a good reader does. Calm background music can play quietly under the voice. You can also simply read: page by page, like an e-reader, with your place shared between reading and listening.
+Lumen turns the text books you already have into audiobooks. Add your own EPUB, FB2, PDF or plain text file, and one narrator reads the whole book with a neural voice (Qwen3-TTS from [lumen-voice-server](https://github.com/BradD06/lumen-voice-server)). There are no separate voices per character: the narrator tells them apart by intonation, the way a good reader does. Calm background music can play quietly under the voice. You can also simply read: page by page, like an e-reader, with your place shared between reading and listening.
 
 The app looks and feels like a music player: the book spins as a vinyl record while it is read, the text scrolls like song lyrics with the spoken word lit in amber, and a mini-player follows you around the app. Your books stand on shelves you build and decorate yourself, and a daily reading goal keeps the habit going. Everything syncs between your devices through your own Google account.
 
@@ -65,15 +65,12 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
   <img src="docs/screenshots/phone-sync.png" width="250" alt="Sync: sign in with Google, Apple ID coming soon">
 </p>
 
-### 📚 Books, catalog and library
-- **Catalog**: books narrated in advance on the voice server, on shelves by category. Each book shows how many chapters are ready; ready chapters play the recorded sound, so they work without the server once downloaded.
+### 📚 Books and library
 - **Add your own book**: EPUB, FB2 (also zipped), PDF with text and TXT, or paste a story from the clipboard. On a computer, just drop the file into the window. Lumen splits it into chapters, drops footnotes, page numbers and running headers, joins lines back into paragraphs and reads Russian encodings (Windows-1251, KOI8-R) correctly. Illustrations from EPUB and FB2 stay in the text, in color.
 - **Library** in the Apple Music manner: Shelves · Books, search by title or author, Books · Authors · Finished, and a grid of recently added covers. Books without a cover get a colored one with their title.
 - A book opens straight into its text, at the exact paragraph where you stopped: the cover grows to the centre of the screen, then the text appears. The book menu offers Read, Listen and «Put on a shelf».
 
 <p align="center">
-  <img src="docs/screenshots/phone-catalog.png" width="250" alt="Catalog: books narrated in advance on the server">
-  &nbsp;
   <img src="docs/screenshots/phone-library.png" width="250" alt="Library: search, Books, Authors, Finished and recently added covers">
   &nbsp;
   <img src="docs/screenshots/phone-voices.png" width="250" alt="Voices: each voice is a record in a sleeve with its own sound fingerprint">
@@ -87,7 +84,7 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 ### 🪟 Design «Графит»
 - A dark graphite look on every platform: a flat dark-grey background, glass panels, black, grey and white only, with amber just for the spoken word and progress. Book covers and pictures stay in full color.
 - Big bold titles and paired white / grey buttons, in the manner of Apple Music.
-- A floating glass island at the bottom with five sections: Home, Catalog, Add, Library, Voices (⌘1…⌘5, Ctrl on Windows). The profile is a round glass button in the top-left corner; inside a book the island hides and a back button takes its place.
+- A floating glass island at the bottom with four sections: Home, Add, Library, Voices (⌘1…⌘4, Ctrl on Windows). The profile is a round glass button in the top-left corner; inside a book the island hides and a back button takes its place.
 - Details: [docs/DESIGN.md](docs/DESIGN.md) (in Russian).
 
 <p align="center">
@@ -121,12 +118,12 @@ The voice comes from [lumen-voice-server](https://github.com/BradD06/lumen-voice
 ## Project structure
 
 ```
-lib/                  screens: shell, island and mini-player, home, catalog, library, shelves, book text, page reader, full player, voices, sync, theme
+lib/                  screens: shell, island and mini-player, home, library, shelves, book text, page reader, full player, voices, sync, theme
 packages/
   lumen_core/         models and pure logic: Book, Chapter, Line (speaker + emotion), places in text, shelves, reading days
   lumen_import/       EPUB, FB2 and TXT parsers, PDF layout into chapters and paragraphs
   lumen_storage/      SQLite book store with append-only migrations
-  lumen_voice/        narration core: sentences and paragraphs, voice server and catalog client, phrase cache and queue, word timing
+  lumen_voice/        narration core: sentences and paragraphs, voice server client, phrase cache and queue, word timing
   lumen_player/       playback: the voice and background music as two tracks
   lumen_sync/         sync through the user's own cloud (Google Drive), without Flutter
 tool/make_icons.py    draws every app icon from one source

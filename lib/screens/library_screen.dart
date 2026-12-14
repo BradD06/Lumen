@@ -79,7 +79,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         controller: _heroes,
         child: Navigator(
           key: _navigator,
-          // Фокус остаётся у окна, иначе ⌘1…⌘5 перестают работать.
+          // Фокус остаётся у окна, иначе ⌘1…⌘4 перестают работать.
           requestFocus: false,
           observers: [_depth],
           onGenerateRoute: (_) => PageRouteBuilder<void>(

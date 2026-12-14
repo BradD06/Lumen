@@ -113,7 +113,8 @@ final class SqliteBookStore implements BookStore {
       db.execute('ALTER TABLE reading_progress ADD COLUMN place_item INTEGER');
       db.execute('ALTER TABLE reading_progress ADD COLUMN place_within REAL');
     },
-    // v5: книга из каталога сервера голоса — её id там и голос озвучки.
+    // v5: книга из каталога сервера голоса — её id там и голос озвучки (каталог убран
+    // 14.12.2026, столбцы больше не читаются; миграции только дописываются).
     (db) {
       db.execute('ALTER TABLE book ADD COLUMN catalog_id TEXT');
       db.execute('ALTER TABLE book ADD COLUMN catalog_voice TEXT');
@@ -179,7 +180,6 @@ final class SqliteBookStore implements BookStore {
   /// Книга из строки таблицы `book`; статическая, чтобы работать и в фоновом потоке.
   static Book _bookFrom(Row row, String coverDir, [List<Chapter> chapters = const []]) {
     final coverFile = row['cover_file'] as String?;
-    final catalogId = row['catalog_id'] as String?;
     return Book(
       id: row['id'] as String,
       title: row['title'] as String,
@@ -188,9 +188,6 @@ final class SqliteBookStore implements BookStore {
       narratorVoiceId: row['narrator_voice_id'] as String?,
       coverPath: coverFile == null ? null : '$coverDir${Platform.pathSeparator}$coverFile',
       sourceName: row['source_name'] as String?,
-      catalog: catalogId == null
-          ? null
-          : CatalogSource(id: catalogId, voice: row['catalog_voice'] as String? ?? ''),
       addedAt: DateTime.fromMillisecondsSinceEpoch(row['added_at'] as int),
       chapters: chapters,
     );
@@ -297,12 +294,11 @@ final class SqliteBookStore implements BookStore {
     try {
       _db.execute(
         '''INSERT INTO book (id, title, author, language, narrator_voice_id, cover_file,
-             source_name, added_at, catalog_id, catalog_voice)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             source_name, added_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET title = excluded.title, author = excluded.author,
              language = excluded.language, narrator_voice_id = excluded.narrator_voice_id,
-             cover_file = excluded.cover_file, source_name = excluded.source_name,
-             catalog_id = excluded.catalog_id, catalog_voice = excluded.catalog_voice''',
+             cover_file = excluded.cover_file, source_name = excluded.source_name''',
         [
           book.id,
           book.title,
@@ -312,8 +308,6 @@ final class SqliteBookStore implements BookStore {
           coverFile,
           book.sourceName,
           (book.addedAt ?? DateTime.now()).millisecondsSinceEpoch,
-          book.catalog?.id,
-          book.catalog?.voice,
         ],
       );
       if (book.chapters.isNotEmpty) _writeChapters(book);

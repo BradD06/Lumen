@@ -127,20 +127,6 @@ class _AddBookScreenState extends State<AddBookScreen> {
               ),
             ],
           ),
-        Glass(
-          radius: 16,
-          shadow: false,
-          child: Column(
-            children: [
-              _SourceRow(
-                icon: AppTab.catalog.iconPath,
-                label: 'Из каталога',
-                onTap: () => TabSwitcher.of(context)(AppTab.catalog),
-                last: true,
-              ),
-            ],
-          ),
-        ),
         const Text(
           'EPUB · FB2 · TXT · PDF',
           textAlign: TextAlign.center,
@@ -326,34 +312,6 @@ class _ErrorCard extends StatelessWidget {
         const LineIcon('M12 8v5M12 16.5v.01M12 3l10 18H2z', size: 20),
         Expanded(child: Text(text, style: const TextStyle(fontSize: 14, height: 1.35))),
       ],
-    ),
-  );
-}
-
-class _SourceRow extends StatelessWidget {
-  const _SourceRow({required this.icon, required this.label, this.onTap, this.last = false});
-
-  final String icon;
-  final String label;
-  final VoidCallback? onTap;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        border: last ? null : const Border(bottom: BorderSide(color: Graphite.line)),
-      ),
-      child: Row(
-        spacing: 12,
-        children: [
-          LineIcon(icon),
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 15))),
-          const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
-        ],
-      ),
     ),
   );
 }

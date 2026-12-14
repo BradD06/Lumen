@@ -4,8 +4,7 @@ import 'package:flutter/rendering.dart' hide TextRange;
 import 'package:flutter/services.dart' hide TextRange;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
-import 'package:lumen_voice/lumen_voice.dart'
-    show CatalogChapterState, SpeechBlock, SpeechPart, SpeechText;
+import 'package:lumen_voice/lumen_voice.dart' show SpeechBlock, SpeechPart, SpeechText;
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
 import '../library/book_cover.dart';
@@ -29,7 +28,6 @@ import '../shell/app_shell.dart' show TabSwitcher;
 import '../theme/fading_glass.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
-import 'catalog_screen.dart' show chapterNote;
 import 'tab_page.dart';
 
 /// Верх экрана: кнопки стоят на одной высоте с кружком профиля
@@ -87,7 +85,7 @@ enum BookMode {
 
   static String _key(String bookId) => 'reader.mode.$bookId';
 
-  /// Как книгу открывали в прошлый раз; впервые — слушать (книги из каталога озвучены).
+  /// Как книгу открывали в прошлый раз; впервые — слушать.
   static BookMode of(NarrationController n, String bookId) =>
       n.prefs.getString(_key(bookId)) == 'read' ? read : listen;
 
@@ -134,15 +132,7 @@ class _BookScreenState extends State<BookScreen> {
   Future<void> _load() async {
     final store = LibraryScope.of(context).store;
     // Книга и место читаются одновременно; книга — в фоновом потоке.
-    final narration = NarrationScope.read(context);
     final (book, progress) = await (store.book(widget.bookId), store.progress(widget.bookId)).wait;
-    // Книга из каталога: какие главы сервер уже озвучил (без сервера — что было скачано).
-    if (book?.catalog != null) {
-      await narration
-          .syncCatalogBook(book!)
-          .timeout(const Duration(seconds: 8), onTimeout: () => null)
-          .catchError((Object _) => null);
-    }
     if (!mounted) return;
     setState(() {
       _book = book;
@@ -174,21 +164,6 @@ class _BookScreenState extends State<BookScreen> {
       _mode = mode;
       _switches++;
     });
-  }
-
-  /// Книга из каталога открывается на озвученной главе: эта, а нет — ближайшая следующая,
-  /// иначе первая озвученная.
-  int _available(Book book, int index) {
-    final narration = NarrationScope.read(context);
-    if (narration.chapterAvailable(book, index)) return index;
-    final count = book.chapters.length;
-    for (var i = index + 1; i < count; i++) {
-      if (narration.chapterAvailable(book, i)) return i;
-    }
-    for (var i = 0; i < index; i++) {
-      if (narration.chapterAvailable(book, i)) return i;
-    }
-    return index;
   }
 
   @override
@@ -229,13 +204,10 @@ class _BookScreenState extends State<BookScreen> {
                       : ChapterTextScreen(
                           key: ValueKey(('listen', _switches)),
                           book: book,
-                          index: _available(
-                            book,
-                            BookScreen.startChapter(
-                              _progress,
-                              book.chapters.length,
-                              _switches == 0 ? widget.openChapter : _progress.current,
-                            ),
+                          index: BookScreen.startChapter(
+                            _progress,
+                            book.chapters.length,
+                            _switches == 0 ? widget.openChapter : _progress.current,
                           ),
                           progress: _progress,
                           onRead: () => _switch(BookMode.read),
@@ -534,11 +506,6 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
 
   void _go(int index, {bool byVoice = false}) {
     if (index < 0 || index >= _chapters.length || index == _index) return;
-    // Книга из каталога: эту главу сервер ещё не озвучил.
-    if (!byVoice && !_narration.chapterAvailable(widget.book, index)) {
-      showNotice(context, 'Эта глава ещё не озвучена');
-      return;
-    }
     // Голос читает эту главу — он тоже переходит.
     if (!byVoice && _narrated) _narration.goToChapter(index);
     _save();
@@ -817,14 +784,6 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       view: _viewNow(),
       actions: _actions,
       chapters: [for (final c in _chapters) c.title],
-      chapterNotes: [
-        if (widget.book.catalog != null)
-          for (var i = 0; i < _chapters.length; i++)
-            switch (_narration.chapterState(widget.book, i)) {
-              null || CatalogChapterState.ready => null,
-              final state => chapterNote(state),
-            },
-      ],
       chapter: _index,
       progress: _progress.value,
       vinyl: _vinyl,
@@ -915,7 +874,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
         const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): () => _go(_index + 1),
         const SingleActivator(LogicalKeyboardKey.space): _playPause,
       },
-      // Свой фокус, чтобы клавиши экрана работали; ⌘1…⌘5 окна выше по дереву.
+      // Свой фокус, чтобы клавиши экрана работали; ⌘1…⌘4 окна выше по дереву.
       child: Focus(
         autofocus: true,
         // Уходя из книги, сразу запоминаем место.

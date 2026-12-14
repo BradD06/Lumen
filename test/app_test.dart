@@ -22,9 +22,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Книг пока нет'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel(AppTab.catalog.label));
-    await tester.pumpAndSettle();
-    expect(find.text('Книги, готовые к прослушиванию'), findsOneWidget);
+    // Каталога книг нет: пользователь добавляет свои книги сам (Брэд, 14.12.2026).
+    expect(find.bySemanticsLabel('Каталог'), findsNothing);
 
     await tester.tap(find.bySemanticsLabel(AppTab.profile.label));
     await tester.pumpAndSettle();
@@ -41,11 +40,11 @@ void main() {
     expect(find.text('Выберите файл книги'), findsOneWidget);
   });
 
-  testWidgets('Ctrl+5 открывает «Голоса» (на Mac — ⌘5)', (tester) async {
+  testWidgets('Ctrl+4 открывает «Голоса» (на Mac — ⌘4)', (tester) async {
     await tester.pumpWidget(const LumenApp());
     await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(find.text('Сервер голоса'), findsOneWidget);
@@ -89,18 +88,18 @@ void main() {
     expect(find.text('Профиль и настройки'), findsOneWidget);
     expect(bubbleOpacity(), 0);
 
-    await tester.tap(find.bySemanticsLabel(AppTab.catalog.label));
+    await tester.tap(find.bySemanticsLabel(AppTab.add.label));
     await tester.pumpAndSettle();
     expect(bubbleOpacity(), 1);
     final x =
         tester.getCenter(find.byKey(const Key('island-bubble'))).dx -
         tester.getTopLeft(find.byType(NavIsland)).dx;
-    expect(x, closeTo(IslandMetrics.centerOf(AppTab.catalog), 0.5));
+    expect(x, closeTo(IslandMetrics.centerOf(AppTab.add), 0.5));
   });
 
-  testWidgets('порядок острова: Главная, Каталог, Добавить, Библиотека, Голоса', (tester) async {
+  testWidgets('порядок острова: Главная, Добавить, Библиотека, Голоса', (tester) async {
     await tester.pumpWidget(const LumenApp());
-    final order = ['Главная', 'Каталог', 'Добавить', 'Библиотека', 'Голоса'];
+    final order = ['Главная', 'Добавить', 'Библиотека', 'Голоса'];
     expect(AppTab.island.map((t) => t.label), order);
     final xs = [for (final label in order) tester.getCenter(find.bySemanticsLabel(label)).dx];
     for (var i = 1; i < xs.length; i++) {
