@@ -194,12 +194,14 @@ final class MemoryBookStore implements BookStore {
 
   @override
   Future<void> saveShelf(Shelf shelf) async {
-    _shelves[shelf.id] = shelf.copyWith(
-      items: [
-        for (final i in shelf.items)
-          if (!i.isBook || _books.containsKey(i.bookId)) i,
-      ],
-    );
+    _shelves[shelf.id] = shelf
+        .copyWith(
+          items: [
+            for (final i in shelf.items)
+              if (!i.isBook || _books.containsKey(i.bookId)) i,
+          ],
+        )
+        .hungGarlands();
     _shelfChanges.add(_shelfList);
   }
 

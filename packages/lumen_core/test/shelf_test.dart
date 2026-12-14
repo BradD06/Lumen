@@ -126,4 +126,53 @@ void main() {
     expect(look.coverReset().cover, CoverSource.file);
     expect(look.coverReset().binding, SpineBinding.leather);
   });
+
+  test('фигурка: обрезка, рамка и ширина', () {
+    const f = Figure(
+      picture: 'a.jpg',
+      aspect: 1.5,
+      size: .5,
+      crop: [.25, 0, .75, 1],
+      frame: FigureFrame(style: FrameStyle.own, picture: 'f.png', width: .5, edge: .2),
+    );
+    expect(Figure.fromJson(f.toJson()), f);
+    // Из горизонтального фото — вертикальное: видна половина ширины.
+    expect(f.shownAspect, closeTo(.75, 1e-9));
+    final b = f.frame!.border(100);
+    expect(f.widthFor(100), closeTo((100 - 2 * b) * .75 + 2 * b, 1e-9));
+    expect(f.pictures, {'a.jpg', 'f.png'});
+    expect(f.copyWith(clearCrop: true).shownAspect, 1.5);
+    expect(f.copyWith(clearFrame: true).widthFor(100), closeTo(75, 1e-9));
+    // Старые фигурки (без обрезки и рамки) читаются как раньше.
+    expect(
+      Figure.fromJson({'pic': 'b.png', 'aspect': 2, 'size': .3}),
+      const Figure(picture: 'b.png', aspect: 2, size: .3),
+    );
+  });
+
+  test('украшения на краю полки: слои, замена, старая гирлянда', () {
+    final a = ShelfHang.create('a', HangKind.lights);
+    final b = ShelfHang.create('b', HangKind.pot, row: 0);
+    var shelf = const Shelf(id: 's', name: 'S').withHang(a).withHang(b);
+    expect([for (final h in shelf.hangs) h.id], ['a', 'b']);
+    shelf = shelf.withHang(a.copyWith(sag: .9, color: 0xFF00FF00));
+    expect([for (final h in shelf.hangs) h.id], ['a', 'b']);
+    expect(shelf.hangs.first.sag, .9);
+    expect(ShelfHang.fromJson(shelf.hangs.first.toJson()), shelf.hangs.first);
+    expect(shelf.withoutHang('a').hangs, [b]);
+    expect(ShelfHang.fromJson({'id': 'x', 'kind': 'unknown'}), isNull);
+
+    const old = Shelf(
+      id: 's',
+      name: 'S',
+      items: [ShelfItem.book('1'), ShelfItem.decor(Decor.garland), ShelfItem.decor(Decor.cat)],
+    );
+    final hung = old.hungGarlands();
+    expect(hung.items, const [ShelfItem.book('1'), ShelfItem.decor(Decor.cat)]);
+    expect(hung.hangs.single.kind, HangKind.lights);
+    expect(hung.hangs.single.row, -1);
+    expect(identical(hung.hungGarlands(), hung), isTrue);
+    expect(HangKind.snow.available(DateTime(2027, 7)), isFalse);
+    expect(HangKind.lights.available(DateTime(2027, 7)), isTrue);
+  });
 }

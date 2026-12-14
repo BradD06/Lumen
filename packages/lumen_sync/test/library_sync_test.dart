@@ -201,7 +201,15 @@ void main() {
     await mac.store.saveLook('b1', look);
     const group = ShelfGroup(id: 'g', name: 'Перечитать', style: PlaqueStyle.glow);
     final figurePic = await mac.store.savePicture([5, 5, 5], extension: 'png');
-    final figure = Figure(picture: figurePic, aspect: .5, size: .7);
+    final framePic = await mac.store.savePicture([4, 4], extension: 'png');
+    final figure = Figure(
+      picture: figurePic,
+      aspect: .5,
+      size: .7,
+      crop: const [.1, .1, .9, .6],
+      frame: FigureFrame(style: FrameStyle.own, picture: framePic),
+    );
+    final hang = ShelfHang.create('h', HangKind.lights).copyWith(sag: .8, color: 0xFF7FD8FF);
     await mac.store.saveShelf(
       Shelf(
         id: 's',
@@ -211,6 +219,7 @@ void main() {
           const ShelfItem.book('b1', group: 'g'),
           ShelfItem.figure(figure),
         ],
+        hangs: [hang],
       ),
     );
     await mac.sync();
@@ -226,6 +235,8 @@ void main() {
     expect(shelf.items.first.group, 'g');
     expect(shelf.items.last, ShelfItem.figure(figure));
     expect(await phone.store.readPicture(figurePic), [5, 5, 5]);
+    expect(await phone.store.readPicture(framePic), [4, 4]);
+    expect(shelf.hangs, [hang]);
 
     // Вид убрали на телефоне — уходит и с Mac.
     now += 1000;

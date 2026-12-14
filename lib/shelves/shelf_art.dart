@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +10,7 @@ import '../library/widgets.dart';
 import '../theme/graphite.dart';
 import 'decor_art.dart';
 import 'figure.dart';
+import 'hang_art.dart';
 import 'plaque_art.dart';
 
 /// Вещь на полке, как её рисовать: книга (если она есть в библиотеке) или предмет.
@@ -44,6 +47,10 @@ class ShelfArt extends StatelessWidget {
     this.onFigure,
     this.onMoveGroup,
     this.lifted,
+    this.onHang,
+    this.selectedHang,
+    this.showCrown = false,
+    this.onRows,
   });
 
   final Shelf shelf;
@@ -78,12 +85,25 @@ class ShelfArt extends StatelessWidget {
   /// Книга, которая сейчас снята с полки (открыта её сцена).
   final String? lifted;
 
+  /// Нажали на украшение на краю доски.
+  final ValueChanged<String>? onHang;
+
+  /// Украшение, которое сейчас настраивают (обведено).
+  final String? selectedHang;
+
+  /// Верхнюю доску без книг показывать, даже когда на ней ничего не висит (экран полки);
+  /// в шкафу и на главной она видна, только если на ней что-то есть.
+  final bool showCrown;
+
+  /// Сколько рядов книг получилось (окно украшения: на какую доску повесить).
+  final ValueChanged<int>? onRows;
+
   /// Во сколько раз полка крупнее обычной (Брэд, 14.12.2026: книги были мелкие и полка
-  /// выглядела не гармонично): окно от 700 pt — в 1,45 раза (вдвое на Mac оказалось
-  /// слишком крупно), телефон — в 1,3.
+  /// выглядела не гармонично): окно от 700 pt — в 1,25 раза, телефон — в 1,1 (было 1,45 и
+  /// 1,3 — на полку помещалось мало книг, Брэд 14.12.2026).
   static double sizeFor(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    return width >= 700 ? 1.45 : 1.3;
+    return width >= 700 ? 1.25 : 1.1;
   }
 
   /// Масштаб полки-превью (главная, список полок).
@@ -101,7 +121,7 @@ class ShelfArt extends StatelessWidget {
   double _widthOf(ShelfThing t, BookLooks? looks) {
     final item = t.item;
     if (item.decor != null) return decorArt(item.decor!).$1 * scale * _decorScale;
-    if (item.figure case final f?) return _row * f.height * f.aspect;
+    if (item.figure case final f?) return f.widthFor(_row * f.height);
     final bookId = item.bookId!;
     if (item.front) return _row * frontHeight(looks?.of(bookId) ?? BookLook.none) / 1.5;
     return spineOf(bookId, looks?.of(bookId) ?? BookLook.none).$1 * scale;
@@ -141,24 +161,91 @@ class ShelfArt extends StatelessWidget {
     return rows;
   }
 
+  /// Есть ли верхняя доска без книг.
+  bool get _crown => shelf.crown && (showCrown || shelf.hangs.any((h) => h.row < 0));
+
+  /// Высота верхней доски с воздухом над ней.
+  double get _crownHeight => 10 * scale + _plank;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final looks = BookLooksScope.maybeOf(context);
-      var rows = _rows(constraints.maxWidth, looks);
+      final width = constraints.maxWidth;
+      var rows = _rows(width, looks);
       if (maxRows != null && rows.length > maxRows!) rows = rows.take(maxRows!).toList();
+      if (onRows != null) {
+        final count = rows.length;
+        WidgetsBinding.instance.addPostFrameCallback((_) => onRows!(count));
+      }
       // Табличка — у первого куска группы (если её разорвал предмет, у второго нет).
       final plaqued = <String>{};
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 30 * scale,
+      final layouts = [for (final row in rows) _layoutOf(row, looks, plaqued, width)];
+      // Низ каждой доски: на нём висят украшения (−1 — верхняя доска).
+      final spacing = 30 * scale;
+      final planks = <int, double>{};
+      var y = 0.0;
+      if (_crown) {
+        planks[-1] = _crownHeight;
+        y = _crownHeight + spacing;
+      }
+      for (final (i, l) in layouts.indexed) {
+        planks[i] = y + l.top + _row + _plank;
+        y += l.top + _row + _plank + l.bottom + spacing;
+      }
+      final inner = width - 28 * scale;
+      final placed = [
+        for (final hang in shelf.hangs)
+          if (_plankFor(hang, rows.length, planks) case final bottom?)
+            (hang, hangRect(hang, inner, scale).shift(Offset(14 * scale, bottom))),
+      ];
+      // Что свисает с нижней доски, не должно залезать на то, что ниже полки.
+      final height = y - spacing;
+      final below = placed.fold(0.0, (m, p) => math.max(m, p.$2.bottom - height));
+      return Stack(
+        clipBehavior: Clip.none,
         children: [
-          for (final (i, row) in rows.indexed)
-            _rowOf(context, row, looks, plaqued, constraints.maxWidth, last: i == rows.length - 1),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: spacing,
+            children: [
+              if (_crown)
+                Padding(
+                  padding: EdgeInsets.only(top: 10 * scale),
+                  child: Container(height: _plank, decoration: plankOf(shelf.wood)),
+                ),
+              for (final (i, row) in rows.indexed)
+                _rowOf(context, row, layouts[i], width, last: i == rows.length - 1),
+              if (below > 0) SizedBox(height: below - spacing),
+            ],
+          ),
+          for (final (hang, rect) in placed) _hang(hang, rect),
         ],
       );
     },
   );
+
+  /// Низ доски, на которой висит [hang]: доски, которой нет, — ближайшая.
+  double? _plankFor(ShelfHang hang, int rows, Map<int, double> planks) {
+    if (rows == 0 && !planks.containsKey(-1)) return null;
+    final row = hang.row < 0 ? (planks.containsKey(-1) ? -1 : 0) : hang.row.clamp(0, rows - 1);
+    return planks[row];
+  }
+
+  Widget _hang(ShelfHang hang, Rect rect) {
+    final art = HangArt(hang: hang, scale: scale, selected: hang.id == selectedHang);
+    return Positioned.fromRect(
+      rect: rect,
+      child: onHang == null
+          ? IgnorePointer(child: art)
+          : Semantics(
+              button: true,
+              label: '${hang.kind.title}: настроить',
+              excludeSemantics: true,
+              child: GestureDetector(onTap: () => onHang!(hang.id), child: art),
+            ),
+    );
+  }
 
   /// Куски ряда: подряд стоящие вещи одной группы (или без группы).
   List<(ShelfGroup?, List<ShelfThing>)> _runs(List<ShelfThing> row) {
@@ -174,15 +261,12 @@ class ShelfArt extends StatelessWidget {
     return runs;
   }
 
-  Widget _rowOf(
-    BuildContext context,
+  _RowLayout _layoutOf(
     List<ShelfThing> row,
     BookLooks? looks,
     Set<String> plaqued,
-    double rowWidth, {
-    required bool last,
-  }) {
-    final endIndex = row.isEmpty ? shelf.items.length : row.last.index + 1;
+    double rowWidth,
+  ) {
     final runs = _runs(row);
     final plaques = <(double, double, ShelfGroup, int)>[]; // x, ширина, группа, первая вещь
     var x = 14 * scale;
@@ -199,8 +283,22 @@ class ShelfArt extends StatelessWidget {
         .fold(0.0, (h, p) => h > _plaqueOf(p.$3) ? h : _plaqueOf(p.$3));
     final over = room(PlaquePlace.over);
     final under = room(PlaquePlace.under);
-    final top = over == 0 ? 0.0 : over + 6 * scale;
-    final bottom = under == 0 ? 0.0 : under - _plank * .55;
+    return (
+      plaques: plaques,
+      top: over == 0 ? 0.0 : over + 6 * scale,
+      bottom: under == 0 ? 0.0 : under - _plank * .55,
+    );
+  }
+
+  Widget _rowOf(
+    BuildContext context,
+    List<ShelfThing> row,
+    _RowLayout layout,
+    double rowWidth, {
+    required bool last,
+  }) {
+    final endIndex = row.isEmpty ? shelf.items.length : row.last.index + 1;
+    final (:plaques, :top, :bottom) = layout;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -420,6 +518,9 @@ class ShelfArt extends StatelessWidget {
     );
   }
 }
+
+/// Ряд полки: таблички и место над и под ним для них.
+typedef _RowLayout = ({List<(double, double, ShelfGroup, int)> plaques, double top, double bottom});
 
 /// Что тащат по полке: вещь с места `from` или новый предмет из шторки.
 final class _Drag {

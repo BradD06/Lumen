@@ -362,6 +362,8 @@ final class LibrarySync {
           {'decor': i.decor!.name, 'group': ?i.group},
     ],
     if (s.groups.isNotEmpty) 'groups': [for (final g in s.groups) g.toJson()],
+    if (s.hangs.isNotEmpty) 'hangs': [for (final h in s.hangs) h.toJson()],
+    if (!s.crown) 'crown': false,
   };
 
   static Shelf shelfFromJson(String id, Map<dynamic, dynamic> json) {
@@ -389,6 +391,8 @@ final class LibrarySync {
         for (final g in (json['groups'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
           ShelfGroup.fromJson(g),
       ],
-    );
+      hangs: [for (final h in json['hangs'] as List? ?? const []) ?ShelfHang.fromJson(h)],
+      crown: json['crown'] as bool? ?? true,
+    ).hungGarlands();
   }
 }

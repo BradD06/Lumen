@@ -60,6 +60,9 @@ enum Decor {
   globe('Глобус', 5),
   frame('Картина', 7),
   hourglass('Часы', 10),
+
+  /// Старая гирлянда между книгами: теперь она висит на краю полки ([HangKind.lights]),
+  /// значение осталось, чтобы читать старые полки.
   garland('Гирлянда', 0);
 
   const Decor(this.title, this.unlockDays);
@@ -86,46 +89,314 @@ enum Decor {
   }
 }
 
-/// Своя фигурка на полке: картинка читателя (PNG с прозрачным фоном выглядит как
-/// настоящая фигурка), стоит среди книг и предметов.
-final class Figure {
-  const Figure({required this.picture, this.aspect = 1, this.size = .5});
+/// Рамка своей фигурки (Брэд, 14.12.2026): готовая или своя картинка рамки.
+enum FrameStyle {
+  wood('Дерево'),
+  gold('Золото'),
+  mat('Паспарту'),
+  black('Чёрная'),
+  own('Своя');
 
-  /// Имя картинки в хранилище (`BookStore.savePicture`).
-  final String picture;
+  const FrameStyle(this.title);
 
-  /// Ширина картинки к высоте.
-  final double aspect;
+  final String title;
 
-  /// Размер 0…1: от трети высоты ряда до полной.
-  final double size;
+  static FrameStyle byName(String? name) =>
+      values.firstWhere((v) => v.name == name, orElse: () => wood);
+}
 
-  /// Высота фигурки — доля высоты ряда полки.
-  double get height => .35 + .65 * size.clamp(0.0, 1.0);
+/// Рамка вокруг фото: вид, толщина и (у своей рамки) какая часть её картинки — край.
+final class FigureFrame {
+  const FigureFrame({this.style = FrameStyle.wood, this.picture, this.width = .4, this.edge = .18});
 
-  Figure copyWith({String? picture, double? aspect, double? size}) => Figure(
-    picture: picture ?? this.picture,
-    aspect: aspect ?? this.aspect,
-    size: size ?? this.size,
-  );
+  final FrameStyle style;
 
-  Map<String, Object?> toJson() => {'pic': picture, 'aspect': aspect, 'size': size};
+  /// Картинка своей рамки (`BookStore.savePicture`).
+  final String? picture;
 
-  static Figure? fromJson(Object? json) {
-    if (json is! Map || json['pic'] is! String) return null;
-    return Figure(
-      picture: json['pic'] as String,
-      aspect: (json['aspect'] as num?)?.toDouble() ?? 1,
-      size: (json['size'] as num?)?.toDouble() ?? .5,
+  /// Толщина рамки 0…1.
+  final double width;
+
+  /// Своя рамка: доля короткой стороны её картинки, которая занята краем (окно — внутри).
+  /// По ней картинка рамки режется на углы, края и середину и растягивается под фото.
+  final double edge;
+
+  /// Толщина рамки в точках у фигурки высотой [height].
+  double border(double height) => height * (.025 + .1 * width.clamp(0.0, 1.0));
+
+  FigureFrame copyWith({FrameStyle? style, String? picture, double? width, double? edge}) =>
+      FigureFrame(
+        style: style ?? this.style,
+        picture: picture ?? this.picture,
+        width: width ?? this.width,
+        edge: edge ?? this.edge,
+      );
+
+  Map<String, Object?> toJson() => {
+    'style': style.name,
+    'pic': ?picture,
+    'width': width,
+    'edge': edge,
+  };
+
+  static FigureFrame? fromJson(Object? json) {
+    if (json is! Map) return null;
+    return FigureFrame(
+      style: FrameStyle.byName(json['style'] as String?),
+      picture: json['pic'] as String?,
+      width: (json['width'] as num?)?.toDouble() ?? .4,
+      edge: (json['edge'] as num?)?.toDouble() ?? .18,
     );
   }
 
   @override
   bool operator ==(Object other) =>
-      other is Figure && other.picture == picture && other.aspect == aspect && other.size == size;
+      other is FigureFrame &&
+      other.style == style &&
+      other.picture == picture &&
+      other.width == width &&
+      other.edge == edge;
 
   @override
-  int get hashCode => Object.hash(picture, aspect, size);
+  int get hashCode => Object.hash(style, picture, width, edge);
+}
+
+/// Своя фигурка на полке: картинка читателя (PNG с прозрачным фоном выглядит как
+/// настоящая фигурка), стоит среди книг и предметов. Фото можно обрезать рамкой любой
+/// ширины и высоты (из горизонтального — вертикальное) и вставить в рамку.
+final class Figure {
+  const Figure({required this.picture, this.aspect = 1, this.size = .5, this.crop, this.frame});
+
+  /// Имя картинки в хранилище (`BookStore.savePicture`).
+  final String picture;
+
+  /// Ширина картинки к высоте (всей, без обрезки).
+  final double aspect;
+
+  /// Размер 0…1: от трети высоты ряда до полной.
+  final double size;
+
+  /// Что видно от картинки: `[лево, верх, право, низ]` долями; `null` — вся.
+  final List<double>? crop;
+
+  /// Рамка вокруг фото; `null` — без рамки.
+  final FigureFrame? frame;
+
+  /// Высота фигурки — доля высоты ряда полки.
+  double get height => .35 + .65 * size.clamp(0.0, 1.0);
+
+  /// Ширина к высоте того, что видно (с обрезкой).
+  double get shownAspect {
+    final c = crop;
+    if (c == null || c.length != 4) return aspect;
+    final w = (c[2] - c[0]).clamp(.01, 1.0);
+    final h = (c[3] - c[1]).clamp(.01, 1.0);
+    return aspect * w / h;
+  }
+
+  /// Ширина фигурки высотой [height] в точках: фото и рамка вокруг.
+  double widthFor(double height) {
+    final b = frame?.border(height) ?? 0;
+    return (height - 2 * b) * shownAspect + 2 * b;
+  }
+
+  /// Картинки фигурки (фото и своя рамка) — для синхронизации.
+  Set<String> get pictures => {picture, ?frame?.picture};
+
+  Figure copyWith({
+    String? picture,
+    double? aspect,
+    double? size,
+    List<double>? crop,
+    bool clearCrop = false,
+    FigureFrame? frame,
+    bool clearFrame = false,
+  }) => Figure(
+    picture: picture ?? this.picture,
+    aspect: aspect ?? this.aspect,
+    size: size ?? this.size,
+    crop: clearCrop ? null : (crop ?? this.crop),
+    frame: clearFrame ? null : (frame ?? this.frame),
+  );
+
+  Map<String, Object?> toJson() => {
+    'pic': picture,
+    'aspect': aspect,
+    'size': size,
+    'crop': ?crop,
+    'frame': ?frame?.toJson(),
+  };
+
+  static Figure? fromJson(Object? json) {
+    if (json is! Map || json['pic'] is! String) return null;
+    final crop = json['crop'];
+    return Figure(
+      picture: json['pic'] as String,
+      aspect: (json['aspect'] as num?)?.toDouble() ?? 1,
+      size: (json['size'] as num?)?.toDouble() ?? .5,
+      crop: crop is List && crop.length == 4 ? [for (final v in crop) (v as num).toDouble()] : null,
+      frame: FigureFrame.fromJson(json['frame']),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Figure &&
+      other.picture == picture &&
+      other.aspect == aspect &&
+      other.size == size &&
+      _sameList(other.crop, crop) &&
+      other.frame == frame;
+
+  @override
+  int get hashCode =>
+      Object.hash(picture, aspect, size, crop == null ? null : Object.hashAll(crop!), frame);
+}
+
+bool _sameList(List<double>? a, List<double>? b) {
+  if (a == null || b == null) return a == b;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Что вешают на край полки (Брэд, 14.12.2026): не между книгами, а на саму доску.
+/// Длинное ([span]) висит от `x` на `length` ширины полки, остальное — на нитке длиной `length`.
+enum HangKind {
+  lights('Гирлянда', span: true, colored: true, glows: true),
+  rainbow('Разноцветная', span: true, glows: true),
+  icicles('Сосульки', span: true, seasonal: true),
+  snow('Снег', span: true, seasonal: true),
+  bunting('Флажки', span: true),
+  ivy('Плющ', span: true),
+  pot('Горшок', colored: true),
+  star('Звезда', colored: true, glows: true);
+
+  const HangKind(
+    this.title, {
+    this.span = false,
+    this.colored = false,
+    this.glows = false,
+    this.seasonal = false,
+  });
+
+  final String title;
+
+  /// Тянется вдоль полки (гирлянда, сосульки), а не висит в одной точке.
+  final bool span;
+
+  /// Можно выбрать цвет (у горшка — цвет цветов).
+  final bool colored;
+
+  /// Светится и подсвечивает книги под собой.
+  final bool glows;
+
+  /// Только зимой (с декабря по февраль).
+  final bool seasonal;
+
+  bool available(DateTime today) => !seasonal || today.month == 12 || today.month <= 2;
+
+  static HangKind? byName(String? name) {
+    for (final k in values) {
+      if (k.name == name) return k;
+    }
+    return null;
+  }
+}
+
+/// Украшение на краю полки. Висят по порядку: следующее — поверх предыдущего
+/// (горшок поверх гирлянды).
+final class ShelfHang {
+  const ShelfHang({
+    required this.id,
+    required this.kind,
+    this.row = -1,
+    this.x = .1,
+    this.length = .8,
+    this.sag = .5,
+    this.color,
+  });
+
+  /// Новое украшение с видом по умолчанию.
+  factory ShelfHang.create(String id, HangKind kind, {int row = -1}) => switch (kind) {
+    HangKind.lights => ShelfHang(id: id, kind: kind, row: row, color: 0xFFFFC46B),
+    HangKind.rainbow => ShelfHang(id: id, kind: kind, row: row),
+    HangKind.icicles => ShelfHang(id: id, kind: kind, row: row, x: 0, length: 1, sag: .45),
+    HangKind.snow => ShelfHang(id: id, kind: kind, row: row, x: 0, length: 1, sag: .4),
+    HangKind.bunting => ShelfHang(id: id, kind: kind, row: row, x: .05, length: .6, sag: .35),
+    HangKind.ivy => ShelfHang(id: id, kind: kind, row: row, x: .6, length: .35, sag: .6),
+    HangKind.pot => ShelfHang(id: id, kind: kind, row: row, x: .72, length: .4, color: 0xFFE58FA6),
+    HangKind.star => ShelfHang(id: id, kind: kind, row: row, x: .3, length: .3, color: 0xFFFFD98A),
+  };
+
+  final String id;
+  final HangKind kind;
+
+  /// На какой доске: −1 — верхняя полка без книг, 0 — доска под первым рядом книг…
+  final int row;
+
+  /// Где: у длинного — левый край, у остального — середина (доля ширины полки).
+  final double x;
+
+  /// Длинное — доля ширины полки; горшок и звезда — длина нитки (доля высоты ряда).
+  final double length;
+
+  /// Сила провисания (у сосулек — их длина, у снега — пышность, у плюща — как низко свисает).
+  final double sag;
+
+  /// Цвет (ARGB); `null` — цвет по умолчанию.
+  final int? color;
+
+  ShelfHang copyWith({int? row, double? x, double? length, double? sag, int? color}) => ShelfHang(
+    id: id,
+    kind: kind,
+    row: row ?? this.row,
+    x: x ?? this.x,
+    length: length ?? this.length,
+    sag: sag ?? this.sag,
+    color: color ?? this.color,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'kind': kind.name,
+    'row': row,
+    'x': x,
+    'len': length,
+    'sag': sag,
+    'color': ?color,
+  };
+
+  static ShelfHang? fromJson(Object? json) {
+    if (json is! Map || json['id'] is! String) return null;
+    final kind = HangKind.byName(json['kind'] as String?);
+    if (kind == null) return null;
+    return ShelfHang(
+      id: json['id'] as String,
+      kind: kind,
+      row: (json['row'] as num?)?.toInt() ?? -1,
+      x: (json['x'] as num?)?.toDouble() ?? .1,
+      length: (json['len'] as num?)?.toDouble() ?? .8,
+      sag: (json['sag'] as num?)?.toDouble() ?? .5,
+      color: (json['color'] as num?)?.toInt(),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShelfHang &&
+      other.id == id &&
+      other.kind == kind &&
+      other.row == row &&
+      other.x == x &&
+      other.length == length &&
+      other.sag == sag &&
+      other.color == color;
+
+  @override
+  int get hashCode => Object.hash(id, kind, row, x, length, sag, color);
 }
 
 /// Что стоит на полке: книга (корешком или обложкой), предмет или своя фигурка.
@@ -297,6 +568,8 @@ final class Shelf {
     this.position = 0,
     this.createdAt,
     this.groups = const [],
+    this.hangs = const [],
+    this.crown = true,
   });
 
   final String id;
@@ -323,6 +596,42 @@ final class Shelf {
 
   /// Группы книг с табличками; вещи группы стоят подряд (`ShelfItem.group`).
   final List<ShelfGroup> groups;
+
+  /// Украшения на краях досок (гирлянды, сосульки, горшки…), по порядку слоёв.
+  final List<ShelfHang> hangs;
+
+  /// Над первым рядом — ещё одна доска без книг, только для украшений.
+  final bool crown;
+
+  /// Повесить [hang] (или поменять, если такое уже висит); новое — поверх всех.
+  Shelf withHang(ShelfHang hang) => copyWith(
+    hangs: hangs.any((h) => h.id == hang.id)
+        ? [for (final h in hangs) h.id == hang.id ? hang : h]
+        : [...hangs, hang],
+  );
+
+  Shelf withoutHang(String id) => copyWith(
+    hangs: [
+      for (final h in hangs)
+        if (h.id != id) h,
+    ],
+  );
+
+  /// Гирлянды, которые раньше стояли между книгами, висят на верхней доске.
+  Shelf hungGarlands() {
+    if (!items.any((i) => i.decor == Decor.garland)) return this;
+    var n = 0;
+    return _withGroups([
+      for (final i in items)
+        if (i.decor != Decor.garland) i,
+    ], groups).copyWith(
+      hangs: [
+        ...hangs,
+        for (final i in items)
+          if (i.decor == Decor.garland) ShelfHang.create('garland-${n++}', HangKind.lights),
+      ],
+    );
+  }
 
   ShelfGroup? groupById(String? id) {
     if (id == null) return null;
@@ -400,10 +709,7 @@ final class Shelf {
   ];
 
   /// Картинки своих фигурок (для синхронизации).
-  Set<String> get pictures => {
-    for (final i in items)
-      if (i.figure != null) i.figure!.picture,
-  };
+  Set<String> get pictures => {for (final i in items) ...?i.figure?.pictures};
 
   bool contains(String bookId) => items.any((i) => i.bookId == bookId);
 
@@ -452,6 +758,8 @@ final class Shelf {
     List<ShelfItem>? items,
     int? position,
     List<ShelfGroup>? groups,
+    List<ShelfHang>? hangs,
+    bool? crown,
   }) => Shelf(
     id: id,
     name: name ?? this.name,
@@ -464,6 +772,8 @@ final class Shelf {
     position: position ?? this.position,
     createdAt: createdAt,
     groups: groups ?? this.groups,
+    hangs: hangs ?? this.hangs,
+    crown: crown ?? this.crown,
   );
 
   /// Что видно на полке: у полки по правилу книги берутся из [ruleBooks] (новые в конце),

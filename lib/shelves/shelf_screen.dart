@@ -15,6 +15,7 @@ import 'book_stage.dart';
 import 'decor_art.dart';
 import 'figure.dart';
 import 'group_sheets.dart';
+import 'hang_sheet.dart';
 import 'shelf_art.dart';
 import 'shelf_sheets.dart';
 import 'shelves_data.dart';
@@ -34,6 +35,12 @@ class _ShelfScreenState extends State<ShelfScreen> {
   var _decorating = false;
   var _tab = 0;
   final _picked = <int>{};
+
+  /// Украшение на краю доски, которое сейчас настраивают.
+  String? _hang;
+
+  /// Сколько рядов книг на полке сейчас (на какую доску можно повесить украшение).
+  var _rows = 1;
   String? _lifted;
   Future<ReadingDays>? _days;
 
@@ -131,6 +138,23 @@ class _ShelfScreenState extends State<ShelfScreen> {
     await _save(shelf.copyWith(items: items));
   }
 
+  /// Новое украшение на край: на верхнюю доску (или на первую, если верхней нет),
+  /// сразу открывается его настройка.
+  void _addHang(Shelf shelf, HangKind kind) {
+    HapticFeedback.selectionClick();
+    final hang = ShelfHang.create(newBookId(), kind, row: shelf.crown ? -1 : 0);
+    setState(() => _hang = hang.id);
+    _save(shelf.withHang(hang));
+  }
+
+  void _openHang(String id) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _decorating = true;
+      _hang = id;
+    });
+  }
+
   Future<void> _addBooks(ShelvesData data, Shelf shelf) async {
     final all = data.books.values.toList();
     final picked = await pickBooks(context, all, shelf.bookIds.toSet());
@@ -222,7 +246,12 @@ class _ShelfScreenState extends State<ShelfScreen> {
         child: Stack(
           children: [
             ListView(
-              padding: EdgeInsets.fromLTRB(20, top + 64, 20, _decorating ? 340 : 0),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                top + 64,
+                20,
+                _decorating ? (_hang != null ? 410 : 340) : 0,
+              ),
               children: [
                 Center(
                   child: ConstrainedBox(
@@ -305,6 +334,12 @@ class _ShelfScreenState extends State<ShelfScreen> {
                           onGroup: (g) => _editGroup(data, shelf, g),
                           onFigure: (i) => _editFigure(data, shelf, i),
                           onMoveGroup: (id, to) => _save(data.settled(shelf).movedGroup(id, to)),
+                          showCrown: true,
+                          onHang: _openHang,
+                          selectedHang: _decorating ? _hang : null,
+                          onRows: (n) {
+                            if (n != _rows && mounted) setState(() => _rows = n);
+                          },
                         ),
                       ],
                     ),
@@ -332,6 +367,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
                         label: 'Готово',
                         onPressed: () => setState(() {
                           _decorating = false;
+                          _hang = null;
                           _picked.clear();
                         }),
                       ),
@@ -370,6 +406,10 @@ class _ShelfScreenState extends State<ShelfScreen> {
                   ),
                   onShelf: _save,
                   onHome: (on) => _setOnHome(data, shelf, on),
+                  onHang: (k) => _addHang(shelf, k),
+                  hang: shelf.hangs.where((h) => h.id == _hang).firstOrNull,
+                  rows: _rows,
+                  onHangDone: () => setState(() => _hang = null),
                 ),
               ),
           ],
@@ -379,8 +419,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
   );
 }
 
-/// Шторка «Украсить»: «Предметы» (новые открываются за дни чтения), «Группы»
-/// (книги с табличкой) и «Полка» (вид).
+/// Шторка «Украсить»: «Предметы» (новые открываются за дни чтения), «На край»
+/// (гирлянды, сосульки, горшки — висят на доске), «Группы» (книги с табличкой) и «Полка»
+/// (вид). Нажали на украшение на краю — вместо вкладок его настройка.
 class _DecorSheet extends StatelessWidget {
   const _DecorSheet({
     required this.tab,
@@ -392,7 +433,16 @@ class _DecorSheet extends StatelessWidget {
     required this.groups,
     required this.onShelf,
     required this.onHome,
+    required this.onHang,
+    required this.hang,
+    required this.rows,
+    required this.onHangDone,
   });
+
+  final ValueChanged<HangKind> onHang;
+  final ShelfHang? hang;
+  final int rows;
+  final VoidCallback onHangDone;
 
   final int tab;
   final ValueChanged<int> onTab;
@@ -414,25 +464,44 @@ class _DecorSheet extends StatelessWidget {
           radius: 26,
           padding: EdgeInsets.fromLTRB(18, 14, 18, bottom + 14),
           child: SizedBox(
-            height: 290,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
-              children: [
-                Segments<int>(
-                  values: const [(0, 'Предметы'), (1, 'Группы'), (2, 'Полка')],
-                  value: tab,
-                  onChanged: onTab,
-                ),
-                Expanded(
-                  child: switch (tab) {
-                    0 => _items(),
-                    1 => groups,
-                    _ => _look(),
-                  },
-                ),
-              ],
-            ),
+            height: hang != null ? 360 : 290,
+            child: hang != null
+                ? HangPanel(
+                    hang: hang!,
+                    shelf: shelf,
+                    rows: rows,
+                    onChanged: (h) => onShelf(shelf.withHang(h)),
+                    onTop: () => onShelf(shelf.withoutHang(hang!.id).withHang(hang!)),
+                    onRemove: () {
+                      onHangDone();
+                      onShelf(shelf.withoutHang(hang!.id));
+                    },
+                    onDone: onHangDone,
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 14,
+                    children: [
+                      Segments<int>(
+                        values: const [
+                          (0, 'Предметы'),
+                          (3, 'На край'),
+                          (1, 'Группы'),
+                          (2, 'Полка'),
+                        ],
+                        value: tab,
+                        onChanged: onTab,
+                      ),
+                      Expanded(
+                        child: switch (tab) {
+                          0 => _items(),
+                          3 => _hangs(),
+                          1 => groups,
+                          _ => _look(),
+                        },
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -453,7 +522,8 @@ class _DecorSheet extends StatelessWidget {
             children: [
               _FigureTile(onTap: onFigure),
               for (final d in Decor.values)
-                if (!d.seasonal || d.available(readingDays: total, today: today))
+                // Гирлянда теперь висит на краю полки («На край»), а не стоит между книгами.
+                if (d != Decor.garland)
                   _DecorTile(
                     decor: d,
                     open: d.available(readingDays: total, today: today),
@@ -474,6 +544,30 @@ class _DecorSheet extends StatelessWidget {
     },
   );
 
+  Widget _hangs() {
+    final today = DateTime.now();
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final k in HangKind.values)
+              if (k.available(today)) HangTile(kind: k, onTap: () => onHang(k)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'Эти украшения висят на краю доски, а не стоят между книгами. Следующее висит поверх '
+          'предыдущего — например, горшок поверх гирлянды. Нажмите на украшение на полке, '
+          'чтобы поменять длину, провисание, цвет и доску.',
+          style: TextStyle(fontSize: 12, color: Graphite.textMuted),
+        ),
+      ],
+    );
+  }
+
   Widget _look() => ListView(
     padding: EdgeInsets.zero,
     children: [
@@ -489,6 +583,11 @@ class _DecorSheet extends StatelessWidget {
         label: 'Подсветка',
         value: shelf.lit,
         onChanged: (v) => onShelf(shelf.copyWith(lit: v)),
+      ),
+      SwitchRow(
+        label: 'Верхняя полка для украшений',
+        value: shelf.crown,
+        onChanged: (v) => onShelf(shelf.copyWith(crown: v)),
       ),
       SwitchRow(label: 'Показывать на главной', value: shelf.onHome, onChanged: onHome),
       SwitchRow(
