@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/app.dart';
+import 'package:lumen/library/bookcase.dart';
 import 'package:lumen/library/book_cover.dart';
 import 'package:lumen/shelves/group_sheets.dart';
 import 'package:lumen/shelves/plaque_art.dart';
@@ -10,6 +11,12 @@ import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  /// Библиотека открывается шкафом, как у читателя.
+  void caseView() {
+    LibraryView.initial = LibraryView.bookcase;
+    addTearDown(() => LibraryView.initial = LibraryView.covers);
+  }
+
   Future<MemoryBookStore> phone(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1179, 2556);
     tester.view.devicePixelRatio = 3;
@@ -24,7 +31,8 @@ void main() {
     return store;
   }
 
-  testWidgets('полка видна в «Полках», открывается и украшается предметом', (tester) async {
+  testWidgets('полка видна в шкафу библиотеки, открывается и украшается предметом', (tester) async {
+    caseView();
     final store = await phone(tester);
     await store.saveShelf(
       const Shelf(
@@ -39,8 +47,6 @@ void main() {
     await tester.tap(find.bySemanticsLabel(AppTab.library.label));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Полки'));
-    await tester.pumpAndSettle();
     expect(find.text('На лето'), findsOneWidget);
 
     await tester.tap(find.text('На лето'));
@@ -61,6 +67,25 @@ void main() {
     await tester.tap(find.text('Графит'));
     await tester.pumpAndSettle();
     expect((await store.watchShelves().first).single.wood, ShelfWood.graphite);
+  });
+
+  testWidgets('шкаф: книги без полки стоят внизу; кнопка вида переключает на список', (
+    tester,
+  ) async {
+    caseView();
+    final store = await phone(tester);
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    expect(find.text('Без полки'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Вид библиотеки: Шкаф'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Список'));
+    await tester.pumpAndSettle();
+    expect(find.text('Без полки'), findsNothing);
+    expect(find.bySemanticsLabel('Тихая ночь'), findsOneWidget);
+    expect(find.byTooltip('Вид библиотеки: Список'), findsOneWidget);
   });
 
   testWidgets('«Читать» открывает книгу страницами; касание посередине — строка настроек', (
@@ -133,6 +158,7 @@ void main() {
   });
 
   testWidgets('группа книг на полке с табличкой', (tester) async {
+    caseView();
     final store = await phone(tester);
     await store.save(
       parsePlainText('Глава 1\n\nТекст.', title: 'Вторая').toBook('b2', addedAt: DateTime(2026)),
@@ -148,8 +174,6 @@ void main() {
     );
     await tester.pumpWidget(LumenApp(store: store));
     await tester.tap(find.bySemanticsLabel(AppTab.library.label));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Полки'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Любимое'));
     await tester.pumpAndSettle();
@@ -180,6 +204,7 @@ void main() {
   });
 
   testWidgets('нажатие на книгу на полке: она подлетает, под ней кнопки', (tester) async {
+    caseView();
     final store = await phone(tester);
     await store.saveShelf(
       const Shelf(
@@ -192,8 +217,6 @@ void main() {
     );
     await tester.pumpWidget(LumenApp(store: store));
     await tester.tap(find.bySemanticsLabel(AppTab.library.label));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Полки'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('На лето'));
     await tester.pumpAndSettle();
