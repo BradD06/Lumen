@@ -46,9 +46,18 @@ enum LibraryView {
 /// название над ней ведёт на экран полки; внизу книги, которых нет ни на одной полке.
 /// Нажатие на книгу — та же сцена, что на экране полки.
 class LibraryBookcase extends StatefulWidget {
-  const LibraryBookcase({super.key, required this.onOpenShelf, required this.onNewShelf});
+  const LibraryBookcase({
+    super.key,
+    required this.onOpenShelf,
+    required this.onNewShelf,
+    this.titles = true,
+  });
 
   final ValueChanged<String> onOpenShelf;
+
+  /// Названия над полками; без них шкаф идёт сплошь, а полку открывает долгое
+  /// нажатие на неё (Брэд, 14.12.2026).
+  final bool titles;
   final VoidCallback onNewShelf;
 
   @override
@@ -122,6 +131,33 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
         if (real) const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
       ],
     );
+    final art = things.isEmpty
+        ? const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text('Полка пока пустая', style: TextStyle(color: Graphite.textMuted)),
+          )
+        : ShelfArt(
+            shelf: shelf,
+            things: things,
+            finished: data.finished,
+            scale: ShelfArt.sizeFor(context),
+            lifted: _lifted,
+            onBook: (book, rect) =>
+                _book(book, rect, things.firstWhere((t) => t.book?.id == book.id).item.front),
+          );
+    if (!widget.titles) {
+      if (!real) return art;
+      return Semantics(
+        container: true,
+        label: 'Полка ${shelf.name}',
+        onLongPress: () => widget.onOpenShelf(shelf.id),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPress: () => widget.onOpenShelf(shelf.id),
+          child: art,
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
@@ -138,21 +174,7 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
                 ),
               )
             : title,
-        if (things.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text('Полка пока пустая', style: TextStyle(color: Graphite.textMuted)),
-          )
-        else
-          ShelfArt(
-            shelf: shelf,
-            things: things,
-            finished: data.finished,
-            scale: ShelfArt.sizeFor(context),
-            lifted: _lifted,
-            onBook: (book, rect) =>
-                _book(book, rect, things.firstWhere((t) => t.book?.id == book.id).item.front),
-          ),
+        art,
       ],
     );
   }
@@ -163,7 +185,7 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
       final rest = loose(data);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 34,
+        spacing: widget.titles ? 34 : 22,
         children: [
           for (final shelf in data.shelves) _shelf(data, shelf, real: true),
           if (rest.items.isNotEmpty) _shelf(data, rest, real: false),

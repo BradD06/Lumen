@@ -191,10 +191,15 @@ class _LibraryListState extends State<_LibraryList> {
     setState(() {});
   }
 
+  /// Названия над полками в шкафу; выключаются в меню вида.
+  bool get _shelfTitles =>
+      NarrationScope.read(context).prefs.getString('library.shelfTitles') != 'off';
+
   Future<void> _pickView(Offset at) async {
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
     final current = _view;
-    final choice = await showMenu<LibraryView>(
+    final titles = _shelfTitles;
+    final choice = await showMenu<Object>(
       context: context,
       color: const Color(0xF2202028),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -215,9 +220,27 @@ class _LibraryListState extends State<_LibraryList> {
               ],
             ),
           ),
+        if (current == LibraryView.bookcase) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            value: 'titles',
+            child: Row(
+              spacing: 14,
+              children: [
+                SizedBox(width: 18, child: titles ? const LineIcon(Icons24.check, size: 16) : null),
+                const Expanded(child: Text('Названия полок', style: TextStyle(fontSize: 16))),
+              ],
+            ),
+          ),
+        ],
       ],
     );
-    if (choice != null && mounted) _setView(choice);
+    if (!mounted) return;
+    if (choice is LibraryView) _setView(choice);
+    if (choice == 'titles') {
+      NarrationScope.read(context).prefs.setString('library.shelfTitles', titles ? 'off' : 'on');
+      setState(() {});
+    }
   }
 
   void _openShelf(String id) => Navigator.of(context).push(shelfRoute(id));
@@ -371,7 +394,11 @@ class _LibraryListState extends State<_LibraryList> {
             _BookGrid(books: found),
         ] else
           switch (view) {
-            LibraryView.bookcase => LibraryBookcase(onOpenShelf: _openShelf, onNewShelf: _newShelf),
+            LibraryView.bookcase => LibraryBookcase(
+              titles: _shelfTitles,
+              onOpenShelf: _openShelf,
+              onNewShelf: _newShelf,
+            ),
             LibraryView.covers => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 22,
