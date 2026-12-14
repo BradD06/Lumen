@@ -577,6 +577,25 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   bool vinylView(String bookId) => _prefs.getBool('reader.vinyl.$bookId') ?? false;
   void setVinylView(String bookId, bool on) => _prefs.setBool('reader.vinyl.$bookId', on);
 
+  /// Перечитать настройки: пришли с другого устройства (синхронизация).
+  void reloadPrefs() {
+    final speed = _prefs.getDouble(_speedKey) ?? 1;
+    if (speed != _speed) setSpeed(speed);
+    final voice = _prefs.getString(_voiceKey);
+    if (voice != _voiceId && voice != null && !_systemOnly) {
+      _voiceId = voice;
+      _voiceName = _prefs.getString(_voiceNameKey);
+      _applyServer();
+    }
+    _track = MusicTrack.byId(_prefs.getString(_trackKey));
+    _mix = _mix.copyWith(
+      musicOn: _prefs.getBool(_musicKey) ?? false,
+      musicVolume: _prefs.getDouble(_musicVolumeKey) ?? 0.3,
+    );
+    _updateMusic();
+    setVoiceVolume(_prefs.getDouble(_voiceVolumeKey) ?? 1);
+  }
+
   // ——— Музыка ———
 
   void setMusic(bool on) {

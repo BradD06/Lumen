@@ -1,0 +1,332 @@
+import 'dart:io';
+
+import 'package:lumen_core/lumen_core.dart';
+import 'package:lumen_storage/lumen_storage.dart';
+
+import 'book_package.dart';
+import 'sync_remote.dart';
+import 'sync_state.dart';
+
+/// Настройки, которые ходят между устройствами (скорость, голос, музыка, вид текста…).
+/// Какие именно — решает приложение.
+abstract interface class SyncSettings {
+  /// Имя → значение (строка, число или да/нет).
+  Map<String, Object> read();
+
+  /// Записать пришедшие с другого устройства значения.
+  void write(Map<String, Object> changes);
+}
+
+/// Что сделала синхронизация.
+final class SyncReport {
+  const SyncReport({
+    this.booksDownloaded = 0,
+    this.booksUploaded = 0,
+    this.changesApplied = 0,
+    this.uploaded = false,
+  });
+
+  final int booksDownloaded;
+  final int booksUploaded;
+
+  /// Сколько изменений с других устройств пришло сюда.
+  final int changesApplied;
+
+  /// Отправили ли свои изменения в облако.
+  final bool uploaded;
+
+  @override
+  String toString() =>
+      'SyncReport(down $booksDownloaded, up $booksUploaded, applied $changesApplied, '
+      'uploaded $uploaded)';
+}
+
+/// Синхронизация библиотеки с облаком: книги (сами файлы тоже), место чтения
+/// и прослушивания, полки с украшениями, минуты чтения по дням и настройки.
+///
+/// Как сливается: у каждой записи время изменения, побеждает более позднее
+/// (`SyncState.merge`). Что изменилось на этом устройстве, видно по сравнению
+/// с состоянием после прошлой синхронизации ([baseFile]). Минуты чтения у каждого
+/// устройства свои, на экране — сумма, поэтому два устройства в один день не теряют минут.
+final class LibrarySync {
+  LibrarySync({
+    required this.store,
+    required this.remote,
+    required this.settings,
+    required this.deviceId,
+    required this.baseFile,
+    int Function()? clock,
+  }) : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
+
+  final BookStore store;
+  final SyncRemote remote;
+  final SyncSettings settings;
+
+  /// Своё имя этого устройства в облаке (для минут чтения).
+  final String deviceId;
+
+  /// Состояние после прошлой синхронизации; у каждого аккаунта свой файл.
+  final File baseFile;
+  final int Function() _clock;
+
+  static const stateFile = 'state.gz';
+
+  /// Удалённое забывается через полгода: устройство, которое молчало дольше,
+  /// может вернуть удалённую книгу.
+  static const forgetDeleted = Duration(days: 180);
+
+  Future<SyncReport> run() async {
+    final base = SyncState.decode(await baseFile.exists() ? await baseFile.readAsBytes() : null);
+    final firstTime = base.records.isEmpty;
+    final current = await _collect(base);
+    // Первый раз облако главнее: новое устройство не перебивает настройки и места
+    // своими значениями по умолчанию, а только добавляет то, чего в облаке нет.
+    final local = SyncState.local(current, base, firstTime ? 1 : _clock());
+
+    final files = await remote.list();
+    final cloud = SyncState.decode(await remote.read(stateFile));
+
+    // Сначала файлы книг, потом состояние: книга появляется у других,
+    // только когда её уже можно скачать.
+    var uploadedBooks = 0;
+    for (final MapEntry(:key, :value) in local.alive) {
+      if (!key.startsWith('book/')) continue;
+      final name = BookPackage.fileName(key.substring(5));
+      if (files.contains(name)) continue;
+      if (cloud.records[key]?.deleted ?? false) {
+        if (cloud.records[key]!.changedAt >= value.changedAt) continue;
+      }
+      final bytes = await BookPackage.pack(store, key.substring(5));
+      if (bytes == null) continue;
+      await remote.write(name, bytes);
+      files.add(name);
+      uploadedBooks++;
+    }
+
+    final merged = SyncState.merge(
+      local,
+      cloud,
+      forgetDeletedBefore: _clock() - forgetDeleted.inMilliseconds,
+    );
+    final applied = await _apply(merged, current, files);
+
+    var uploaded = false;
+    if (!merged.sameAs(cloud)) {
+      await remote.write(stateFile, merged.encode());
+      uploaded = true;
+    }
+    for (final MapEntry(:key, :value) in merged.records.entries) {
+      if (key.startsWith('book/') && value.deleted) {
+        final name = BookPackage.fileName(key.substring(5));
+        if (files.contains(name)) await remote.delete(name);
+      }
+    }
+    await baseFile.parent.create(recursive: true);
+    await baseFile.writeAsBytes(merged.encode(), flush: true);
+    return SyncReport(
+      booksDownloaded: applied.books,
+      booksUploaded: uploadedBooks,
+      changesApplied: applied.changes,
+      uploaded: uploaded,
+    );
+  }
+
+  /// Что сейчас на этом устройстве, в виде ключ → значение.
+  Future<Map<String, Object?>> _collect(SyncState base) async {
+    final out = <String, Object?>{};
+    final books = await store.watchBooks().first;
+    for (final b in books) {
+      out['book/${b.id}'] = BookPackage.meta(b);
+      final p = await store.progress(b.id);
+      for (final MapEntry(key: ch, value: f) in p.chapters.entries) {
+        final place = p.places[ch];
+        out['read/${b.id}/$ch'] = {'f': f, if (place != null) 'i': place.item, 'w': ?place?.within};
+      }
+      if (p.current case final c?) out['at/${b.id}'] = c;
+    }
+    for (final s in await store.watchShelves().first) {
+      out['shelf/${s.id}'] = shelfToJson(s);
+    }
+    final days = await store.readingDays();
+    final others = _otherDays(base);
+    for (final MapEntry(key: day, value: seconds) in days.seconds.entries) {
+      final own = seconds - (others[day] ?? 0);
+      if (own > 0) out['day/$deviceId/$day'] = own;
+    }
+    for (final MapEntry(:key, :value) in settings.read().entries) {
+      out['pref/$key'] = value;
+    }
+    return out;
+  }
+
+  /// Секунды чтения других устройств по дням.
+  Map<String, int> _otherDays(SyncState state) {
+    final out = <String, int>{};
+    for (final MapEntry(:key, :value) in state.alive) {
+      if (!key.startsWith('day/')) continue;
+      final parts = key.split('/');
+      if (parts.length != 3 || parts[1] == deviceId) continue;
+      out.update(
+        parts[2],
+        (s) => s + (value.value as num).toInt(),
+        ifAbsent: () => (value.value as num).toInt(),
+      );
+    }
+    return out;
+  }
+
+  Future<({int books, int changes})> _apply(
+    SyncState merged,
+    Map<String, Object?> current,
+    Set<String> files,
+  ) async {
+    var books = 0;
+    var changes = 0;
+    bool changed(String key) {
+      final r = merged.records[key];
+      if (r == null || r.deleted) return false;
+      return !current.containsKey(key) || !jsonEqual(current[key], r.value);
+    }
+
+    bool gone(String key) => current.containsKey(key) && (merged.records[key]?.deleted ?? false);
+
+    // Книги: новые скачать, удалённые убрать.
+    for (final MapEntry(:key, :value) in merged.records.entries) {
+      if (!key.startsWith('book/')) continue;
+      final id = key.substring(5);
+      if (value.deleted) {
+        if (current.containsKey(key)) {
+          await store.delete(id);
+          changes++;
+        }
+      } else if (!current.containsKey(key)) {
+        final bytes = files.contains(BookPackage.fileName(id))
+            ? await remote.read(BookPackage.fileName(id))
+            : null;
+        if (bytes == null) {
+          throw SyncRemoteException('Книга «${(value.value as Map)['title']}» ещё не загружена');
+        }
+        await BookPackage.unpack(store, bytes);
+        books++;
+      } else if (changed(key)) {
+        final old = await store.book(id);
+        await store.save(
+          BookPackage.bookOf(
+            id,
+            (value.value as Map).cast<String, Object?>(),
+          ).copyWith(coverPath: old?.coverPath),
+        );
+        changes++;
+      }
+    }
+
+    // Полки.
+    for (final MapEntry(:key, :value) in merged.records.entries) {
+      if (!key.startsWith('shelf/')) continue;
+      if (gone(key)) {
+        await store.deleteShelf(key.substring(6));
+        changes++;
+      } else if (changed(key)) {
+        await store.saveShelf(shelfFromJson(key.substring(6), value.value! as Map));
+        changes++;
+      }
+    }
+
+    // Место чтения: изменённые главы, потом текущая — последней, чтобы она осталась текущей.
+    final touched = <String>{};
+    for (final key in merged.records.keys) {
+      if ((key.startsWith('read/') || key.startsWith('at/')) && changed(key)) {
+        touched.add(key.split('/')[1]);
+      }
+    }
+    for (final bookId in touched) {
+      final at = merged.records['at/$bookId'];
+      final currentChapter = at != null && at.alive ? (at.value as num).toInt() : null;
+      Future<void> put(int ch) async {
+        final r = merged.records['read/$bookId/$ch'];
+        if (r == null || r.deleted) return;
+        final v = (r.value as Map).cast<String, Object?>();
+        final item = v['i'] as int?;
+        await store.saveProgress(
+          bookId,
+          ch,
+          (v['f'] as num).toDouble(),
+          place: item == null
+              ? null
+              : ChapterPlace(item: item, within: (v['w'] as num? ?? 0).toDouble()),
+        );
+      }
+
+      for (final key in merged.records.keys) {
+        if (!key.startsWith('read/$bookId/') || !changed(key)) continue;
+        final ch = int.parse(key.split('/')[2]);
+        if (ch != currentChapter) await put(ch);
+      }
+      if (currentChapter != null) await put(currentChapter);
+      changes++;
+    }
+
+    // Минуты чтения: свои + других устройств.
+    final others = _otherDays(merged);
+    final local = await store.readingDays();
+    final days = {...local.seconds.keys, ...others.keys};
+    for (final day in days) {
+      final own = (current['day/$deviceId/$day'] as num?)?.toInt() ?? 0;
+      final total = own + (others[day] ?? 0);
+      if (total != (local.seconds[day] ?? 0)) {
+        await store.setReadingSeconds(day, total);
+        changes++;
+      }
+    }
+
+    // Настройки.
+    final prefs = <String, Object>{};
+    for (final MapEntry(:key, :value) in merged.records.entries) {
+      if (key.startsWith('pref/') && changed(key) && value.value != null) {
+        prefs[key.substring(5)] = value.value!;
+      }
+    }
+    if (prefs.isNotEmpty) {
+      settings.write(prefs);
+      changes += prefs.length;
+    }
+    return (books: books, changes: changes);
+  }
+
+  static Map<String, Object?> shelfToJson(Shelf s) => {
+    'name': s.name,
+    'wood': s.wood.name,
+    'wall': s.wall.name,
+    'lit': s.lit,
+    'home': s.onHome,
+    'rule': ?s.rule?.name,
+    'pos': s.position,
+    'created': ?s.createdAt?.millisecondsSinceEpoch,
+    'items': [
+      for (final i in s.items)
+        if (i.isBook) {'book': i.bookId, if (i.front) 'front': true} else {'decor': i.decor!.name},
+    ],
+  };
+
+  static Shelf shelfFromJson(String id, Map<dynamic, dynamic> json) {
+    final created = json['created'] as int?;
+    return Shelf(
+      id: id,
+      name: json['name'] as String? ?? 'Полка',
+      wood: ShelfWood.byName(json['wood'] as String?),
+      wall: ShelfWall.byName(json['wall'] as String?),
+      lit: json['lit'] as bool? ?? true,
+      onHome: json['home'] as bool? ?? false,
+      rule: ShelfRule.byName(json['rule'] as String?),
+      position: (json['pos'] as num?)?.toInt() ?? 0,
+      createdAt: created == null ? null : DateTime.fromMillisecondsSinceEpoch(created),
+      items: [
+        for (final i in (json['items'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
+          if (i['book'] case final String book)
+            ShelfItem.book(book, front: i['front'] == true)
+          else if (Decor.byName(i['decor'] as String?) case final decor?)
+            ShelfItem.decor(decor),
+      ],
+    );
+  }
+}

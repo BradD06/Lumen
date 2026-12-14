@@ -1,0 +1,196 @@
+import 'dart:io';
+
+import 'package:lumen_core/lumen_core.dart';
+import 'package:lumen_storage/lumen_storage.dart';
+import 'package:lumen_sync/lumen_sync.dart';
+import 'package:test/test.dart';
+
+final class _Settings implements SyncSettings {
+  final values = <String, Object>{};
+
+  @override
+  Map<String, Object> read() => {...values};
+
+  @override
+  void write(Map<String, Object> changes) => values.addAll(changes);
+}
+
+/// Одно устройство: своя база, свои настройки и общий [remote].
+final class _Device {
+  _Device(this.name, this.remote, this.dir, {required this.clock})
+    : store = SqliteBookStore.inMemory(
+        coverDirectory: (Directory('${dir.path}/$name-covers')..createSync()).path,
+      );
+
+  final String name;
+  final MemoryRemote remote;
+  final Directory dir;
+  final SqliteBookStore store;
+  final settings = _Settings();
+  final int Function() clock;
+
+  Future<SyncReport> sync() => LibrarySync(
+    store: store,
+    remote: remote,
+    settings: settings,
+    deviceId: name,
+    baseFile: File('${dir.path}/$name-base.gz'),
+    clock: clock,
+  ).run();
+}
+
+Book _book(String id, String title) => Book(
+  id: id,
+  title: title,
+  author: 'Автор',
+  addedAt: DateTime(2026, 12, 1),
+  chapters: [
+    Chapter.fromParagraphs(
+      id: Chapter.makeId(id, 0),
+      title: 'Глава 1',
+      paragraphs: ['Раз.', 'Два.'],
+    ),
+    Chapter.fromParagraphs(
+      id: Chapter.makeId(id, 1),
+      index: 1,
+      title: 'Глава 2',
+      paragraphs: ['Три.'],
+      images: [const ChapterImage(position: 1, name: 'pic.png')],
+    ),
+  ],
+);
+
+void main() {
+  late Directory dir;
+  late MemoryRemote remote;
+  late int now;
+  late _Device mac;
+  late _Device phone;
+
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('lumen-sync');
+    remote = MemoryRemote();
+    now = 1000000;
+    int clock() => now;
+    mac = _Device('mac', remote, dir, clock: clock);
+    phone = _Device('phone', remote, dir, clock: clock);
+  });
+
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  test('книга с главами, обложкой и картинкой переезжает на другое устройство', () async {
+    await mac.store.saveImages('b1', {
+      'pic.png': [1, 2, 3],
+    });
+    final cover = await mac.store.saveCover('b1', [9, 9], 'jpg');
+    await mac.store.save(_book('b1', 'Мастер').copyWith(coverPath: cover));
+    final up = await mac.sync();
+    expect(up.booksUploaded, 1);
+    expect(remote.files.keys, containsAll(['state.gz', 'book-b1.gz']));
+
+    final down = await phone.sync();
+    expect(down.booksDownloaded, 1);
+    final book = (await phone.store.book('b1'))!;
+    expect(book.title, 'Мастер');
+    expect(book.chapters.map((c) => c.paragraphTexts), [
+      ['Раз.', 'Два.'],
+      ['Три.'],
+    ]);
+    expect(File(book.coverPath!).readAsBytesSync(), [9, 9]);
+    expect(File(book.chapters[1].images.single.path!).readAsBytesSync(), [1, 2, 3]);
+  });
+
+  test('место чтения и текущая глава идут за последним устройством', () async {
+    await mac.store.save(_book('b1', 'Мастер'));
+    await mac.sync();
+    await phone.sync();
+
+    now += 1000;
+    await phone.store.saveProgress('b1', 0, 1);
+    await phone.store.saveProgress('b1', 1, .4, place: const ChapterPlace(item: 0, within: .5));
+    await phone.sync();
+    await mac.sync();
+
+    final p = await mac.store.progress('b1');
+    expect(p.current, 1);
+    expect(p.of(0), 1);
+    expect(p.places[1], const ChapterPlace(item: 0, within: .5));
+  });
+
+  test('минуты чтения складываются с двух устройств, а не перебивают друг друга', () async {
+    final day = DateTime(2026, 12, 14);
+    await mac.store.addReadingTime(day, 600);
+    await phone.store.addReadingTime(day, 300);
+    await mac.sync();
+    await phone.sync();
+    await mac.sync();
+    expect((await mac.store.readingDays()).secondsOn(day), 900);
+    expect((await phone.store.readingDays()).secondsOn(day), 900);
+
+    now += 1000;
+    await phone.store.addReadingTime(day, 60);
+    await phone.sync();
+    await mac.sync();
+    await mac.sync();
+    expect((await mac.store.readingDays()).secondsOn(day), 960);
+  });
+
+  test('полки с украшениями и удаление книги', () async {
+    await mac.store.save(_book('b1', 'Мастер'));
+    await mac.store.save(_book('b2', 'Идиот'));
+    await mac.store.saveShelf(
+      const Shelf(
+        id: 's1',
+        name: 'Любимое',
+        wood: ShelfWood.oak,
+        items: [
+          ShelfItem.book('b1', front: true),
+          ShelfItem.decor(Decor.cat),
+          ShelfItem.book('b2'),
+        ],
+      ),
+    );
+    await mac.sync();
+    await phone.sync();
+    final shelf = (await phone.store.watchShelves().first).single;
+    expect(shelf.wood, ShelfWood.oak);
+    expect(shelf.items.length, 3);
+    expect(shelf.items.first.front, isTrue);
+
+    now += 1000;
+    await phone.store.delete('b2');
+    await phone.sync();
+    await mac.sync();
+    expect(await mac.store.book('b2'), isNull);
+    expect((await mac.store.watchShelves().first).single.bookIds, ['b1']);
+    expect(remote.files.containsKey('book-b2.gz'), isFalse);
+  });
+
+  test('настройки: новое устройство не перебивает облако своими значениями', () async {
+    mac.settings.values['narration.speed'] = 1.5;
+    await mac.sync();
+    phone.settings.values['narration.speed'] = 1.0;
+    phone.settings.values['reader.page.font'] = 'serif';
+    await phone.sync();
+    expect(phone.settings.values['narration.speed'], 1.5);
+
+    await mac.sync();
+    expect(mac.settings.values['reader.page.font'], 'serif');
+
+    now += 1000;
+    mac.settings.values['narration.speed'] = 2.0;
+    await mac.sync();
+    await phone.sync();
+    expect(phone.settings.values['narration.speed'], 2.0);
+  });
+
+  test('без изменений облако не переписывается', () async {
+    await mac.store.save(_book('b1', 'Мастер'));
+    await mac.sync();
+    await phone.sync();
+    final writes = remote.writes['state.gz'];
+    await mac.sync();
+    await phone.sync();
+    expect(remote.writes['state.gz'], writes);
+  });
+}

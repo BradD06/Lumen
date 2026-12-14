@@ -7,6 +7,8 @@ import '../narration/narration_scope.dart';
 import '../reader/narration_controls.dart' show NarrationView;
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
+import '../sync/sync_scope.dart';
+import '../sync/sync_sheet.dart';
 import 'tab_page.dart';
 
 /// Профиль в стиле Apple Music (Брэд, 02.12.2026): плитки с числами сверху,
@@ -38,6 +40,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
     void voices() => TabSwitcher.of(context)(AppTab.voices);
+    final sync = SyncScope.of(context);
     return TabPage(
       title: 'Профиль и настройки',
       children: [
@@ -89,6 +92,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ],
         ),
+        if (sync != null)
+          SettingsGroup(
+            title: 'Устройства',
+            rows: [
+              SettingsRow(
+                label: 'Синхронизация',
+                value: syncSummary(sync),
+                onTap: () => showSyncSheet(context),
+                last: true,
+              ),
+            ],
+          ),
         const SettingsGroup(
           title: 'Приложение',
           rows: [SettingsRow(label: 'О приложении', value: SettingsScreen.version, last: true)],

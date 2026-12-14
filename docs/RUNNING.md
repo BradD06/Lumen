@@ -138,6 +138,14 @@ flutter run -d windows
 
 Эмулятор вместо телефона: Android Studio → Device Manager → Create device, запустите его, затем `flutter run`.
 
+## Вход через Google (синхронизация)
+
+Без ключей Google приложение работает, а «Войти через Google» в профиле серая. Чтобы вход работал, положите в корень проекта файл `google_sync.json` с ключами (как его получить — [SYNC.md](SYNC.md); в GitHub он не уходит) и добавляйте к любой команде запуска `--dart-define-from-file=google_sync.json`, например:
+
+```sh
+flutter run -d macos --dart-define-from-file=google_sync.json
+```
+
 ## Проверки перед PR
 
 Это делает и GitHub, но можно запустить у себя (в папке проекта):

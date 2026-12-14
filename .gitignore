@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Ключи входа Google для сборки (docs/SYNC.md)
+google_sync.json

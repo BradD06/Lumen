@@ -9,6 +9,12 @@ abstract interface class Prefs {
   void setDouble(String key, double value);
   void setString(String key, String value);
   void setBool(String key, bool value);
+
+  /// Все сохранённые имена (для синхронизации).
+  Set<String> get keys;
+
+  /// Значение любого вида: строка, число или да/нет.
+  Object? get(String key);
 }
 
 /// В памяти: тесты.
@@ -27,6 +33,10 @@ final class MemoryPrefs implements Prefs {
   void setString(String key, String value) => _values[key] = value;
   @override
   void setBool(String key, bool value) => _values[key] = value;
+  @override
+  Set<String> get keys => _values.keys.toSet();
+  @override
+  Object? get(String key) => _values[key];
 }
 
 /// shared_preferences: настройки системы (NSUserDefaults, SharedPreferences, реестр Windows).
@@ -55,4 +65,8 @@ final class SystemPrefs implements Prefs {
   void setString(String key, String value) => _prefs.setString(key, value);
   @override
   void setBool(String key, bool value) => _prefs.setBool(key, value);
+  @override
+  Set<String> get keys => _prefs.getKeys();
+  @override
+  Object? get(String key) => _prefs.get(key);
 }
