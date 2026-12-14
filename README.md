@@ -18,40 +18,61 @@
 
 ---
 
-Lumen turns the text books you already have into audiobooks. Add an EPUB, FB2, PDF or plain text file, and one narrator reads the whole book with a neural voice (Qwen3-TTS from [lumen-voice-server](https://github.com/BradD06/lumen-voice-server)). There are no separate voices per character: the narrator tells them apart by intonation, the way a good reader does. Calm background music can play quietly under the voice. The text sits under the player with the spoken word lit in amber, and Lumen remembers where you stopped in every chapter.
+Lumen turns the text books you already have into audiobooks. Add an EPUB, FB2, PDF or plain text file, or pick a ready book from the catalog, and one narrator reads the whole book with a neural voice (Qwen3-TTS from [lumen-voice-server](https://github.com/BradD06/lumen-voice-server)). There are no separate voices per character: the narrator tells them apart by intonation, the way a good reader does. Calm background music can play quietly under the voice.
+
+The app looks and feels like a music player: the book spins as a vinyl record while it is read, the text scrolls like song lyrics with the spoken word lit in amber, and a mini-player follows you around the app.
 
 <p align="center">
-  <img src="docs/screenshots/phone-book.png" width="260" alt="A book with its chapter list and reading progress">
+  <img src="docs/screenshots/phone-home.png" width="250" alt="Home: the book that is playing, recently added books and the mini-player above the island">
   &nbsp;
-  <img src="docs/screenshots/phone-chapter.png" width="260" alt="A chapter with the narration player">
+  <img src="docs/screenshots/phone-player.png" width="250" alt="Full-screen player: the book cover as the label of a spinning vinyl record">
+  &nbsp;
+  <img src="docs/screenshots/phone-text.png" width="250" alt="The chapter text, like song lyrics, with the player below">
 </p>
 
 ## Features
 
 Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked list of what works today, with the code behind each line, is in [docs/FEATURES.md](docs/FEATURES.md) (in Russian).
 
-### 📚 Books and library
-- Add a book from a file: **EPUB, FB2 (also zipped), PDF with text and TXT**, or paste a story from the clipboard. On a computer, just drop the file into the window.
-- Lumen splits the book into chapters (by the table of contents, FB2 sections, PDF bookmarks or "Chapter 1" headings), drops footnotes, page numbers and running headers, and joins lines back into paragraphs. Russian encodings (Windows-1251, KOI8-R) are read correctly.
-- Illustrations from EPUB and FB2 stay in the text, in color, and open full screen.
-- A library of covers with search by title or author; books without a cover get a colored one with their title.
-- Each chapter reopens at the exact paragraph where you stopped. The chapter list marks where you are and what you have finished.
+### 🎧 Listening
+- **Full-screen player with a vinyl record.** The book cover is the record's round label; it spins with a tonearm on it while the voice reads, and an amber ring shows how much of the chapter is done. Below: chapter and book, a thick amber progress bar with time and speed, −15 s / previous phrase / pause / next phrase / +15 s, narrator volume, and a row of Text · Voice · Music · Chapters · Sleep. On a wide screen the record is on the left and the sentence being read is shown next to the controls.
+- **Text like song lyrics.** A pinned header with a small cover, chapter and book. The paragraph being read is white, the ones already read fade out; the current sentence sits on a soft grey plate and the spoken word on an amber one. The text follows the voice, and tapping any word reads from there. One tap switches between the text and the record; each book remembers its view.
+- **Mini-player** above the bottom island on every screen while a book plays: cover, book and chapter, pause and next phrase, a thin amber progress line. Tap it to go back to the book.
+- One narrator for the whole book: the first phrase starts fast, then the voice reads whole paragraphs for natural intonation, with audiobook-style pauses between them. Phrases are cached on the device and the next ones are prepared in advance.
+- Separate volume for the narrator and the background music (two calm tracks of our own), speed 0.75–3×, sleep timer (5–60 min or end of chapter).
+- Keeps playing in the background and on the lock screen, with cover and controls there and on headphones.
+- When the server can't be reached, Lumen says plainly which it is (server not responding, no internet, wrong key), keeps waiting for about a minute, then reads with the device's own voice until the server is back.
 
-### 🎧 Narration
-- One narrator for the whole book, characters distinguished by intonation only.
-- The narration core is ready and tested: text is split into sentences (initials, abbreviations and dialogue dashes handled), the first sentence is voiced on its own so sound starts quickly, then parts grow to whole paragraphs. Phrases are cached on the device, the next three are prepared while one plays, a lost connection is retried for about a minute, and word timing is taken from the sound itself.
-- When the server can't be reached, Lumen says plainly which it is: the server is not responding, or there is no internet. The server address and key live only in the system's secure storage.
-- Player controls under the text: 15 s back and forward, previous / next phrase, speed 0.75–3×, sleep timer, voice, background music and chapters.
-- In progress: sound in the player, the amber spoken-word highlight, background music under the voice, and listening offline to books voiced in advance.
-
-### 🪟 Design «Графит»
-- A dark graphite look with liquid glass on every platform: translucent, blurred panels over soft grey glows. Black, grey and white only, with amber for the spoken word and progress. Book covers and pictures stay in full color.
-- A floating glass island at the bottom with five sections: Home, Catalog, Add, Library, Voices (⌘1…⌘5, Ctrl on Windows). The profile is a round glass button in the top-left corner.
-- Opening a book grows its cover to fill the screen, then shows the chapters; opening a chapter blurs the screen and fades the text in.
-- Details and mockups: [docs/DESIGN.md](docs/DESIGN.md) (in Russian).
+### 📚 Books, catalog and library
+- **Catalog**: books narrated in advance on the voice server, on shelves by category. Each book shows how many chapters are ready; ready chapters play the recorded sound, so they work without the server once downloaded.
+- **Add your own book**: EPUB, FB2 (also zipped), PDF with text and TXT, or paste a story from the clipboard. On a computer, just drop the file into the window. Lumen splits it into chapters, drops footnotes, page numbers and running headers, joins lines back into paragraphs and reads Russian encodings (Windows-1251, KOI8-R) correctly. Illustrations from EPUB and FB2 stay in the text, in color.
+- **Library** in the Apple Music manner: search by title or author, Books · Authors · Finished, and a grid of recently added covers. Books without a cover get a colored one with their title.
+- A book opens straight into its text, at the exact paragraph where you stopped: the cover grows to the centre of the screen, then the text appears.
 
 <p align="center">
-  <img src="docs/screenshots/desktop-chapter.png" width="820" alt="A chapter on a wide screen with the player bar">
+  <img src="docs/screenshots/phone-catalog.png" width="250" alt="Catalog: books narrated in advance on the server">
+  &nbsp;
+  <img src="docs/screenshots/phone-library.png" width="250" alt="Library: search, Books, Authors, Finished and recently added covers">
+  &nbsp;
+  <img src="docs/screenshots/phone-voices.png" width="250" alt="Voices: each voice is a record in a sleeve with its own sound fingerprint">
+</p>
+
+### 🎙 Voices
+- Every voice is a **record in a sleeve** with its own sound fingerprint ring, unique to each voice. Tap the record to hear a phrase in that voice, tap the sleeve to make it the narrator. Below: All · Recent · Favorites.
+- **Create your own voice from a description**: describe it in words (or start from a template), the server makes three variants to listen to, and the one you keep reads your books right away.
+- Connect the voice server with one link copied from its window. The server key is kept only in the system's secure storage.
+
+### 🪟 Design «Графит»
+- A dark graphite look on every platform: a flat dark-grey background, glass panels, black, grey and white only, with amber just for the spoken word and progress. Book covers and pictures stay in full color.
+- Big bold titles and paired white / grey buttons, in the manner of Apple Music.
+- A floating glass island at the bottom with five sections: Home, Catalog, Add, Library, Voices (⌘1…⌘5, Ctrl on Windows). The profile is a round glass button in the top-left corner; inside a book the island hides and a back button takes its place.
+- Details: [docs/DESIGN.md](docs/DESIGN.md) (in Russian).
+
+<p align="center">
+  <img src="docs/screenshots/desktop-player.png" width="820" alt="The player on a wide screen: the record on the left, the sentence being read and the controls on the right">
+</p>
+<p align="center">
+  <img src="docs/screenshots/desktop-home.png" width="820" alt="Home on a wide screen with the mini-player above the island">
 </p>
 
 ## Roadmap
@@ -75,12 +96,12 @@ The voice comes from [lumen-voice-server](https://github.com/BradD06/lumen-voice
 ## Project structure
 
 ```
-lib/                  screens: shell and island, library, book and chapter, add book, reader controls, theme
+lib/                  screens: shell, island and mini-player, home, catalog, library, book text, full player, voices, theme
 packages/
   lumen_core/         models and pure logic: Book, Chapter, Line (speaker + emotion), places in text
   lumen_import/       EPUB, FB2 and TXT parsers, PDF layout into chapters and paragraphs
   lumen_storage/      SQLite book store with append-only migrations
-  lumen_voice/        narration core: sentences and paragraphs, voice server client, phrase cache and queue, word timing
+  lumen_voice/        narration core: sentences and paragraphs, voice server and catalog client, phrase cache and queue, word timing
   lumen_player/       playback: the voice and background music as two tracks
 tool/make_icons.py    draws every app icon from one source
 docs/                 FEATURES, ROADMAP, DESIGN, PORTING (what comes from Lumen_exemple), RUNNING
