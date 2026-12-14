@@ -608,7 +608,7 @@ class _HomeShelf extends StatelessWidget {
                   shelf: shelf,
                   things: data.thingsOf(shelf),
                   finished: data.finished,
-                  scale: .62,
+                  scale: .62 * ShelfArt.sizeFor(context),
                   maxRows: 1,
                   onBook: (book, _) => _openBook(context, book),
                 ),
