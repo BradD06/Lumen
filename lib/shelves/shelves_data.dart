@@ -35,7 +35,7 @@ final class ShelvesData {
     final items = shelf.shown(finishedIds);
     return [
       for (final (i, item) in items.indexed)
-        if (item.decor != null || books.containsKey(item.bookId))
+        if (item.decor != null || item.figure != null || books.containsKey(item.bookId))
           ShelfThing(index: i, item: item, book: books[item.bookId]),
     ];
   }

@@ -153,6 +153,8 @@ final class SqliteBookStore implements BookStore {
       ALTER TABLE shelf ADD COLUMN groups TEXT;
       ALTER TABLE shelf_item ADD COLUMN group_id TEXT;
     '''),
+    // v8: свои фигурки на полках (картинка, пропорции, размер — JSON).
+    (db) => db.execute('ALTER TABLE shelf_item ADD COLUMN figure TEXT'),
   ];
 
   static void _migrate(Database db) {
@@ -480,13 +482,19 @@ final class SqliteBookStore implements BookStore {
   List<Shelf> _shelves() {
     final items = <String, List<ShelfItem>>{};
     for (final row in _db.select(
-      'SELECT shelf_id, book_id, decor, front, group_id FROM shelf_item ORDER BY shelf_id, idx',
+      'SELECT shelf_id, book_id, decor, front, group_id, figure FROM shelf_item '
+      'ORDER BY shelf_id, idx',
     )) {
       final book = row['book_id'] as String?;
       final decor = Decor.byName(row['decor'] as String?);
       final group = row['group_id'] as String?;
+      final figure = row['figure'] is String
+          ? Figure.fromJson(jsonDecode(row['figure'] as String))
+          : null;
       final item = book != null
           ? ShelfItem.book(book, front: row['front'] == 1, group: group)
+          : figure != null
+          ? ShelfItem.figure(figure, group: group)
           : (decor == null ? null : ShelfItem.decor(decor, group: group));
       if (item != null) (items[row['shelf_id'] as String] ??= []).add(item);
     }
@@ -543,8 +551,8 @@ final class SqliteBookStore implements BookStore {
       );
       _db.execute('DELETE FROM shelf_item WHERE shelf_id = ?', [shelf.id]);
       final insert = _db.prepare(
-        'INSERT INTO shelf_item (shelf_id, idx, book_id, decor, front, group_id) '
-        'SELECT ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM book WHERE id = ?)',
+        'INSERT INTO shelf_item (shelf_id, idx, book_id, decor, front, group_id, figure) '
+        'SELECT ?, ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM book WHERE id = ?)',
       );
       try {
         for (final (i, item) in shelf.items.indexed) {
@@ -555,6 +563,7 @@ final class SqliteBookStore implements BookStore {
             item.decor?.name,
             item.front ? 1 : 0,
             item.group,
+            item.figure == null ? null : jsonEncode(item.figure!.toJson()),
             item.bookId,
             item.bookId,
           ]);

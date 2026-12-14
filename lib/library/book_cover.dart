@@ -45,13 +45,16 @@ class BookCover extends StatelessWidget {
       art = Stack(
         fit: StackFit.expand,
         children: [
-          FramedPicture(
-            path: picture,
-            alignX: look.alignX,
-            alignY: look.alignY,
-            zoom: look.zoom,
-            fallback: drawn,
-          ),
+          if (look.coverCrop != null)
+            CroppedPicture(path: picture, crop: look.coverCrop!, cacheHeight: 1400, fallback: drawn)
+          else
+            FramedPicture(
+              path: picture,
+              alignX: look.alignX,
+              alignY: look.alignY,
+              zoom: look.zoom,
+              fallback: drawn,
+            ),
           if (look.titleOnPicture)
             MediaQuery.withNoTextScaling(
               child: PictureTitle(book: book, look: look, titleSize: titleSize),

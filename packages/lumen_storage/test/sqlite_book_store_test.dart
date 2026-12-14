@@ -164,7 +164,7 @@ void main() {
     await store.save(sample('b1'));
     await store.save(sample('b2'));
     await store.saveShelf(
-      const Shelf(
+      Shelf(
         id: 's1',
         name: 'Классика',
         wood: ShelfWood.oak,
@@ -239,13 +239,14 @@ void main() {
     await store.saveLook('нет такой', look);
     const group = ShelfGroup(id: 'g', name: 'Пушкин', style: PlaqueStyle.chalk, color: 0xFF1F5E5B);
     await store.saveShelf(
-      const Shelf(
+      Shelf(
         id: 's1',
         name: 'Классика',
         groups: [group],
         items: [
-          ShelfItem.book('b1', group: 'g'),
-          ShelfItem.decor(Decor.lamp, group: 'g'),
+          const ShelfItem.book('b1', group: 'g'),
+          const ShelfItem.decor(Decor.lamp, group: 'g'),
+          ShelfItem.figure(Figure(picture: pic, aspect: .6, size: .8)),
         ],
       ),
     );
@@ -257,10 +258,12 @@ void main() {
     expect(store.picturePath('../lumen.db'), isNull);
     final shelf = (await store.watchShelves().first).single;
     expect(shelf.groups, [group]);
-    expect(shelf.items, const [
-      ShelfItem.book('b1', group: 'g'),
-      ShelfItem.decor(Decor.lamp, group: 'g'),
+    expect(shelf.items, [
+      const ShelfItem.book('b1', group: 'g'),
+      const ShelfItem.decor(Decor.lamp, group: 'g'),
+      ShelfItem.figure(Figure(picture: pic, aspect: .6, size: .8)),
     ]);
+    expect(shelf.pictures, {pic});
 
     await store.saveLook('b1', BookLook.none);
     expect(await store.watchLooks().first, isEmpty);
