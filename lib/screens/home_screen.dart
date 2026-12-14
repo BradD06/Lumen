@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,7 +11,11 @@ import '../narration/narration_scope.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import '../theme/graphite.dart';
-import 'library_screen.dart' show openBookInLibrary;
+import '../shelves/decor_art.dart' show wallOf;
+import '../shelves/shelf_art.dart';
+import '../shelves/shelves_data.dart';
+import 'book_screen.dart' show BookMode;
+import 'library_screen.dart' show openBookInLibrary, openShelfInLibrary;
 import 'tab_page.dart';
 
 /// Главная в стиле Apple Music (Брэд, 02.12.2026): крупный заголовок, карточка
@@ -56,6 +62,8 @@ class _HomeScreenState extends State<HomeScreen> {
               )
             else ...[
               _ContinueCard(books: books, store: _library!.store),
+              _GoalCard(store: _library!.store),
+              const _HomeShelf(),
               _StartedShelf(books: books, store: _library!.store),
               SectionHeader(
                 title: 'Недавно добавлены',
@@ -129,9 +137,9 @@ class _StartedShelfState extends State<_StartedShelf> {
 }
 
 /// Открыть книгу из главной: раздел «Библиотека», книга с места чтения.
-void _openBook(BuildContext context, Book book, [int? chapter]) {
+void _openBook(BuildContext context, Book book, [int? chapter, BookMode? mode]) {
   TabSwitcher.of(context)(AppTab.library);
-  openBookInLibrary(book, chapter);
+  openBookInLibrary(book, chapter, mode);
 }
 
 /// Сколько минут звука осталось в главе: ~15 знаков в секунду.
@@ -185,6 +193,7 @@ class _ContinueCardState extends State<_ContinueCard> {
             progress: done,
             playing: n.state.playing,
             onPlay: n.toggle,
+            onRead: () => _openBook(context, playing, n.chapterIndex, BookMode.read),
             onTap: () => _openBook(context, playing, n.chapterIndex),
           );
         },
@@ -220,6 +229,7 @@ class _ContinueCardState extends State<_ContinueCard> {
                     ..open(book, current, place: progress.places[current])
                     ..play();
                 },
+          onRead: () => _openBook(context, book, null, BookMode.read),
           onTap: () => _openBook(context, book),
         );
       },
@@ -235,6 +245,7 @@ class _Card extends StatelessWidget {
     required this.progress,
     required this.playing,
     required this.onPlay,
+    required this.onRead,
     required this.onTap,
   });
 
@@ -246,6 +257,7 @@ class _Card extends StatelessWidget {
   final double progress;
   final bool playing;
   final VoidCallback? onPlay;
+  final VoidCallback onRead;
   final VoidCallback onTap;
 
   @override
@@ -286,17 +298,27 @@ class _Card extends StatelessWidget {
             backgroundColor: Graphite.track,
           ),
         ),
-        // На широком окне — пара кнопок, как «Play / Shuffle» в Apple Music.
-        if (wide) ...[
-          const SizedBox(height: 14),
-          Row(
-            spacing: 10,
-            children: [
-              AccentButton(label: playing ? 'Пауза' : 'Слушать', onPressed: onPlay),
-              QuietButton(label: 'Текст', onPressed: onTap),
+        // Пара кнопок, как «Play / Shuffle» в Apple Music: читать страницами или слушать.
+        SizedBox(height: wide ? 14 : 10),
+        Row(
+          spacing: 10,
+          children: [
+            if (wide) ...[
+              AccentButton(label: 'Читать', onPressed: onRead),
+              QuietButton(label: playing ? 'Пауза' : 'Слушать', onPressed: onPlay ?? onTap),
+            ] else ...[
+              Expanded(
+                child: AccentButton(label: 'Читать', onPressed: onRead),
+              ),
+              Expanded(
+                child: QuietButton(
+                  label: playing ? 'Пауза' : 'Слушать',
+                  onPressed: onPlay ?? onTap,
+                ),
+              ),
             ],
-          ),
-        ],
+          ],
+        ),
       ],
     );
     return Semantics(
@@ -321,29 +343,6 @@ class _Card extends StatelessWidget {
                   child: BookCover(book: book, radius: 10, titleSize: wide ? 14 : 9),
                 ),
                 Expanded(child: info),
-                if (!wide)
-                  Tooltip(
-                    message: playing ? 'Пауза' : 'Слушать',
-                    child: Material(
-                      color: Graphite.accent,
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: onPlay ?? onTap,
-                        child: SizedBox.square(
-                          dimension: 44,
-                          child: Center(
-                            child: LineIcon(
-                              playing ? 'M7 4h4v16H7zM13 4h4v16h-4z' : 'M7 4.5v15l13-7.5z',
-                              size: 18,
-                              color: Graphite.onAccent,
-                              filled: true,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -438,4 +437,186 @@ String russianDate(DateTime t) {
     'декабря',
   ];
   return '${days[t.weekday - 1]}, ${t.day} ${months[t.month - 1]}';
+}
+
+/// Цель дня (30 минут чтения или слушания): янтарное кольцо, дни подряд и неделя точками.
+class _GoalCard extends StatefulWidget {
+  const _GoalCard({required this.store});
+
+  final BookStore store;
+
+  static const goalMinutes = 30;
+
+  @override
+  State<_GoalCard> createState() => _GoalCardState();
+}
+
+class _GoalCardState extends State<_GoalCard> {
+  Future<ReadingDays>? _days;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _days = widget.store.readingDays();
+    // Минуты добавляются, пока книга играет или листается: обновляем раз в полминуты.
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() => _days = widget.store.readingDays());
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<ReadingDays>(
+    future: _days,
+    builder: (context, snapshot) {
+      final days = snapshot.data ?? ReadingDays.empty;
+      final today = DateTime.now();
+      final minutes = days.minutesOn(today);
+      final streak = days.streak(today);
+      final monday = DateTime(today.year, today.month, today.day - (today.weekday - 1));
+      const names = ['П', 'В', 'С', 'Ч', 'П', 'С', 'В'];
+      return Semantics(
+        container: true,
+        label: 'Цель дня: $minutes из ${_GoalCard.goalMinutes} минут, дней подряд: $streak',
+        excludeSemantics: true,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Graphite.glassFill,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Graphite.hairlineBorder),
+          ),
+          child: Row(
+            spacing: 16,
+            children: [
+              SizedBox.square(
+                dimension: 64,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CircularProgressIndicator(
+                      value: (minutes / _GoalCard.goalMinutes).clamp(0.0, 1.0),
+                      strokeWidth: 6,
+                      strokeCap: StrokeCap.round,
+                      color: Graphite.amber,
+                      backgroundColor: Graphite.track,
+                    ),
+                    Center(
+                      child: Text(
+                        '$minutes',
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      minutes >= _GoalCard.goalMinutes
+                          ? 'Цель дня выполнена'
+                          : '$minutes из ${_GoalCard.goalMinutes} мин сегодня',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      streak == 0
+                          ? 'Читайте или слушайте каждый день: откроются новые предметы для полок'
+                          : 'Дней подряд: $streak',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      spacing: 8,
+                      children: [
+                        for (var i = 0; i < 7; i++)
+                          () {
+                            final day = DateTime(monday.year, monday.month, monday.day + i);
+                            final read = days.read(day);
+                            final isToday = i == today.weekday - 1;
+                            return Column(
+                              spacing: 3,
+                              children: [
+                                Container(
+                                  width: 10,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: read ? Graphite.amber : Graphite.track,
+                                    border: isToday
+                                        ? Border.all(color: Graphite.text, width: 1.5)
+                                        : null,
+                                  ),
+                                ),
+                                Text(
+                                  names[i],
+                                  style: const TextStyle(fontSize: 10, color: Graphite.textFaint),
+                                ),
+                              ],
+                            );
+                          }(),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// «Моя полка» на главной: полка с «Показывать на главной», иначе первая.
+class _HomeShelf extends StatelessWidget {
+  const _HomeShelf();
+
+  @override
+  Widget build(BuildContext context) => ShelvesBuilder(
+    builder: (context, data) {
+      if (data.shelves.isEmpty) return const SizedBox.shrink();
+      final shelf = data.shelves.firstWhere((s) => s.onHome, orElse: () => data.shelves.first);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          SectionHeader(
+            title: shelf.name,
+            onTap: () {
+              TabSwitcher.of(context)(AppTab.library);
+              openShelfInLibrary(shelf.id);
+            },
+          ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: ColoredBox(
+              color: wallOf(shelf.wall),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: ShelfArt(
+                  shelf: shelf,
+                  things: data.thingsOf(shelf),
+                  finished: data.finished,
+                  scale: .62,
+                  maxRows: 1,
+                  onBook: (book, _) => _openBook(context, book),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }

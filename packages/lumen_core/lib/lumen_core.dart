@@ -4,4 +4,5 @@ library;
 export 'src/book.dart';
 export 'src/emotion.dart';
 export 'src/reading_progress.dart';
+export 'src/shelf.dart';
 export 'src/text_span.dart';

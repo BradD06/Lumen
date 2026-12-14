@@ -28,6 +28,23 @@ abstract interface class BookStore {
   /// Запомнить место: глава [chapter] прочитана на [fraction], она теперь текущая;
   /// [place] — точное место, с которого глава откроется в следующий раз.
   Future<void> saveProgress(String bookId, int chapter, double fraction, {ChapterPlace? place});
+
+  /// Книги, дочитанные или дослушанные до конца: последняя глава прочитана.
+  Future<Set<String>> finishedBooks();
+
+  /// Свои полки по порядку; новое значение после каждого изменения полок или книг.
+  Stream<List<Shelf>> watchShelves();
+
+  /// Сохранить полку вместе с тем, что на ней стоит.
+  Future<void> saveShelf(Shelf shelf);
+
+  Future<void> deleteShelf(String id);
+
+  /// Добавить [seconds] чтения или слушания ко дню [day].
+  Future<void> addReadingTime(DateTime day, int seconds);
+
+  /// Минуты чтения по дням.
+  Future<ReadingDays> readingDays();
 }
 
 /// Книги в памяти: для тестов и пока нет базы.
@@ -35,6 +52,9 @@ final class MemoryBookStore implements BookStore {
   final _books = <String, Book>{};
   final _changes = StreamController<List<Book>>.broadcast();
   final _progress = <String, ReadingProgress>{};
+  final _shelves = <String, Shelf>{};
+  final _shelfChanges = StreamController<List<Shelf>>.broadcast();
+  final _days = <String, int>{};
 
   List<Book> get _all => List.unmodifiable(
     _books.values.map(
@@ -80,7 +100,56 @@ final class MemoryBookStore implements BookStore {
   Future<void> delete(String id) async {
     _progress.remove(id);
     if (_books.remove(id) != null) _changes.add(_all);
+    var changed = false;
+    for (final shelf in [..._shelves.values]) {
+      if (shelf.contains(id)) {
+        _shelves[shelf.id] = shelf.withoutBook(id);
+        changed = true;
+      }
+    }
+    if (changed) _shelfChanges.add(_shelfList);
   }
+
+  List<Shelf> get _shelfList =>
+      [..._shelves.values]..sort((a, b) => a.position.compareTo(b.position));
+
+  @override
+  Future<Set<String>> finishedBooks() async => {
+    for (final MapEntry(key: id, value: p) in _progress.entries)
+      if ((_books[id]?.chapters.length ?? 0) case final n when n > 0)
+        if (p.finished(n - 1)) id,
+  };
+
+  @override
+  Stream<List<Shelf>> watchShelves() async* {
+    yield _shelfList;
+    yield* _shelfChanges.stream;
+  }
+
+  @override
+  Future<void> saveShelf(Shelf shelf) async {
+    _shelves[shelf.id] = shelf.copyWith(
+      items: [
+        for (final i in shelf.items)
+          if (!i.isBook || _books.containsKey(i.bookId)) i,
+      ],
+    );
+    _shelfChanges.add(_shelfList);
+  }
+
+  @override
+  Future<void> deleteShelf(String id) async {
+    if (_shelves.remove(id) != null) _shelfChanges.add(_shelfList);
+  }
+
+  @override
+  Future<void> addReadingTime(DateTime day, int seconds) async {
+    if (seconds <= 0) return;
+    _days.update(ReadingDays.key(day), (s) => s + seconds, ifAbsent: () => seconds);
+  }
+
+  @override
+  Future<ReadingDays> readingDays() async => ReadingDays({..._days});
 
   @override
   Future<ReadingProgress> progress(String bookId) async =>

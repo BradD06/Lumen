@@ -21,6 +21,8 @@ import '../reader/full_player.dart';
 import '../reader/narration_controls.dart';
 import '../reader/player_sheet.dart';
 import '../reader/vinyl_view.dart';
+import '../reading/page_reader.dart';
+import '../reading/reader_controls.dart' show ReaderIcons;
 import '../shell/profile_button.dart';
 import '../shell/tabs.dart';
 import '../shell/app_shell.dart' show TabSwitcher;
@@ -43,9 +45,12 @@ double _top(BuildContext context) =>
 /// в фоне; когда перелёт закончен и книга готова, обложка гаснет, а текст
 /// (уже разложенный и стоящий на нужном абзаце) проявляется.
 class BookScreen extends StatefulWidget {
-  const BookScreen({super.key, required this.bookId, this.preview, this.openChapter});
+  const BookScreen({super.key, required this.bookId, this.preview, this.openChapter, this.mode});
 
   final String bookId;
+
+  /// Читать страницами или слушать; `null` — как эту книгу открывали в прошлый раз.
+  final BookMode? mode;
 
   /// Открыть эту главу (мини-плеер: глава, которая звучит); `null` — где остановился.
   final int? openChapter;
@@ -68,10 +73,35 @@ class BookScreen extends StatefulWidget {
   State<BookScreen> createState() => _BookScreenState();
 }
 
+/// Переход к книге: обложка вырастает посреди размытого экрана, потом проявляется текст.
+Route<void> bookRoute(Book book, {int? chapter, BookMode? mode}) => BlurPageRoute<void>(
+  duration: const Duration(milliseconds: 650),
+  pageFrom: .5,
+  builder: (_) => BookScreen(bookId: book.id, preview: book, openChapter: chapter, mode: mode),
+);
+
+/// Как открыта книга: страницами без звука или текстом под голосом.
+enum BookMode {
+  read,
+  listen;
+
+  static String _key(String bookId) => 'reader.mode.$bookId';
+
+  /// Как книгу открывали в прошлый раз; впервые — слушать (книги из каталога озвучены).
+  static BookMode of(NarrationController n, String bookId) =>
+      n.prefs.getString(_key(bookId)) == 'read' ? read : listen;
+
+  void remember(NarrationController n, String bookId) => n.prefs.setString(_key(bookId), name);
+}
+
 class _BookScreenState extends State<BookScreen> {
   Book? _book;
   ReadingProgress _progress = ReadingProgress.empty;
   var _loaded = false;
+  late BookMode _mode;
+
+  /// Сколько раз меняли «Читать» / «Слушать»: экран текста строится заново на своём месте.
+  var _switches = 0;
 
   /// Перелёт обложки закончен: можно менять её на текст.
   var _landed = false;
@@ -81,6 +111,9 @@ class _BookScreenState extends State<BookScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_route == null) {
+      final n = NarrationScope.read(context);
+      _mode = widget.mode ?? BookMode.of(n, widget.bookId);
+      _mode.remember(n, widget.bookId);
       _route = ModalRoute.of(context)?.animation;
       _route?.addStatusListener(_onRoute);
       _landed = _route == null || _route!.status == AnimationStatus.completed;
@@ -115,6 +148,31 @@ class _BookScreenState extends State<BookScreen> {
       _book = book;
       _progress = progress;
       _loaded = true;
+    });
+  }
+
+  /// «Читать» ↔ «Слушать» на том же месте. Слушать со страницы — голос читает с её начала.
+  Future<void> _switch(BookMode mode, {int? chapter, int? offset}) async {
+    final book = _book;
+    if (book == null) return;
+    final n = NarrationScope.read(context);
+    final store = LibraryScope.of(context).store;
+    mode.remember(n, book.id);
+    if (mode == BookMode.read && n.book?.id == book.id && n.state.playing) n.pause();
+    // Экран, который уходит, уже записал место; читаем его заново.
+    await Future<void>.delayed(Duration.zero);
+    final progress = await store.progress(book.id);
+    if (!mounted) return;
+    if (mode == BookMode.listen && chapter != null) {
+      n
+        ..attachStore(store)
+        ..open(book, chapter, offset: offset)
+        ..play();
+    }
+    setState(() {
+      _progress = progress;
+      _mode = mode;
+      _switches++;
     });
   }
 
@@ -155,14 +213,33 @@ class _BookScreenState extends State<BookScreen> {
                   // Большая обложка ещё мгновение стоит, потом её сменяет текст.
                   duration: const Duration(milliseconds: 560),
                   curve: const Interval(.4, 1, curve: Curves.easeOut),
-                  child: ChapterTextScreen(
-                    book: book,
-                    index: _available(
-                      book,
-                      BookScreen.startChapter(_progress, book.chapters.length, widget.openChapter),
-                    ),
-                    progress: _progress,
-                  ),
+                  child: _mode == BookMode.read
+                      ? PageReader(
+                          key: ValueKey(('read', _switches)),
+                          book: book,
+                          index: BookScreen.startChapter(
+                            _progress,
+                            book.chapters.length,
+                            _switches == 0 ? widget.openChapter : null,
+                          ),
+                          progress: _progress,
+                          onListen: (chapter, offset) =>
+                              _switch(BookMode.listen, chapter: chapter, offset: offset),
+                        )
+                      : ChapterTextScreen(
+                          key: ValueKey(('listen', _switches)),
+                          book: book,
+                          index: _available(
+                            book,
+                            BookScreen.startChapter(
+                              _progress,
+                              book.chapters.length,
+                              _switches == 0 ? widget.openChapter : _progress.current,
+                            ),
+                          ),
+                          progress: _progress,
+                          onRead: () => _switch(BookMode.read),
+                        ),
                 ),
               ),
             ),
@@ -214,10 +291,14 @@ class ChapterTextScreen extends StatefulWidget {
     required this.index,
     this.progress = ReadingProgress.empty,
     this.onProgress,
+    this.onRead,
   });
 
   /// Книга целиком, с главами.
   final Book book;
+
+  /// «Читать»: та же книга страницами, без звука.
+  final VoidCallback? onRead;
 
   /// Номер открытой главы.
   final int index;
@@ -878,6 +959,12 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
                     vinyl: _vinyl,
                     onVinyl: _setVinyl,
                     onMore: _openSheet,
+                    onRead: widget.onRead == null
+                        ? null
+                        : () {
+                            _save();
+                            widget.onRead!();
+                          },
                   ),
                 ),
                 // Текст, уходящий под панель плеера, размывается и тает.
@@ -1104,10 +1191,14 @@ class _ChapterHeader extends StatelessWidget {
     required this.vinyl,
     required this.onVinyl,
     required this.onMore,
+    this.onRead,
   });
 
   final Book book;
   final String chapterTitle;
+
+  /// «Читать страницами»: кружок с книгой рядом с «⋯».
+  final VoidCallback? onRead;
 
   /// Ширина колонки текста: кнопки стоят по её краям, когда окно широкое.
   final double column;
@@ -1133,6 +1224,7 @@ class _ChapterHeader extends StatelessWidget {
     // В плеере кнопки по краям окна: пластинка и кнопки занимают всю ширину.
     final edge = vinyl ? 20.0 : 20 + ((width - 40 - column).clamp(0, double.infinity) / 2);
     final side = edge + _bar + 12;
+    final right = onRead == null ? side : side + _bar + 8;
     return SizedBox(
       height: height + _fade,
       child: Stack(
@@ -1153,10 +1245,20 @@ class _ChapterHeader extends StatelessWidget {
           if (!vinyl)
             Positioned(
               left: side,
-              right: side,
+              right: right,
               top: _top(context),
               height: _bar,
               child: _NowReading(book: book, chapter: chapterTitle, onTap: () => onVinyl(true)),
+            ),
+          if (onRead != null)
+            Positioned(
+              right: edge + _bar + 8,
+              top: _top(context),
+              child: _CircleButton(
+                label: 'Читать страницами',
+                icon: ReaderIcons.book,
+                onPressed: onRead!,
+              ),
             ),
           Positioned(
             right: edge,

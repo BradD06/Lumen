@@ -60,3 +60,10 @@ flutter:
           weight: 600
         - asset: assets/fonts/Onest-700.ttf
           weight: 700
+    # Шрифты текста книги в читалке (OFL): Literata — переменный, PT Serif — обычный.
+    - family: Literata
+      fonts:
+        - asset: assets/fonts/Literata.ttf
+    - family: PT Serif
+      fonts:
+        - asset: assets/fonts/PTSerif-Regular.ttf

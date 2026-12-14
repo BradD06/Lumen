@@ -43,6 +43,7 @@ final class SqliteBookStore implements BookStore {
   /// Файл базы; `null` — база в памяти (тесты).
   final String? _dbPath;
   final _changes = StreamController<List<Book>>.broadcast();
+  final _shelfChanges = StreamController<List<Shelf>>.broadcast();
 
   static final _migrations = <void Function(Database)>[
     // v1: книги, главы, абзацы, реплики.
@@ -115,6 +116,32 @@ final class SqliteBookStore implements BookStore {
       db.execute('ALTER TABLE book ADD COLUMN catalog_id TEXT');
       db.execute('ALTER TABLE book ADD COLUMN catalog_voice TEXT');
     },
+    // v6: свои полки (книги и предметы по порядку) и минуты чтения по дням.
+    (db) => db.execute('''
+      CREATE TABLE shelf (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        wood TEXT NOT NULL,
+        wall TEXT NOT NULL,
+        lit INTEGER NOT NULL DEFAULT 1,
+        on_home INTEGER NOT NULL DEFAULT 0,
+        rule TEXT,
+        position INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE shelf_item (
+        shelf_id TEXT NOT NULL REFERENCES shelf(id) ON DELETE CASCADE,
+        idx INTEGER NOT NULL,
+        book_id TEXT REFERENCES book(id) ON DELETE CASCADE,
+        decor TEXT,
+        front INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (shelf_id, idx)
+      );
+      CREATE TABLE reading_day (
+        day TEXT PRIMARY KEY NOT NULL,
+        seconds INTEGER NOT NULL
+      );
+    '''),
   ];
 
   static void _migrate(Database db) {
@@ -426,10 +453,128 @@ final class SqliteBookStore implements BookStore {
     final images = _imageDir(id);
     if (images.existsSync()) images.deleteSync(recursive: true);
     _changes.add(_all());
+    _shelfChanges.add(_shelves());
   }
+
+  @override
+  Future<Set<String>> finishedBooks() async => {
+    for (final row in _db.select('''
+      SELECT p.book_id FROM reading_progress p
+      WHERE p.fraction >= 0.99 AND p.chapter_idx =
+        (SELECT MAX(c.idx) FROM chapter c WHERE c.book_id = p.book_id)'''))
+      row['book_id'] as String,
+  };
+
+  List<Shelf> _shelves() {
+    final items = <String, List<ShelfItem>>{};
+    for (final row in _db.select(
+      'SELECT shelf_id, book_id, decor, front FROM shelf_item ORDER BY shelf_id, idx',
+    )) {
+      final book = row['book_id'] as String?;
+      final decor = Decor.byName(row['decor'] as String?);
+      final item = book != null
+          ? ShelfItem.book(book, front: row['front'] == 1)
+          : (decor == null ? null : ShelfItem.decor(decor));
+      if (item != null) (items[row['shelf_id'] as String] ??= []).add(item);
+    }
+    return [
+      for (final row in _db.select('SELECT * FROM shelf ORDER BY position, created_at'))
+        Shelf(
+          id: row['id'] as String,
+          name: row['name'] as String,
+          wood: ShelfWood.byName(row['wood'] as String?),
+          wall: ShelfWall.byName(row['wall'] as String?),
+          lit: row['lit'] == 1,
+          onHome: row['on_home'] == 1,
+          rule: ShelfRule.byName(row['rule'] as String?),
+          items: items[row['id']] ?? const [],
+          position: row['position'] as int,
+          createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
+        ),
+    ];
+  }
+
+  @override
+  Stream<List<Shelf>> watchShelves() async* {
+    yield _shelves();
+    yield* _shelfChanges.stream;
+  }
+
+  @override
+  Future<void> saveShelf(Shelf shelf) async {
+    _db.execute('BEGIN');
+    try {
+      _db.execute(
+        '''INSERT INTO shelf (id, name, wood, wall, lit, on_home, rule, position, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, wood = excluded.wood,
+             wall = excluded.wall, lit = excluded.lit, on_home = excluded.on_home,
+             rule = excluded.rule, position = excluded.position''',
+        [
+          shelf.id,
+          shelf.name,
+          shelf.wood.name,
+          shelf.wall.name,
+          shelf.lit ? 1 : 0,
+          shelf.onHome ? 1 : 0,
+          shelf.rule?.name,
+          shelf.position,
+          (shelf.createdAt ?? DateTime.now()).millisecondsSinceEpoch,
+        ],
+      );
+      _db.execute('DELETE FROM shelf_item WHERE shelf_id = ?', [shelf.id]);
+      final insert = _db.prepare(
+        'INSERT INTO shelf_item (shelf_id, idx, book_id, decor, front) '
+        'SELECT ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM book WHERE id = ?)',
+      );
+      try {
+        for (final (i, item) in shelf.items.indexed) {
+          insert.execute([
+            shelf.id,
+            i,
+            item.bookId,
+            item.decor?.name,
+            item.front ? 1 : 0,
+            item.bookId,
+            item.bookId,
+          ]);
+        }
+      } finally {
+        insert.close();
+      }
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+    _shelfChanges.add(_shelves());
+  }
+
+  @override
+  Future<void> deleteShelf(String id) async {
+    _db.execute('DELETE FROM shelf WHERE id = ?', [id]);
+    _shelfChanges.add(_shelves());
+  }
+
+  @override
+  Future<void> addReadingTime(DateTime day, int seconds) async {
+    if (seconds <= 0) return;
+    _db.execute(
+      '''INSERT INTO reading_day (day, seconds) VALUES (?, ?)
+         ON CONFLICT(day) DO UPDATE SET seconds = seconds + excluded.seconds''',
+      [ReadingDays.key(day), seconds],
+    );
+  }
+
+  @override
+  Future<ReadingDays> readingDays() async => ReadingDays({
+    for (final row in _db.select('SELECT day, seconds FROM reading_day'))
+      row['day'] as String: row['seconds'] as int,
+  });
 
   void close() {
     _changes.close();
+    _shelfChanges.close();
     _db.close();
   }
 }

@@ -158,4 +158,66 @@ void main() {
     expect((await store.progress('b1')).chapters, isEmpty);
     store.close();
   });
+
+  test('полки: книги и предметы по порядку, переживают перезапуск; книга уходит с полок', () async {
+    var store = SqliteBookStore.open(dir.path);
+    await store.save(sample('b1'));
+    await store.save(sample('b2'));
+    await store.saveShelf(
+      const Shelf(
+        id: 's1',
+        name: 'Классика',
+        wood: ShelfWood.oak,
+        wall: ShelfWall.warm,
+        onHome: true,
+        items: [
+          ShelfItem.book('b1', front: true),
+          ShelfItem.decor(Decor.lamp),
+          ShelfItem.book('b2'),
+          ShelfItem.book('нет такой'),
+        ],
+      ),
+    );
+    await store.saveShelf(
+      const Shelf(id: 's2', name: 'Прочитано', rule: ShelfRule.finished, position: 1),
+    );
+    store.close();
+
+    store = SqliteBookStore.open(dir.path);
+    var shelves = await store.watchShelves().first;
+    expect(shelves.map((s) => s.name), ['Классика', 'Прочитано']);
+    final first = shelves.first;
+    expect(first.wood, ShelfWood.oak);
+    expect(first.wall, ShelfWall.warm);
+    expect(first.onHome, isTrue);
+    expect(first.items, const [
+      ShelfItem.book('b1', front: true),
+      ShelfItem.decor(Decor.lamp),
+      ShelfItem.book('b2'),
+    ]);
+    expect(shelves.last.rule, ShelfRule.finished);
+
+    await store.delete('b1');
+    shelves = await store.watchShelves().first;
+    expect(shelves.first.bookIds, ['b2']);
+    await store.deleteShelf('s2');
+    expect((await store.watchShelves().first).length, 1);
+    store.close();
+  });
+
+  test('дочитанные книги и минуты чтения по дням', () async {
+    final store = SqliteBookStore.inMemory();
+    await store.save(sample('b1'));
+    await store.save(sample('b2'));
+    await store.saveProgress('b1', 1, 1);
+    await store.saveProgress('b2', 0, 1);
+    expect(await store.finishedBooks(), {'b1'});
+
+    final day = DateTime(2026, 12, 14, 9);
+    await store.addReadingTime(day, 90);
+    await store.addReadingTime(DateTime(2026, 12, 14, 23), 30);
+    final days = await store.readingDays();
+    expect(days.secondsOn(day), 120);
+    store.close();
+  });
 }
