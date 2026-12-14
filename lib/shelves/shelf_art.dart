@@ -7,6 +7,7 @@ import '../library/book_look_art.dart';
 import '../library/widgets.dart';
 import '../theme/graphite.dart';
 import 'decor_art.dart';
+import 'figure.dart';
 import 'plaque_art.dart';
 
 /// Вещь на полке, как её рисовать: книга (если она есть в библиотеке) или предмет.
@@ -40,6 +41,7 @@ class ShelfArt extends StatelessWidget {
     this.onMove,
     this.onDropDecor,
     this.onGroup,
+    this.onFigure,
     this.onMoveGroup,
     this.lifted,
   });
@@ -66,6 +68,9 @@ class ShelfArt extends StatelessWidget {
 
   /// Нажали на табличку группы (в [editing]).
   final ValueChanged<ShelfGroup>? onGroup;
+
+  /// Нажали на свою фигурку (в [editing]): размер, другая картинка.
+  final ValueChanged<int>? onFigure;
 
   /// Группу перетащили за табличку перед вещью `to`.
   final void Function(String group, int to)? onMoveGroup;
@@ -96,6 +101,7 @@ class ShelfArt extends StatelessWidget {
   double _widthOf(ShelfThing t, BookLooks? looks) {
     final item = t.item;
     if (item.decor != null) return decorArt(item.decor!).$1 * scale * _decorScale;
+    if (item.figure case final f?) return _row * f.height * f.aspect;
     final bookId = item.bookId!;
     if (item.front) return _row * frontHeight(looks?.of(bookId) ?? BookLook.none) / 1.5;
     return spineOf(bookId, looks?.of(bookId) ?? BookLook.none).$1 * scale;
@@ -301,6 +307,7 @@ class ShelfArt extends StatelessWidget {
   Widget _thing(BuildContext context, ShelfThing t) {
     Widget art = switch (t.item) {
       ShelfItem(decor: final Decor decor) => DecorPicture(decor: decor, scale: scale * _decorScale),
+      ShelfItem(figure: final Figure f) => FigureArt(figure: f, height: _row * f.height),
       ShelfItem(front: true) when t.book != null => SizedBox(
         width: _row * frontHeight(BookLooksScope.lookOf(context, t.book!.id)) / 1.5,
         child: BookCover(book: t.book!, radius: 4 * scale, titleSize: 11 * scale),
@@ -350,7 +357,7 @@ class ShelfArt extends StatelessWidget {
           right: -9,
           child: Semantics(
             button: true,
-            label: 'Убрать ${book?.title ?? t.item.decor!.title}',
+            label: 'Убрать ${book?.title ?? t.item.decor?.title ?? 'фигурку'}',
             excludeSemantics: true,
             child: GestureDetector(
               onTap: () => onRemove?.call(t.index),
@@ -382,6 +389,8 @@ class ShelfArt extends StatelessWidget {
                 HapticFeedback.selectionClick();
                 onTurn?.call(t.index);
               }
+            : t.item.figure != null && onFigure != null
+            ? () => onFigure!(t.index)
             : null,
         child: removable,
       ),

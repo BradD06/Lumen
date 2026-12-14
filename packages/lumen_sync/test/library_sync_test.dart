@@ -200,16 +200,22 @@ void main() {
     final look = BookLook(cover: CoverSource.picture, coverPicture: pic, spine: SpineBase.picture);
     await mac.store.saveLook('b1', look);
     const group = ShelfGroup(id: 'g', name: 'Перечитать', style: PlaqueStyle.glow);
+    final figurePic = await mac.store.savePicture([5, 5, 5], extension: 'png');
+    final figure = Figure(picture: figurePic, aspect: .5, size: .7);
     await mac.store.saveShelf(
-      const Shelf(
+      Shelf(
         id: 's',
         name: 'Полка',
-        groups: [group],
-        items: [ShelfItem.book('b1', group: 'g')],
+        groups: const [group],
+        items: [
+          const ShelfItem.book('b1', group: 'g'),
+          ShelfItem.figure(figure),
+        ],
       ),
     );
     await mac.sync();
     expect(remote.files.keys, contains(LibrarySync.pictureFile(pic)));
+    expect(remote.files.keys, contains(LibrarySync.pictureFile(figurePic)));
 
     now += 1000;
     await phone.sync();
@@ -217,7 +223,9 @@ void main() {
     expect(await phone.store.readPicture(pic), [9, 8, 7, 6]);
     final shelf = (await phone.store.watchShelves().first).single;
     expect(shelf.groups, [group]);
-    expect(shelf.items.single.group, 'g');
+    expect(shelf.items.first.group, 'g');
+    expect(shelf.items.last, ShelfItem.figure(figure));
+    expect(await phone.store.readPicture(figurePic), [5, 5, 5]);
 
     // Вид убрали на телефоне — уходит и с Mac.
     now += 1000;

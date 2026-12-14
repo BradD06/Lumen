@@ -103,10 +103,14 @@ final class LibrarySync {
       uploadedBooks++;
     }
 
-    // Свои картинки обложек и корешков: тоже до состояния.
+    // Свои картинки обложек, корешков и фигурок на полках: тоже до состояния.
     for (final MapEntry(:key, :value) in local.alive) {
-      if (!key.startsWith('look/')) continue;
-      for (final pic in BookLook.fromJson(value.value! as Map).pictures) {
+      final pictures = key.startsWith('look/')
+          ? BookLook.fromJson(value.value! as Map).pictures
+          : key.startsWith('shelf/')
+          ? shelfFromJson(key.substring(6), value.value! as Map).pictures
+          : const <String>{};
+      for (final pic in pictures) {
         final name = pictureFile(pic);
         if (files.contains(name)) continue;
         final bytes = await store.readPicture(pic);
@@ -263,7 +267,14 @@ final class LibrarySync {
         await store.deleteShelf(key.substring(6));
         changes++;
       } else if (changed(key)) {
-        await store.saveShelf(shelfFromJson(key.substring(6), value.value! as Map));
+        final shelf = shelfFromJson(key.substring(6), value.value! as Map);
+        for (final pic in shelf.pictures) {
+          if (!isPictureName(pic) || store.picturePath(pic) != null) continue;
+          if (!files.contains(pictureFile(pic))) continue;
+          final bytes = await remote.read(pictureFile(pic));
+          if (bytes != null) await store.savePicture(bytes, extension: pic.split('.').last);
+        }
+        await store.saveShelf(shelf);
         changes++;
       }
     }
@@ -345,6 +356,8 @@ final class LibrarySync {
       for (final i in s.items)
         if (i.isBook)
           {'book': i.bookId, if (i.front) 'front': true, 'group': ?i.group}
+        else if (i.figure != null)
+          {'figure': i.figure!.toJson(), 'group': ?i.group}
         else
           {'decor': i.decor!.name, 'group': ?i.group},
     ],
@@ -367,6 +380,8 @@ final class LibrarySync {
         for (final i in (json['items'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
           if (i['book'] case final String book)
             ShelfItem.book(book, front: i['front'] == true, group: i['group'] as String?)
+          else if (Figure.fromJson(i['figure']) case final figure?)
+            ShelfItem.figure(figure, group: i['group'] as String?)
           else if (Decor.byName(i['decor'] as String?) case final decor?)
             ShelfItem.decor(decor, group: i['group'] as String?),
       ],

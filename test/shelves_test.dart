@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/app.dart';
 import 'package:lumen/library/bookcase.dart';
+import 'package:image/image.dart' as img;
 import 'package:lumen/library/book_cover.dart';
+import 'package:lumen/shelves/figure.dart';
 import 'package:lumen/shelves/group_sheets.dart';
 import 'package:lumen/shelves/plaque_art.dart';
 import 'package:lumen/shelves/shelf_art.dart';
@@ -180,6 +182,44 @@ void main() {
     expect(look.pattern, CoverPattern.frame);
     expect(look.binding, SpineBinding.leather);
     expect(look.emboss, Emboss.gold);
+  });
+
+  testWidgets('своя фигурка стоит на полке; в «Украсить» нажатие — окно размера', (tester) async {
+    caseView();
+    final store = await phone(tester);
+    const figure = Figure(picture: '0123456789abcdef.png', aspect: .5, size: .4);
+    await store.saveShelf(
+      const Shelf(
+        id: 's1',
+        name: 'На лето',
+        items: [ShelfItem.book('b1'), ShelfItem.figure(figure)],
+      ),
+    );
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Полка На лето')).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(FigureArt), findsOneWidget);
+
+    await tester.tap(find.text('Украсить'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Своя фигурка'), findsOneWidget);
+    await tester.tap(find.byType(FigureArt).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Фигурка'), findsNWidgets(2));
+    await tester.tap(find.text('Готово').last);
+    await tester.pumpAndSettle();
+    expect((await store.watchShelves().first).single.items.last, const ShelfItem.figure(figure));
+  });
+
+  test('картинка фигурки с прозрачным фоном: PNG без пустых краёв', () async {
+    final picture = img.Image(width: 100, height: 80, numChannels: 4);
+    img.fillRect(picture, x1: 30, y1: 10, x2: 49, y2: 79, color: img.ColorRgba8(200, 50, 50, 255));
+    final (bytes, ext, aspect) = (await shrinkFigure(img.encodePng(picture)))!;
+    expect(ext, 'png');
+    expect(aspect, closeTo(20 / 70, .01));
+    expect(img.decodePng(bytes)!.width, 20);
   });
 
   testWidgets('группа книг на полке с табличкой', (tester) async {

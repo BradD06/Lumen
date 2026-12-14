@@ -13,6 +13,7 @@ import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'book_stage.dart';
 import 'decor_art.dart';
+import 'figure.dart';
 import 'group_sheets.dart';
 import 'shelf_art.dart';
 import 'shelf_sheets.dart';
@@ -108,6 +109,26 @@ class _ShelfScreenState extends State<ShelfScreen> {
     final items = [...data.settled(shelf).items];
     items.insert((at ?? items.length).clamp(0, items.length), ShelfItem.decor(decor));
     _save(shelf.copyWith(items: items));
+  }
+
+  /// «Своя фигурка»: картинка встаёт в конец полки, потом окно размера.
+  Future<void> _addFigure(ShelvesData data, Shelf shelf) async {
+    final store = LibraryScope.of(context).store;
+    final figure = await pickFigure(context, store);
+    if (figure == null || !mounted) return;
+    final items = [...data.settled(shelf).items, ShelfItem.figure(figure)];
+    await _save(shelf.copyWith(items: items));
+    if (mounted) await _editFigure(data, shelf.copyWith(items: items), items.length - 1);
+  }
+
+  Future<void> _editFigure(ShelvesData data, Shelf shelf, int index) async {
+    final items = [...data.settled(shelf).items];
+    final figure = items[index].figure;
+    if (figure == null) return;
+    final next = await showFigureSheet(context, figure, LibraryScope.of(context).store);
+    if (next == null || next == figure || !mounted) return;
+    items[index] = ShelfItem.figure(next, group: items[index].group);
+    await _save(shelf.copyWith(items: items));
   }
 
   Future<void> _addBooks(ShelvesData data, Shelf shelf) async {
@@ -282,6 +303,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
                           onMove: (from, to) => _save(data.settled(shelf).moved(from, to)),
                           onDropDecor: (d, at) => _addDecor(data, shelf, d, at),
                           onGroup: (g) => _editGroup(data, shelf, g),
+                          onFigure: (i) => _editFigure(data, shelf, i),
                           onMoveGroup: (id, to) => _save(data.settled(shelf).movedGroup(id, to)),
                         ),
                       ],
@@ -336,6 +358,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
                   shelf: shelf,
                   days: _days,
                   onDecor: (d) => _addDecor(data, shelf, d),
+                  onFigure: () => _addFigure(data, shelf),
                   groups: GroupsPane(
                     shelf: shelf,
                     things: things,
@@ -365,6 +388,7 @@ class _DecorSheet extends StatelessWidget {
     required this.shelf,
     required this.days,
     required this.onDecor,
+    required this.onFigure,
     required this.groups,
     required this.onShelf,
     required this.onHome,
@@ -375,6 +399,7 @@ class _DecorSheet extends StatelessWidget {
   final Shelf shelf;
   final Future<ReadingDays>? days;
   final ValueChanged<Decor> onDecor;
+  final VoidCallback onFigure;
   final Widget groups;
   final ValueChanged<Shelf> onShelf;
   final ValueChanged<bool> onHome;
@@ -426,6 +451,7 @@ class _DecorSheet extends StatelessWidget {
             spacing: 10,
             runSpacing: 10,
             children: [
+              _FigureTile(onTap: onFigure),
               for (final d in Decor.values)
                 if (!d.seasonal || d.available(readingDays: total, today: today))
                   _DecorTile(
@@ -439,7 +465,8 @@ class _DecorSheet extends StatelessWidget {
           const SizedBox(height: 10),
           const Text(
             'Нажмите на предмет — он встанет в конец полки, или перетащите его на нужное место. '
-            'Новые предметы открываются за дни, когда вы читали или слушали.',
+            'Новые предметы открываются за дни, когда вы читали или слушали. '
+            '«Своя фигурка» — любая ваша картинка; нажмите на неё на полке, чтобы поменять размер.',
             style: TextStyle(fontSize: 12, color: Graphite.textMuted),
           ),
         ],
@@ -528,4 +555,43 @@ class _DecorTile extends StatelessWidget {
           : tile,
     );
   }
+}
+
+/// Плитка «Своя фигурка»: выбрать картинку.
+class _FigureTile extends StatelessWidget {
+  const _FigureTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Своя фигурка',
+    excludeSemantics: true,
+    child: GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 92,
+        height: 112,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: Graphite.glassFill,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Graphite.glassBorder),
+        ),
+        child: const Column(
+          spacing: 6,
+          children: [
+            Expanded(child: Center(child: LineIcon(figureIcon, size: 34))),
+            Text(
+              'Фигурка',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: Graphite.text),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

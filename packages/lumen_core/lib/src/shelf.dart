@@ -86,13 +86,65 @@ enum Decor {
   }
 }
 
-/// Что стоит на полке: книга (корешком или обложкой) или предмет.
+/// Своя фигурка на полке: картинка читателя (PNG с прозрачным фоном выглядит как
+/// настоящая фигурка), стоит среди книг и предметов.
+final class Figure {
+  const Figure({required this.picture, this.aspect = 1, this.size = .5});
+
+  /// Имя картинки в хранилище (`BookStore.savePicture`).
+  final String picture;
+
+  /// Ширина картинки к высоте.
+  final double aspect;
+
+  /// Размер 0…1: от трети высоты ряда до полной.
+  final double size;
+
+  /// Высота фигурки — доля высоты ряда полки.
+  double get height => .35 + .65 * size.clamp(0.0, 1.0);
+
+  Figure copyWith({String? picture, double? aspect, double? size}) => Figure(
+    picture: picture ?? this.picture,
+    aspect: aspect ?? this.aspect,
+    size: size ?? this.size,
+  );
+
+  Map<String, Object?> toJson() => {'pic': picture, 'aspect': aspect, 'size': size};
+
+  static Figure? fromJson(Object? json) {
+    if (json is! Map || json['pic'] is! String) return null;
+    return Figure(
+      picture: json['pic'] as String,
+      aspect: (json['aspect'] as num?)?.toDouble() ?? 1,
+      size: (json['size'] as num?)?.toDouble() ?? .5,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Figure && other.picture == picture && other.aspect == aspect && other.size == size;
+
+  @override
+  int get hashCode => Object.hash(picture, aspect, size);
+}
+
+/// Что стоит на полке: книга (корешком или обложкой), предмет или своя фигурка.
 final class ShelfItem {
-  const ShelfItem.book(String this.bookId, {this.front = false, this.group}) : decor = null;
-  const ShelfItem.decor(Decor this.decor, {this.group}) : bookId = null, front = false;
+  const ShelfItem.book(String this.bookId, {this.front = false, this.group})
+    : decor = null,
+      figure = null;
+  const ShelfItem.decor(Decor this.decor, {this.group})
+    : bookId = null,
+      front = false,
+      figure = null;
+  const ShelfItem.figure(Figure this.figure, {this.group})
+    : bookId = null,
+      decor = null,
+      front = false;
 
   final String? bookId;
   final Decor? decor;
+  final Figure? figure;
 
   /// Книга стоит обложкой к читателю, а не корешком.
   final bool front;
@@ -107,6 +159,8 @@ final class ShelfItem {
   /// Та же вещь в группе [id] (`null` — вне группы).
   ShelfItem inGroup(String? id) => isBook
       ? ShelfItem.book(bookId!, front: front, group: id)
+      : figure != null
+      ? ShelfItem.figure(figure!, group: id)
       : ShelfItem.decor(decor!, group: id);
 
   @override
@@ -114,14 +168,19 @@ final class ShelfItem {
       other is ShelfItem &&
       other.bookId == bookId &&
       other.decor == decor &&
+      other.figure == figure &&
       other.front == front &&
       other.group == group;
 
   @override
-  int get hashCode => Object.hash(bookId, decor, front, group);
+  int get hashCode => Object.hash(bookId, decor, figure, front, group);
 
   @override
-  String toString() => isBook ? 'book($bookId${front ? ', front' : ''})' : 'decor(${decor!.name})';
+  String toString() => isBook
+      ? 'book($bookId${front ? ', front' : ''})'
+      : figure != null
+      ? 'figure(${figure!.picture})'
+      : 'decor(${decor!.name})';
 }
 
 /// Вид таблички под группой.
@@ -339,6 +398,12 @@ final class Shelf {
     for (final i in items)
       if (i.bookId != null) i.bookId!,
   ];
+
+  /// Картинки своих фигурок (для синхронизации).
+  Set<String> get pictures => {
+    for (final i in items)
+      if (i.figure != null) i.figure!.picture,
+  };
 
   bool contains(String bookId) => items.any((i) => i.bookId == bookId);
 
