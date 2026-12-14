@@ -156,6 +156,11 @@ final class SqliteBookStore implements BookStore {
     '''),
     // v8: свои фигурки на полках (картинка, пропорции, размер — JSON).
     (db) => db.execute('ALTER TABLE shelf_item ADD COLUMN figure TEXT'),
+    // v9: украшения на краях досок (JSON) и верхняя доска без книг.
+    (db) => db.execute('''
+      ALTER TABLE shelf ADD COLUMN hangs TEXT;
+      ALTER TABLE shelf ADD COLUMN crown INTEGER NOT NULL DEFAULT 1;
+    '''),
   ];
 
   static void _migrate(Database db) {
@@ -510,7 +515,12 @@ final class SqliteBookStore implements BookStore {
               for (final g in (jsonDecode(json) as List).cast<Map<dynamic, dynamic>>())
                 ShelfGroup.fromJson(g),
           ],
-        ),
+          hangs: [
+            if (row['hangs'] case final String json)
+              for (final h in jsonDecode(json) as List) ?ShelfHang.fromJson(h),
+          ],
+          crown: row['crown'] != 0,
+        ).hungGarlands(),
     ];
   }
 
@@ -525,11 +535,13 @@ final class SqliteBookStore implements BookStore {
     _db.execute('BEGIN');
     try {
       _db.execute(
-        '''INSERT INTO shelf (id, name, wood, wall, lit, on_home, rule, position, created_at, groups)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        '''INSERT INTO shelf (id, name, wood, wall, lit, on_home, rule, position, created_at, groups,
+             hangs, crown)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET name = excluded.name, wood = excluded.wood,
              wall = excluded.wall, lit = excluded.lit, on_home = excluded.on_home,
-             rule = excluded.rule, position = excluded.position, groups = excluded.groups''',
+             rule = excluded.rule, position = excluded.position, groups = excluded.groups,
+             hangs = excluded.hangs, crown = excluded.crown''',
         [
           shelf.id,
           shelf.name,
@@ -541,6 +553,8 @@ final class SqliteBookStore implements BookStore {
           shelf.position,
           (shelf.createdAt ?? DateTime.now()).millisecondsSinceEpoch,
           shelf.groups.isEmpty ? null : jsonEncode([for (final g in shelf.groups) g.toJson()]),
+          shelf.hangs.isEmpty ? null : jsonEncode([for (final h in shelf.hangs) h.toJson()]),
+          shelf.crown ? 1 : 0,
         ],
       );
       _db.execute('DELETE FROM shelf_item WHERE shelf_id = ?', [shelf.id]);

@@ -4,6 +4,7 @@ import 'package:lumen/library/bookcase.dart';
 import 'package:image/image.dart' as img;
 import 'package:lumen/library/book_cover.dart';
 import 'package:lumen/shelves/figure.dart';
+import 'package:lumen/shelves/hang_art.dart';
 import 'package:lumen/shelves/group_sheets.dart';
 import 'package:lumen/shelves/plaque_art.dart';
 import 'package:lumen/shelves/shelf_art.dart';
@@ -208,9 +209,67 @@ void main() {
     await tester.tap(find.byType(FigureArt).first);
     await tester.pumpAndSettle();
     expect(find.text('Фигурка'), findsNWidgets(2));
+    // Рамка «Золото» и толщина: фигурка шире на рамку.
+    await tester.ensureVisible(find.text('Золото'));
+    await tester.tap(find.text('Золото'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Готово').last);
     await tester.tap(find.text('Готово').last);
     await tester.pumpAndSettle();
-    expect((await store.watchShelves().first).single.items.last, const ShelfItem.figure(figure));
+    final saved = (await store.watchShelves().first).single.items.last.figure!;
+    expect(saved.frame?.style, FrameStyle.gold);
+    expect(saved.widthFor(100), greaterThan(figure.widthFor(100)));
+  });
+
+  testWidgets('гирлянда висит на краю полки: нажатие — длина, провисание, цвет', (tester) async {
+    caseView();
+    final store = await phone(tester);
+    await store.saveShelf(
+      const Shelf(
+        id: 's1',
+        name: 'Зима',
+        // Старая гирлянда между книгами переезжает на край верхней полки.
+        items: [ShelfItem.book('b1'), ShelfItem.decor(Decor.garland)],
+      ),
+    );
+    final old = (await store.watchShelves().first).single;
+    expect(old.items, const [ShelfItem.book('b1')]);
+    expect(old.hangs.single.kind, HangKind.lights);
+
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Полка Зима')).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(HangArt), findsOneWidget);
+
+    // Нажатие на гирлянду открывает её настройку.
+    await tester.tap(find.bySemanticsLabel('Гирлянда: настроить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Где на полке'), findsOneWidget);
+    await tester.ensureVisible(find.bySemanticsLabel('Цвет 3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Цвет 3'));
+    await tester.pumpAndSettle();
+    expect((await store.watchShelves().first).single.hangs.single.color, hangColors[2]);
+    await tester.tap(find.text('Готово').last);
+    await tester.pumpAndSettle();
+
+    // «На край» → разноцветная гирлянда: висит поверх первой.
+    await tester.tap(find.text('На край'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Разноцветная'));
+    await tester.pumpAndSettle();
+    expect(find.text('Где на полке'), findsOneWidget);
+    var shelf = (await store.watchShelves().first).single;
+    expect([for (final h in shelf.hangs) h.kind], [HangKind.lights, HangKind.rainbow]);
+    expect(shelf.hangs.last.row, -1);
+    await tester.ensureVisible(find.text('Снять'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Снять'));
+    await tester.pumpAndSettle();
+    shelf = (await store.watchShelves().first).single;
+    expect(shelf.hangs.single.kind, HangKind.lights);
   });
 
   test('картинка фигурки с прозрачным фоном: PNG без пустых краёв', () async {

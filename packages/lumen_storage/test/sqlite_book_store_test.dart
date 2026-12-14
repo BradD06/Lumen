@@ -233,7 +233,16 @@ void main() {
           const ShelfItem.book('b1', group: 'g'),
           const ShelfItem.decor(Decor.lamp, group: 'g'),
           ShelfItem.figure(Figure(picture: pic, aspect: .6, size: .8)),
+          ShelfItem.figure(
+            Figure(
+              picture: pic,
+              crop: const [0, .1, .5, .9],
+              frame: const FigureFrame(style: FrameStyle.gold, width: .7),
+            ),
+          ),
         ],
+        hangs: [ShelfHang.create('h', HangKind.snow, row: 0)],
+        crown: false,
       ),
     );
     store.close();
@@ -248,8 +257,17 @@ void main() {
       const ShelfItem.book('b1', group: 'g'),
       const ShelfItem.decor(Decor.lamp, group: 'g'),
       ShelfItem.figure(Figure(picture: pic, aspect: .6, size: .8)),
+      ShelfItem.figure(
+        Figure(
+          picture: pic,
+          crop: const [0, .1, .5, .9],
+          frame: const FigureFrame(style: FrameStyle.gold, width: .7),
+        ),
+      ),
     ]);
     expect(shelf.pictures, {pic});
+    expect(shelf.hangs, [ShelfHang.create('h', HangKind.snow, row: 0)]);
+    expect(shelf.crown, isFalse);
 
     await store.saveLook('b1', BookLook.none);
     expect(await store.watchLooks().first, isEmpty);

@@ -295,7 +295,7 @@ class _BookLookSheetState extends State<BookLookSheet> {
       ],
       if (_look.cover == CoverSource.drawn) ...[
         _label('Цвет'),
-        _Swatches(
+        Swatches(
           value: _look.coverColor,
           auto: BookCover.colorsFor(_book.id).$1,
           onChanged: (c) => _set(
@@ -369,7 +369,7 @@ class _BookLookSheetState extends State<BookLookSheet> {
           ),
         ),
         if (_look.spineColor != null)
-          _Swatches(
+          Swatches(
             value: _look.spineColor,
             onChanged: (c) => _set(_look.copyWith(spineColor: c)),
           ),
@@ -421,9 +421,16 @@ class _BookLookSheetState extends State<BookLookSheet> {
 }
 
 /// Кружки цветов; [auto] — первый кружок «как приложение выбрало» (`null`).
-class _Swatches extends StatelessWidget {
-  const _Swatches({required this.value, required this.onChanged, this.auto});
+class Swatches extends StatelessWidget {
+  const Swatches({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.auto,
+    this.colors = lookColors,
+  });
 
+  final List<int> colors;
   final int? value;
   final Color? auto;
   final ValueChanged<int?> onChanged;
@@ -434,7 +441,7 @@ class _Swatches extends StatelessWidget {
     runSpacing: 10,
     children: [
       if (auto != null) _dot(auto!, value == null, () => onChanged(null), 'Цвет по умолчанию'),
-      for (final (i, c) in lookColors.indexed)
+      for (final (i, c) in colors.indexed)
         _dot(Color(c), value == c, () => onChanged(c), 'Цвет ${i + 1}'),
     ],
   );
@@ -736,7 +743,7 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
           ],
         ),
         if (_picture != null && _crop.length == 4)
-          _SizeFields(
+          CropSizeFields(
             width: ((_crop[2] - _crop[0]) * _turned.width).round(),
             height: ((_crop[3] - _crop[1]) * _turned.height).round(),
             onWidth: (v) => _typed(width: v.toDouble()),
@@ -795,7 +802,7 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
                   ),
                 ),
                 // Вне рамки темнее.
-                Positioned.fill(child: CustomPaint(painter: _Shade(rect))),
+                Positioned.fill(child: CustomPaint(painter: CropShade(rect))),
                 Positioned.fromRect(
                   rect: rect,
                   child: IgnorePointer(
@@ -890,8 +897,8 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
   }
 }
 
-class _Shade extends CustomPainter {
-  const _Shade(this.hole);
+class CropShade extends CustomPainter {
+  const CropShade(this.hole);
 
   final Rect hole;
 
@@ -905,13 +912,14 @@ class _Shade extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Shade old) => old.hole != hole;
+  bool shouldRepaint(CropShade old) => old.hole != hole;
 }
 
 /// Размер рамки числами: ширина × высота в точках картинки. Новое число применяется
 /// по «Готово» на клавиатуре или когда поле теряет фокус.
-class _SizeFields extends StatefulWidget {
-  const _SizeFields({
+class CropSizeFields extends StatefulWidget {
+  const CropSizeFields({
+    super.key,
     required this.width,
     required this.height,
     required this.onWidth,
@@ -924,10 +932,10 @@ class _SizeFields extends StatefulWidget {
   final ValueChanged<int> onHeight;
 
   @override
-  State<_SizeFields> createState() => _SizeFieldsState();
+  State<CropSizeFields> createState() => _CropSizeFieldsState();
 }
 
-class _SizeFieldsState extends State<_SizeFields> {
+class _CropSizeFieldsState extends State<CropSizeFields> {
   final _w = TextEditingController();
   final _h = TextEditingController();
   final _wFocus = FocusNode();
