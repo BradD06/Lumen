@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../library/book_look_sheet.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../reading/reader_controls.dart' show Segments;
@@ -11,6 +12,7 @@ import '../shell/profile_button.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'decor_art.dart';
+import 'group_sheets.dart';
 import 'shelf_art.dart';
 import 'shelf_sheets.dart';
 import 'shelves_data.dart';
@@ -29,6 +31,7 @@ class ShelfScreen extends StatefulWidget {
 class _ShelfScreenState extends State<ShelfScreen> {
   var _decorating = false;
   var _tab = 0;
+  final _picked = <int>{};
   String? _lifted;
   Future<ReadingDays>? _days;
 
@@ -61,6 +64,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
           thing.item.front ? 'Поставить корешком' : 'Повернуть обложкой',
           'M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5',
         ),
+        _item('look', 'Изменить вид', lookIcon),
         if (shelf.rule == null) _item('remove', 'Убрать с полки', Icons24.trash),
       ],
     );
@@ -73,6 +77,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
         openBookFrom(context, book, BookMode.listen);
       case 'turn':
         _turn(data, shelf, thing.index);
+      case 'look':
+        await showBookLook(context, book);
       case 'remove':
         await _save(shelf.withoutBook(book.id));
     }
@@ -95,10 +101,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
     _save(shelf.copyWith(items: items));
   }
 
-  void _remove(ShelvesData data, Shelf shelf, int index) {
-    final items = [...data.settled(shelf).items]..removeAt(index);
-    _save(shelf.copyWith(items: items));
-  }
+  void _remove(ShelvesData data, Shelf shelf, int index) =>
+      _save(data.settled(shelf).without(index));
 
   void _addDecor(ShelvesData data, Shelf shelf, Decor decor, [int? at]) {
     HapticFeedback.selectionClick();
@@ -149,6 +153,29 @@ class _ShelfScreenState extends State<ShelfScreen> {
         final store = LibraryScope.of(context).store;
         Navigator.of(context).pop();
         await store.deleteShelf(shelf.id);
+    }
+  }
+
+  Future<void> _makeGroup(ShelvesData data, Shelf shelf) async {
+    final result = await showPlaque(
+      context,
+      ShelfGroup(id: newBookId(), name: ''),
+      wood: shelf.wood,
+      isNew: true,
+    );
+    if (result is! ShelfGroup || !mounted) return;
+    final picked = {..._picked};
+    setState(_picked.clear);
+    await _save(data.settled(shelf).grouped(picked, result));
+  }
+
+  Future<void> _editGroup(ShelvesData data, Shelf shelf, ShelfGroup group) async {
+    final result = await showPlaque(context, group, wood: shelf.wood);
+    if (!mounted) return;
+    if (result == ungroupPlaque) {
+      await _save(data.settled(shelf).ungrouped(group.id));
+    } else if (result is ShelfGroup) {
+      await _save(data.settled(shelf).withGroup(result));
     }
   }
 
@@ -253,6 +280,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
                           onTurn: (i) => _turn(data, shelf, i),
                           onMove: (from, to) => _save(data.settled(shelf).moved(from, to)),
                           onDropDecor: (d, at) => _addDecor(data, shelf, d, at),
+                          onGroup: (g) => _editGroup(data, shelf, g),
+                          onMoveGroup: (id, to) => _save(data.settled(shelf).movedGroup(id, to)),
                         ),
                       ],
                     ),
@@ -278,7 +307,10 @@ class _ShelfScreenState extends State<ShelfScreen> {
                       height: 44,
                       child: AccentButton(
                         label: 'Готово',
-                        onPressed: () => setState(() => _decorating = false),
+                        onPressed: () => setState(() {
+                          _decorating = false;
+                          _picked.clear();
+                        }),
                       ),
                     )
                   : Builder(
@@ -303,6 +335,15 @@ class _ShelfScreenState extends State<ShelfScreen> {
                   shelf: shelf,
                   days: _days,
                   onDecor: (d) => _addDecor(data, shelf, d),
+                  groups: GroupsPane(
+                    shelf: shelf,
+                    things: things,
+                    picked: _picked,
+                    onPick: (i) =>
+                        setState(() => _picked.contains(i) ? _picked.remove(i) : _picked.add(i)),
+                    onMake: () => _makeGroup(data, shelf),
+                    onGroup: (g) => _editGroup(data, shelf, g),
+                  ),
                   onShelf: _save,
                   onHome: (on) => _setOnHome(data, shelf, on),
                 ),
@@ -314,7 +355,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
   );
 }
 
-/// Шторка «Украсить»: «Предметы» (новые открываются за дни чтения) и «Полка» (вид).
+/// Шторка «Украсить»: «Предметы» (новые открываются за дни чтения), «Группы»
+/// (книги с табличкой) и «Полка» (вид).
 class _DecorSheet extends StatelessWidget {
   const _DecorSheet({
     required this.tab,
@@ -322,6 +364,7 @@ class _DecorSheet extends StatelessWidget {
     required this.shelf,
     required this.days,
     required this.onDecor,
+    required this.groups,
     required this.onShelf,
     required this.onHome,
   });
@@ -331,6 +374,7 @@ class _DecorSheet extends StatelessWidget {
   final Shelf shelf;
   final Future<ReadingDays>? days;
   final ValueChanged<Decor> onDecor;
+  final Widget groups;
   final ValueChanged<Shelf> onShelf;
   final ValueChanged<bool> onHome;
 
@@ -350,11 +394,17 @@ class _DecorSheet extends StatelessWidget {
               spacing: 14,
               children: [
                 Segments<int>(
-                  values: const [(0, 'Предметы'), (1, 'Полка')],
+                  values: const [(0, 'Предметы'), (1, 'Группы'), (2, 'Полка')],
                   value: tab,
                   onChanged: onTab,
                 ),
-                Expanded(child: tab == 0 ? _items() : _look()),
+                Expanded(
+                  child: switch (tab) {
+                    0 => _items(),
+                    1 => groups,
+                    _ => _look(),
+                  },
+                ),
               ],
             ),
           ),

@@ -19,7 +19,7 @@ final class _Settings implements SyncSettings {
 final class _Device {
   _Device(this.name, this.remote, this.dir, {required this.clock})
     : store = SqliteBookStore.inMemory(
-        coverDirectory: (Directory('${dir.path}/$name-covers')..createSync()).path,
+        coverDirectory: (Directory('${dir.path}/$name/covers')..createSync(recursive: true)).path,
       );
 
   final String name;
@@ -192,5 +192,39 @@ void main() {
     await mac.sync();
     await phone.sync();
     expect(remote.writes['state.gz'], writes);
+  });
+
+  test('свой вид книги с картинкой и группы на полке переезжают на другое устройство', () async {
+    await mac.store.save(_book('b1', 'Мастер и Маргарита'));
+    final pic = await mac.store.savePicture([9, 8, 7, 6]);
+    final look = BookLook(cover: CoverSource.picture, coverPicture: pic, spine: SpineBase.picture);
+    await mac.store.saveLook('b1', look);
+    const group = ShelfGroup(id: 'g', name: 'Перечитать', style: PlaqueStyle.glow);
+    await mac.store.saveShelf(
+      const Shelf(
+        id: 's',
+        name: 'Полка',
+        groups: [group],
+        items: [ShelfItem.book('b1', group: 'g')],
+      ),
+    );
+    await mac.sync();
+    expect(remote.files.keys, contains(LibrarySync.pictureFile(pic)));
+
+    now += 1000;
+    await phone.sync();
+    expect(await phone.store.watchLooks().first, {'b1': look});
+    expect(await phone.store.readPicture(pic), [9, 8, 7, 6]);
+    final shelf = (await phone.store.watchShelves().first).single;
+    expect(shelf.groups, [group]);
+    expect(shelf.items.single.group, 'g');
+
+    // Вид убрали на телефоне — уходит и с Mac.
+    now += 1000;
+    await phone.store.saveLook('b1', BookLook.none);
+    await phone.sync();
+    now += 1000;
+    await mac.sync();
+    expect(await mac.store.watchLooks().first, isEmpty);
   });
 }

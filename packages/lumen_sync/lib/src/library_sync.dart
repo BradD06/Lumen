@@ -103,6 +103,19 @@ final class LibrarySync {
       uploadedBooks++;
     }
 
+    // Свои картинки обложек и корешков: тоже до состояния.
+    for (final MapEntry(:key, :value) in local.alive) {
+      if (!key.startsWith('look/')) continue;
+      for (final pic in BookLook.fromJson(value.value! as Map).pictures) {
+        final name = pictureFile(pic);
+        if (files.contains(name)) continue;
+        final bytes = await store.readPicture(pic);
+        if (bytes == null) continue;
+        await remote.write(name, bytes);
+        files.add(name);
+      }
+    }
+
     final merged = SyncState.merge(
       local,
       cloud,
@@ -146,6 +159,9 @@ final class LibrarySync {
     }
     for (final s in await store.watchShelves().first) {
       out['shelf/${s.id}'] = shelfToJson(s);
+    }
+    for (final MapEntry(key: id, value: look) in (await store.watchLooks().first).entries) {
+      out['look/$id'] = look.toJson();
     }
     final days = await store.readingDays();
     final others = _otherDays(base);
@@ -216,6 +232,26 @@ final class LibrarySync {
             (value.value as Map).cast<String, Object?>(),
           ).copyWith(coverPath: old?.coverPath),
         );
+        changes++;
+      }
+    }
+
+    // Свой вид книг: сначала картинки, потом сам вид.
+    for (final MapEntry(:key, :value) in merged.records.entries) {
+      if (!key.startsWith('look/')) continue;
+      final id = key.substring(5);
+      if (gone(key)) {
+        await store.saveLook(id, BookLook.none);
+        changes++;
+      } else if (changed(key)) {
+        final look = BookLook.fromJson(value.value! as Map);
+        for (final pic in look.pictures) {
+          if (!isPictureName(pic) || store.picturePath(pic) != null) continue;
+          if (!files.contains(pictureFile(pic))) continue;
+          final bytes = await remote.read(pictureFile(pic));
+          if (bytes != null) await store.savePicture(bytes, extension: pic.split('.').last);
+        }
+        await store.saveLook(id, look);
         changes++;
       }
     }
@@ -293,6 +329,9 @@ final class LibrarySync {
     return (books: books, changes: changes);
   }
 
+  /// Файл картинки вида книги в облаке.
+  static String pictureFile(String name) => 'pic-$name';
+
   static Map<String, Object?> shelfToJson(Shelf s) => {
     'name': s.name,
     'wood': s.wood.name,
@@ -304,8 +343,12 @@ final class LibrarySync {
     'created': ?s.createdAt?.millisecondsSinceEpoch,
     'items': [
       for (final i in s.items)
-        if (i.isBook) {'book': i.bookId, if (i.front) 'front': true} else {'decor': i.decor!.name},
+        if (i.isBook)
+          {'book': i.bookId, if (i.front) 'front': true, 'group': ?i.group}
+        else
+          {'decor': i.decor!.name, 'group': ?i.group},
     ],
+    if (s.groups.isNotEmpty) 'groups': [for (final g in s.groups) g.toJson()],
   };
 
   static Shelf shelfFromJson(String id, Map<dynamic, dynamic> json) {
@@ -323,9 +366,13 @@ final class LibrarySync {
       items: [
         for (final i in (json['items'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
           if (i['book'] case final String book)
-            ShelfItem.book(book, front: i['front'] == true)
+            ShelfItem.book(book, front: i['front'] == true, group: i['group'] as String?)
           else if (Decor.byName(i['decor'] as String?) case final decor?)
-            ShelfItem.decor(decor),
+            ShelfItem.decor(decor, group: i['group'] as String?),
+      ],
+      groups: [
+        for (final g in (json['groups'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
+          ShelfGroup.fromJson(g),
       ],
     );
   }

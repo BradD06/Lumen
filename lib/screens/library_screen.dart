@@ -3,6 +3,7 @@ import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_cover.dart';
+import '../library/book_look_sheet.dart';
 import '../library/book_transitions.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
@@ -600,6 +601,7 @@ class BookTile extends StatelessWidget {
         _menuItem('read', 'Читать', ReaderIcons.book),
         _menuItem('listen', 'Слушать', 'M7 4.5v15l13-7.5z', filled: true),
         _menuItem('shelf', 'На полку…', Icons24.books),
+        _menuItem('look', 'Изменить вид', lookIcon),
         _menuItem('remove', 'Убрать из библиотеки', Icons24.trash),
       ],
     );
@@ -611,6 +613,8 @@ class BookTile extends StatelessWidget {
         _open(context, BookMode.listen);
       case 'shelf':
         await showToShelf(context, book);
+      case 'look':
+        await showBookLook(context, book);
       case 'remove':
         await removeBook(context, book);
     }

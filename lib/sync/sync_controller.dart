@@ -148,7 +148,8 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _timer = Timer.periodic(const Duration(minutes: 5), (_) => unawaited(syncNow()));
     _subscriptions
       ..add(store.watchBooks().skip(1).listen((_) => syncSoon()))
-      ..add(store.watchShelves().skip(1).listen((_) => syncSoon()));
+      ..add(store.watchShelves().skip(1).listen((_) => syncSoon()))
+      ..add(store.watchLooks().skip(1).listen((_) => syncSoon()));
     notifyListeners();
     unawaited(syncNow());
   }

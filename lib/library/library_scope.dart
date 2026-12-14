@@ -10,6 +10,7 @@ import 'package:lumen_voice/lumen_voice.dart' show CatalogBook;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'book_look_art.dart';
 import 'pdf_import.dart';
 
 /// Открыть библиотеку на устройстве: `<папка приложения>/library/lumen.db`.
@@ -41,9 +42,19 @@ class LibraryScope extends StatefulWidget {
 
 class _LibraryScopeState extends State<LibraryScope> {
   late final Library _library = Library(widget.store ?? MemoryBookStore());
+  late final BookLooks _looks = BookLooks(_library.store);
 
   @override
-  Widget build(BuildContext context) => _LibraryInherited(library: _library, child: widget.child);
+  void dispose() {
+    _looks.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _LibraryInherited(
+    library: _library,
+    child: BookLooksScope(looks: _looks, child: widget.child),
+  );
 }
 
 class _LibraryInherited extends InheritedWidget {

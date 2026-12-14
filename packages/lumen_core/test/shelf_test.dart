@@ -60,4 +60,60 @@ void main() {
     expect(days.minutesOn(DateTime(2026, 12, 13)), 15);
     expect(ReadingDays.key(DateTime(2026, 3, 5)), '2026-03-05');
   });
+
+  test('группа: книги встают подряд, двигаются целиком, распускаются', () {
+    const shelf = Shelf(
+      id: 's',
+      name: 'Полка',
+      items: [
+        ShelfItem.book('a'),
+        ShelfItem.book('b'),
+        ShelfItem.decor(Decor.lamp),
+        ShelfItem.book('c'),
+        ShelfItem.book('d'),
+      ],
+    );
+    const g = ShelfGroup(id: 'g', name: 'Пушкин', style: PlaqueStyle.wood);
+    final grouped = shelf.grouped({1, 3}, g);
+    expect(grouped.items, const [
+      ShelfItem.book('a'),
+      ShelfItem.book('b', group: 'g'),
+      ShelfItem.book('c', group: 'g'),
+      ShelfItem.decor(Decor.lamp),
+      ShelfItem.book('d'),
+    ]);
+    expect(grouped.groups, [g]);
+
+    final moved = grouped.movedGroup('g', 5);
+    expect(moved.items.map((i) => i.bookId ?? 'lamp'), ['a', 'lamp', 'd', 'b', 'c']);
+
+    // Вынесенная из группы книга выходит из неё; последняя — группа пропадает.
+    final out = grouped.moved(1, 0);
+    expect(out.items.first, const ShelfItem.book('b'));
+    expect(out.groups, [g]);
+    expect(out.without(2).groups, isEmpty);
+
+    // Поставленная между книгами группы — входит в неё.
+    expect(grouped.moved(4, 2).items[2], const ShelfItem.book('d', group: 'g'));
+    expect(grouped.ungrouped('g').items.every((i) => i.group == null), isTrue);
+  });
+
+  test('вид книги сохраняется в JSON и обратно', () {
+    const look = BookLook(
+      cover: CoverSource.picture,
+      coverPicture: 'p1.jpg',
+      zoom: 1.4,
+      alignX: -.2,
+      spine: SpineBase.picture,
+      binding: SpineBinding.leather,
+      emboss: Emboss.gold,
+      spineWidth: .7,
+      spineOffset: .3,
+    );
+    expect(BookLook.fromJson(look.toJson()), look);
+    expect(BookLook.none.toJson(), isEmpty);
+    expect(look.spineSource, 'p1.jpg');
+    expect(look.coverReset().cover, CoverSource.file);
+    expect(look.coverReset().binding, SpineBinding.leather);
+  });
 }
