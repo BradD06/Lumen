@@ -1,12 +1,13 @@
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:image/image.dart' as img;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../reading/reader_controls.dart' show Segments;
 import '../screens/tab_page.dart';
@@ -106,23 +107,61 @@ class _BookLookSheetState extends State<BookLookSheet> {
   Future<void> _pickSpine() async {
     final name = await _pick();
     if (name == null) return;
-    _set(_look.copyWith(spine: SpineBase.picture, spinePicture: name, spineOffset: .5));
+    _set(
+      _look.copyWith(
+        spine: SpineBase.picture,
+        spinePicture: name,
+        spineOffset: .5,
+        clearSpineCrop: true,
+        spineTurns: 0,
+      ),
+    );
+    await _crop();
+  }
+
+  /// Выбрать кусочек картинки для корешка (рамка, поворот, высота на полке).
+  Future<void> _crop() async {
+    final path = _path(_look.spineSource);
+    if (path == null || !mounted) return;
+    final cropped = await showGlassDialog<BookLook>(
+      context,
+      maxWidth: 460,
+      maxHeight: 860,
+      builder: (_) => SpineCropEditor(book: _book, look: _look, path: path, pick: _pick),
+    );
+    if (cropped != null) _set(cropped);
   }
 
   /// Корешок из картинки обложки: своей или из файла книги.
   Future<void> _spineFromCover() async {
     if (_look.coverPicture != null) {
-      _set(_look.copyWith(spine: SpineBase.picture, clearSpinePicture: true));
-      return;
+      _set(
+        _look.copyWith(
+          spine: SpineBase.picture,
+          clearSpinePicture: true,
+          clearSpineCrop: true,
+          spineTurns: 0,
+        ),
+      );
+    } else {
+      final path = _book.coverPath;
+      if (path == null) return;
+      try {
+        final name = await widget.store.savePicture(await File(path).readAsBytes());
+        _set(
+          _look.copyWith(
+            spine: SpineBase.picture,
+            spinePicture: name,
+            clearSpineCrop: true,
+            spineTurns: 0,
+          ),
+        );
+      } catch (e) {
+        debugPrint('Обложка не прочиталась: $e');
+        return;
+      }
     }
-    final path = _book.coverPath;
-    if (path == null) return;
-    try {
-      final name = await widget.store.savePicture(await File(path).readAsBytes());
-      _set(_look.copyWith(spine: SpineBase.picture, spinePicture: name));
-    } catch (e) {
-      debugPrint('Обложка не прочиталась: $e');
-    }
+    await _crop();
   }
 
   Future<void> _frame() async {
@@ -289,7 +328,7 @@ class _BookLookSheetState extends State<BookLookSheet> {
   );
 
   List<Widget> _spineControls() {
-    final (autoW, autoH) = spineSize(_book.id, BookLook.none);
+    final (autoW, _) = spineSize(_book.id, BookLook.none);
     final canFromCover = _look.coverPicture != null || _book.coverPath != null;
     return [
       Segments<SpineBase>(
@@ -332,12 +371,8 @@ class _BookLookSheetState extends State<BookLookSheet> {
           const SizedBox(height: 8),
         ],
         QuietButton(label: 'Выбрать другую картинку', onPressed: _busy ? null : _pickSpine),
-        _label('Какую полосу картинки взять'),
-        ThickSlider(
-          value: _look.spineOffset,
-          label: 'Полоса картинки',
-          onChanged: (v) => _set(_look.copyWith(spineOffset: v)),
-        ),
+        const SizedBox(height: 8),
+        QuietButton(label: 'Выбрать кусочек картинки', onPressed: _crop),
         const SizedBox(height: 6),
         SwitchRow(
           label: 'Название на корешке',
@@ -351,18 +386,17 @@ class _BookLookSheetState extends State<BookLookSheet> {
         value: _look.emboss,
         onChanged: (e) => _set(_look.copyWith(emboss: e)),
       ),
-      _label('Толщина'),
-      ThickSlider(
-        value: _look.spineWidth ?? ((autoW - 18) / 28).clamp(0.0, 1.0),
-        label: 'Толщина корешка',
-        onChanged: (v) => _set(_look.copyWith(spineWidth: v)),
-      ),
-      _label('Высота'),
-      ThickSlider(
-        value: _look.spineHeight ?? ((autoH - .70) / .30).clamp(0.0, 1.0),
-        label: 'Высота корешка',
-        onChanged: (v) => _set(_look.copyWith(spineHeight: v)),
-      ),
+      // У кусочка картинки толщину задаёт рамка.
+      if (_look.spine == SpineBase.binding || _look.spineCrop == null) ...[
+        _label('Толщина'),
+        ThickSlider(
+          value: _look.spineWidth ?? ((autoW - 18) / 28).clamp(0.0, 1.0),
+          label: 'Толщина корешка',
+          onChanged: (v) => _set(_look.copyWith(spineWidth: v)),
+        ),
+      ],
+      _label('Высота на полке'),
+      HeightChoice(look: _look, onChanged: _set),
       const SizedBox(height: 10),
       TextButton(
         onPressed: () => _set(_look.spineReset()),
@@ -516,3 +550,350 @@ Future<Uint8List?> shrinkPicture(Uint8List bytes) => Isolate.run(() {
       : img.copyResize(picture, height: side);
   return img.encodeJpg(fitted, quality: 86);
 });
+
+/// «Авто · Низкая · Средняя · Высокая»: рост книги на полке (корешком и обложкой).
+class HeightChoice extends StatelessWidget {
+  const HeightChoice({super.key, required this.look, required this.onChanged});
+
+  final BookLook look;
+  final ValueChanged<BookLook> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    // Своя высота, выставленная раньше ползунком, — ближайший вариант.
+    double? current = look.spineHeight;
+    if (current != null) {
+      current = bookHeights
+          .where((h) => h.$1 != null)
+          .reduce((a, b) => (a.$1! - current!).abs() <= (b.$1! - current).abs() ? a : b)
+          .$1;
+    }
+    return Segments<double?>(
+      values: bookHeights,
+      value: current,
+      onChanged: (h) => onChanged(
+        h == null ? look.copyWith(clearSpineHeight: true) : look.copyWith(spineHeight: h),
+      ),
+    );
+  }
+}
+
+/// Рамка на картинке: бока — толщина корешка, верх и низ — его высота; рамку можно
+/// двигать целиком, картинку — повернуть или выбрать другую.
+class SpineCropEditor extends StatefulWidget {
+  const SpineCropEditor({
+    super.key,
+    required this.book,
+    required this.look,
+    required this.path,
+    required this.pick,
+  });
+
+  final Book book;
+  final BookLook look;
+  final String path;
+
+  /// Выбрать другую картинку; вернёт её имя.
+  final Future<String?> Function() pick;
+
+  @override
+  State<SpineCropEditor> createState() => _SpineCropEditorState();
+}
+
+enum _Grab { left, right, top, bottom, move }
+
+class _SpineCropEditorState extends State<SpineCropEditor> {
+  late var _look = widget.look;
+  late var _path = widget.path;
+  Size? _picture; // в точках картинки, без поворота
+  _Grab? _grab;
+  late List<double> _crop;
+
+  @override
+  void initState() {
+    super.initState();
+    _crop = [...?widget.look.spineCrop];
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final bytes = await File(_path).readAsBytes();
+      final image = await decodeImageFromList(bytes);
+      if (!mounted) return;
+      setState(() {
+        _picture = Size(image.width.toDouble(), image.height.toDouble());
+        if (_crop.length != 4) _crop = _defaultCrop();
+      });
+      image.dispose();
+    } catch (e) {
+      debugPrint('Картинка корешка не открылась: $e');
+    }
+  }
+
+  /// Картинка с поворотом (её ширина и высота в точках).
+  Size get _turned {
+    final p = _picture!;
+    return _look.spineTurns.isOdd ? Size(p.height, p.width) : p;
+  }
+
+  /// Узкая полоса посередине во всю высоту: как обычный корешок.
+  List<double> _defaultCrop() {
+    final t = _turned;
+    final w = (t.height * .96 * .14 / t.width).clamp(.04, 1.0);
+    return [.5 - w / 2, .02, .5 + w / 2, .98];
+  }
+
+  BookLook get _result {
+    final t = _turned;
+    final aspect = (_crop[2] - _crop[0]) * t.width / ((_crop[3] - _crop[1]) * t.height);
+    return _look.copyWith(spineCrop: [..._crop], spineAspect: aspect);
+  }
+
+  void _start(Offset at, Size box) {
+    final x = at.dx / box.width;
+    final y = at.dy / box.height;
+    final edgeX = 22 / box.width;
+    final edgeY = 22 / box.height;
+    final inX = x > _crop[0] - edgeX && x < _crop[2] + edgeX;
+    final inY = y > _crop[1] - edgeY && y < _crop[3] + edgeY;
+    _grab = !inX || !inY
+        ? null
+        : (y - _crop[1]).abs() < edgeY
+        ? _Grab.top
+        : (y - _crop[3]).abs() < edgeY
+        ? _Grab.bottom
+        : (x - _crop[0]).abs() < edgeX
+        ? _Grab.left
+        : (x - _crop[2]).abs() < edgeX
+        ? _Grab.right
+        : _Grab.move;
+  }
+
+  void _drag(Offset delta, Size box) {
+    final grab = _grab;
+    if (grab == null) return;
+    final dx = delta.dx / box.width;
+    final dy = delta.dy / box.height;
+    final minW = 8 / box.width;
+    final minH = 40 / box.height;
+    final c = [..._crop];
+    switch (grab) {
+      case _Grab.left:
+        c[0] = (c[0] + dx).clamp(0.0, c[2] - minW);
+      case _Grab.right:
+        c[2] = (c[2] + dx).clamp(c[0] + minW, 1.0);
+      case _Grab.top:
+        c[1] = (c[1] + dy).clamp(0.0, c[3] - minH);
+      case _Grab.bottom:
+        c[3] = (c[3] + dy).clamp(c[1] + minH, 1.0);
+      case _Grab.move:
+        final w = c[2] - c[0];
+        final h = c[3] - c[1];
+        c[0] = (c[0] + dx).clamp(0.0, 1 - w);
+        c[1] = (c[1] + dy).clamp(0.0, 1 - h);
+        c[2] = c[0] + w;
+        c[3] = c[1] + h;
+    }
+    setState(() => _crop = c);
+  }
+
+  void _turn() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _look = _look.copyWith(spineTurns: (_look.spineTurns + 1) % 4);
+      _crop = _defaultCrop();
+    });
+  }
+
+  Future<void> _other() async {
+    final name = await widget.pick();
+    if (name == null || !mounted) return;
+    final path = LibraryScope.of(context).store.picturePath(name);
+    if (path == null) return;
+    setState(() {
+      _look = _look.copyWith(spinePicture: name, spineTurns: 0);
+      _path = path;
+      _picture = null;
+      _crop = [];
+    });
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        const Text('Корешок', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        Flexible(
+          child: SizedBox(height: 360, child: _picture == null ? const SizedBox() : _frame()),
+        ),
+        Row(
+          spacing: 12,
+          children: [
+            if (_picture != null && _crop.length == 4) _miniShelf(),
+            const Expanded(
+              child: Text(
+                'Потяните края рамки: бока — толщина корешка, верх и низ — высота. '
+                'Рамку можно двигать целиком.',
+                style: TextStyle(fontSize: 13, color: Graphite.textMuted),
+              ),
+            ),
+          ],
+        ),
+        const Text('Высота на полке', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+        HeightChoice(look: _look, onChanged: (l) => setState(() => _look = l)),
+        QuietButton(label: 'Повернуть картинку', onPressed: _turn),
+        QuietButton(label: 'Другая картинка', onPressed: _other),
+        Row(
+          spacing: 10,
+          children: [
+            Expanded(
+              child: OutlineButton(label: 'Отмена', onPressed: () => Navigator.of(context).pop()),
+            ),
+            Expanded(
+              child: AccentButton(
+                label: 'Готово',
+                onPressed: _picture == null ? null : () => Navigator.of(context).pop(_result),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  /// Картинка целиком, вписанная в поле, и рамка поверх.
+  Widget _frame() => LayoutBuilder(
+    builder: (context, box) {
+      final t = _turned;
+      final fit = math.min(box.maxWidth / t.width, box.maxHeight / t.height);
+      final size = Size(t.width * fit, t.height * fit);
+      final rect = Rect.fromLTRB(
+        _crop[0] * size.width,
+        _crop[1] * size.height,
+        _crop[2] * size.width,
+        _crop[3] * size.height,
+      );
+      return Center(
+        child: SizedBox.fromSize(
+          size: size,
+          child: GestureDetector(
+            onPanStart: (d) => _start(d.localPosition, size),
+            onPanUpdate: (d) => _drag(d.delta, size),
+            onPanEnd: (_) => _grab = null,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: RotatedBox(
+                    quarterTurns: _look.spineTurns,
+                    child: Image.file(File(_path), fit: BoxFit.fill, cacheHeight: 1200),
+                  ),
+                ),
+                // Вне рамки темнее.
+                Positioned.fill(child: CustomPaint(painter: _Shade(rect))),
+                Positioned.fromRect(
+                  rect: rect,
+                  child: IgnorePointer(
+                    child: Container(
+                      decoration: BoxDecoration(border: Border.all(color: Graphite.text, width: 2)),
+                    ),
+                  ),
+                ),
+                // Ручки: посередине каждого края.
+                for (final (c, vertical) in [
+                  (Offset(rect.left, rect.center.dy), true),
+                  (Offset(rect.right, rect.center.dy), true),
+                  (Offset(rect.center.dx, rect.top), false),
+                  (Offset(rect.center.dx, rect.bottom), false),
+                ])
+                  Positioned(
+                    left: c.dx - (vertical ? 4 : 14),
+                    top: c.dy - (vertical ? 14 : 4),
+                    child: IgnorePointer(
+                      child: Container(
+                        width: vertical ? 8 : 28,
+                        height: vertical ? 28 : 8,
+                        decoration: BoxDecoration(
+                          color: Graphite.text,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  /// Корешок среди соседей на кусочке полки — каким он встанет.
+  Widget _miniShelf() {
+    final look = _result;
+    const row = 96.0;
+    final (w, h) = spineSize(widget.book.id, look);
+    final k = row / 150;
+    Widget other(double height, Color color) => Container(
+      width: 14,
+      height: row * height,
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+    );
+    return Container(
+      width: 110,
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+      decoration: BoxDecoration(color: Graphite.glassFill, borderRadius: BorderRadius.circular(14)),
+      child: Column(
+        children: [
+          SizedBox(
+            height: row,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: 2,
+              children: [
+                other(.82, const Color(0xFF5C5048)),
+                BookSpine(
+                  book: widget.book,
+                  id: widget.book.id,
+                  look: look,
+                  width: w * k,
+                  height: row * h,
+                  scale: k,
+                  picturePath: _path,
+                ),
+                other(.92, const Color(0xFF6B6258)),
+                other(.78, const Color(0xFF55605A)),
+              ],
+            ),
+          ),
+          Container(height: 5, decoration: plankOf(ShelfWood.oak)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Shade extends CustomPainter {
+  const _Shade(this.hole);
+
+  final Rect hole;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRect(hole);
+    canvas.drawPath(path, Paint()..color = const Color(0x99000000));
+  }
+
+  @override
+  bool shouldRepaint(_Shade old) => old.hole != hole;
+}

@@ -54,12 +54,13 @@ void main() {
     final shelf = (await store.watchShelves().first).single;
     expect(shelf.items, [const ShelfItem.book('b1'), const ShelfItem.decor(Decor.plant)]);
 
-    // Вид полки: стена и подсветка.
+    // Вид полки: дерево; стену больше не выбирают.
     await tester.tap(find.text('Полка'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Стена: Ночь'));
+    expect(find.text('Стена'), findsNothing);
+    await tester.tap(find.text('Графит'));
     await tester.pumpAndSettle();
-    expect((await store.watchShelves().first).single.wall, ShelfWall.night);
+    expect((await store.watchShelves().first).single.wood, ShelfWood.graphite);
   });
 
   testWidgets('«Читать» открывает книгу страницами; касание посередине — строка настроек', (
@@ -176,5 +177,34 @@ void main() {
     expect([for (final i in shelf.items) i.bookId ?? i.decor!.name], ['b1', 'b2', 'plant']);
     expect([for (final i in shelf.items) i.group], [group.id, group.id, null]);
     expect(find.widgetWithText(Plaque, 'Фэнтези'), findsOneWidget);
+  });
+
+  testWidgets('нажатие на книгу на полке: она подлетает, под ней кнопки', (tester) async {
+    final store = await phone(tester);
+    await store.saveShelf(
+      const Shelf(
+        id: 's1',
+        name: 'На лето',
+        wood: ShelfWood.oak,
+        wall: ShelfWall.graphite,
+        items: [ShelfItem.book('b1')],
+      ),
+    );
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Полки'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('На лето'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Тихая ночь'));
+    await tester.pumpAndSettle();
+    for (final label in ['Читать', 'Слушать', 'Изменить вид', 'Повернуть обложкой']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Повернуть обложкой'));
+    await tester.pumpAndSettle();
+    expect((await store.watchShelves().first).single.items.single.front, isTrue);
   });
 }

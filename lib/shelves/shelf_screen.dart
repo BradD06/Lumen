@@ -5,12 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../library/book_look_sheet.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
-import '../reading/reader_controls.dart' show Segments;
+import '../reading/reader_controls.dart' show ReaderIcons, Segments;
 import '../screens/book_screen.dart' show BookMode;
 import '../screens/tab_page.dart';
 import '../shell/profile_button.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
+import 'book_stage.dart';
 import 'decor_art.dart';
 import 'group_sheets.dart';
 import 'shelf_art.dart';
@@ -46,26 +47,22 @@ class _ShelfScreenState extends State<ShelfScreen> {
   Future<void> _bookMenu(ShelvesData data, Shelf shelf, ShelfThing thing, Rect rect) async {
     final book = thing.book!;
     setState(() => _lifted = book.id);
-    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final choice = await showMenu<String>(
-      context: context,
-      color: const Color(0xF2202028),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
-      items: [
-        _item(
-          'read',
-          'Читать',
-          'M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z',
-        ),
-        _item('listen', 'Слушать', 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z'),
-        _item(
+    final choice = await showBookStage(
+      context,
+      book: book,
+      from: rect,
+      fromSpine: !thing.item.front,
+      actions: [
+        ('read', 'Читать', ReaderIcons.book),
+        ('listen', 'Слушать', ReaderIcons.listen),
+        ('look', 'Изменить вид', lookIcon),
+        (
           'turn',
           thing.item.front ? 'Поставить корешком' : 'Повернуть обложкой',
           'M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5',
         ),
-        _item('look', 'Изменить вид', lookIcon),
-        if (shelf.rule == null) _item('remove', 'Убрать с полки', Icons24.trash),
+        ('shelf', 'На другую полку…', Icons24.books),
+        if (shelf.rule == null) ('remove', 'Убрать с полки', Icons24.trash),
       ],
     );
     if (!mounted) return;
@@ -79,6 +76,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
         _turn(data, shelf, thing.index);
       case 'look':
         await showBookLook(context, book);
+      case 'shelf':
+        await showToShelf(context, book);
       case 'remove':
         await _save(shelf.withoutBook(book.id));
     }
@@ -197,7 +196,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
       final top = media.padding.top + TabPage.windowBar + ProfileButton.top;
       final count = things.where((t) => t.item.isBook).length;
       return ColoredBox(
-        color: wallOf(shelf.wall),
+        // Стену больше не выбирают (Брэд, 14.12.2026): полка на фоне приложения.
+        color: Graphite.background,
         child: Stack(
           children: [
             ListView(
@@ -456,39 +456,6 @@ class _DecorSheet extends StatelessWidget {
         values: [for (final w in ShelfWood.values) (w, w.title)],
         value: shelf.wood,
         onChanged: (w) => onShelf(shelf.copyWith(wood: w)),
-      ),
-      const SizedBox(height: 16),
-      const Text('Стена', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
-      const SizedBox(height: 8),
-      Row(
-        spacing: 12,
-        children: [
-          for (final w in ShelfWall.values)
-            Tooltip(
-              message: w.title,
-              child: Semantics(
-                button: true,
-                selected: w == shelf.wall,
-                label: 'Стена: ${w.title}',
-                excludeSemantics: true,
-                child: GestureDetector(
-                  onTap: () => onShelf(shelf.copyWith(wall: w)),
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: wallOf(w),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: w == shelf.wall ? Graphite.accent : Graphite.glassBorder,
-                        width: w == shelf.wall ? 2.5 : 1,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
       ),
       const SizedBox(height: 10),
       SwitchRow(

@@ -291,17 +291,90 @@ class PictureTitle extends StatelessWidget {
   }
 }
 
+/// Высота книги на полке: «Авто» (`null`) или доля ряда из выбора «Низкая · Средняя · Высокая».
+const bookHeights = <(double?, String)>[
+  (null, 'Авто'),
+  (.15, 'Низкая'),
+  (.55, 'Средняя'),
+  (.95, 'Высокая'),
+];
+
 /// Ширина корешка (pt при масштабе 1) и его высота (доля ряда полки) с видом книги.
+/// У корешка из кусочка картинки толщину задаёт сам кусочек.
 (double, double) spineSize(String id, BookLook look) {
   var hash = 0;
   for (final unit in id.codeUnits) {
     hash = (hash * 31 + unit) & 0x7fffffff;
   }
-  final width = look.spineWidth == null ? 24 + (hash % 13).toDouble() : 18 + 28 * look.spineWidth!;
   final height = look.spineHeight == null
       ? .76 + (hash ~/ 13 % 20) / 100
       : .70 + .30 * look.spineHeight!;
+  final aspect = look.spine == SpineBase.picture && look.spineCrop != null
+      ? look.spineAspect
+      : null;
+  final width = aspect != null
+      ? (150 * height * aspect).clamp(14.0, 72.0)
+      : look.spineWidth == null
+      ? 24 + (hash % 13).toDouble()
+      : 18 + 28 * look.spineWidth!;
   return (width, height);
+}
+
+/// Высота книги, стоящей обложкой (доля ряда).
+double frontHeight(BookLook look) => look.spineHeight == null ? .8 : .70 + .30 * look.spineHeight!;
+
+/// Кусочек картинки [crop] (края 0…1 картинки, повёрнутой на [turns] четвертей),
+/// растянутый на весь размер виджета.
+class CroppedPicture extends StatelessWidget {
+  const CroppedPicture({
+    super.key,
+    required this.path,
+    required this.crop,
+    this.turns = 0,
+    this.cacheHeight = 900,
+    this.fallback,
+  });
+
+  final String path;
+  final List<double> crop;
+  final int turns;
+  final int cacheHeight;
+  final Widget? fallback;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final w = (crop[2] - crop[0]).clamp(.01, 1.0);
+      final h = (crop[3] - crop[1]).clamp(.01, 1.0);
+      final fullW = box.maxWidth / w;
+      final fullH = box.maxHeight / h;
+      return ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: 0,
+          minHeight: 0,
+          maxWidth: double.infinity,
+          maxHeight: double.infinity,
+          child: Transform.translate(
+            offset: Offset(-crop[0] * fullW, -crop[1] * fullH),
+            child: SizedBox(
+              width: fullW,
+              height: fullH,
+              child: RotatedBox(
+                quarterTurns: turns % 4,
+                child: Image.file(
+                  File(path),
+                  fit: BoxFit.fill,
+                  cacheHeight: cacheHeight,
+                  errorBuilder: (_, _, _) => fallback ?? const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Корешок книги: переплёт (цвет, фактура, тиснение) или полоса своей картинки,
@@ -355,7 +428,14 @@ class BookSpine extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (photo != null)
+            if (photo != null && look.spineCrop != null)
+              CroppedPicture(
+                path: photo,
+                crop: look.spineCrop!,
+                turns: look.spineTurns,
+                fallback: ColoredBox(color: color),
+              )
+            else if (photo != null)
               Image.file(
                 File(photo),
                 fit: BoxFit.cover,

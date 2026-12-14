@@ -9,7 +9,6 @@ import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
 import '../reading/reader_controls.dart' show ReaderIcons, Segments;
-import '../shelves/decor_art.dart' show wallOf;
 import '../shelves/shelf_art.dart';
 import '../shelves/shelf_screen.dart';
 import '../shelves/shelf_sheets.dart';
@@ -432,14 +431,14 @@ class _ShelvesList extends StatelessWidget {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
                       child: ColoredBox(
-                        color: wallOf(shelf.wall),
+                        color: Graphite.hairlineFill,
                         child: Padding(
                           padding: const EdgeInsets.only(top: 14),
                           child: ShelfArt(
                             shelf: shelf,
                             things: data.thingsOf(shelf),
                             finished: data.finished,
-                            scale: .62 * ShelfArt.sizeFor(context),
+                            scale: ShelfArt.previewFor(context),
                             maxRows: 1,
                           ),
                         ),

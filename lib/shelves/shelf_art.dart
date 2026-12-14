@@ -70,19 +70,22 @@ class ShelfArt extends StatelessWidget {
   /// Группу перетащили за табличку перед вещью `to`.
   final void Function(String group, int to)? onMoveGroup;
 
-  /// Книга, выдвинутая из ряда (открыто её меню).
+  /// Книга, которая сейчас снята с полки (открыта её сцена).
   final String? lifted;
 
-  /// Во сколько раз полка крупнее на большом окне (Брэд, 14.12.2026: на MacBook книги
-  /// были слишком мелкие): от 1000 pt — вдвое, от 700 pt — в полтора раза.
+  /// Во сколько раз полка крупнее обычной (Брэд, 14.12.2026: книги были мелкие и полка
+  /// выглядела не гармонично): от 1000 pt — вдвое, от 700 pt — в 1,6 раза, телефон — в 1,3.
   static double sizeFor(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     return width >= 1000
         ? 2
         : width >= 700
-        ? 1.5
-        : 1;
+        ? 1.6
+        : 1.3;
   }
+
+  /// Масштаб полки-превью (главная, список полок).
+  static double previewFor(BuildContext context) => .8 * sizeFor(context);
 
   double get _row => 150 * scale;
   double get _plank => 12 * scale;
@@ -97,7 +100,7 @@ class ShelfArt extends StatelessWidget {
     final item = t.item;
     if (item.decor != null) return decorArt(item.decor!).$1 * scale * _decorScale;
     final bookId = item.bookId!;
-    if (item.front) return _row * .8 / 1.5;
+    if (item.front) return _row * frontHeight(looks?.of(bookId) ?? BookLook.none) / 1.5;
     return spineOf(bookId, looks?.of(bookId) ?? BookLook.none).$1 * scale;
   }
 
@@ -294,7 +297,7 @@ class ShelfArt extends StatelessWidget {
     Widget art = switch (t.item) {
       ShelfItem(decor: final Decor decor) => DecorPicture(decor: decor, scale: scale * _decorScale),
       ShelfItem(front: true) when t.book != null => SizedBox(
-        width: _row * .8 / 1.5,
+        width: _row * frontHeight(BookLooksScope.lookOf(context, t.book!.id)) / 1.5,
         child: BookCover(book: t.book!, radius: 4 * scale, titleSize: 11 * scale),
       ),
       _ => _spine(context, t),
@@ -314,10 +317,10 @@ class ShelfArt extends StatelessWidget {
               final box = context.findRenderObject()! as RenderBox;
               onBook!(book, box.localToGlobal(Offset.zero) & box.size);
             },
-            child: AnimatedSlide(
-              offset: up ? const Offset(0, -.14) : Offset.zero,
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
+            // Книга улетела к вам (сцена книги): на полке её место пустое.
+            child: AnimatedOpacity(
+              opacity: up ? 0 : 1,
+              duration: const Duration(milliseconds: 120),
               child: art,
             ),
           ),

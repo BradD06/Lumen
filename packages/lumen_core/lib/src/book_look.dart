@@ -99,6 +99,9 @@ final class BookLook {
     this.spinePicture,
     this.spineOffset = .5,
     this.spineTitle = true,
+    this.spineCrop,
+    this.spineTurns = 0,
+    this.spineAspect,
   });
 
   static const none = BookLook();
@@ -137,6 +140,14 @@ final class BookLook {
   /// Название на корешке.
   final bool spineTitle;
 
+  /// Кусочек картинки корешка: левый, верхний, правый, нижний края (0…1) в картинке,
+  /// повёрнутой на [spineTurns] четвертей. `null` — полоса по [spineOffset].
+  final List<double>? spineCrop;
+  final int spineTurns;
+
+  /// Ширина кусочка к высоте в точках картинки: из неё — толщина корешка.
+  final double? spineAspect;
+
   bool get isDefault => this == none;
 
   /// Картинка, из которой режется корешок.
@@ -167,6 +178,11 @@ final class BookLook {
     bool clearSpinePicture = false,
     double? spineOffset,
     bool? spineTitle,
+    List<double>? spineCrop,
+    bool clearSpineCrop = false,
+    int? spineTurns,
+    double? spineAspect,
+    bool clearSpineHeight = false,
   }) => BookLook(
     cover: cover ?? this.cover,
     coverColor: clearCoverColor ? null : (coverColor ?? this.coverColor),
@@ -182,10 +198,13 @@ final class BookLook {
     spineColor: clearSpineColor ? null : (spineColor ?? this.spineColor),
     emboss: emboss ?? this.emboss,
     spineWidth: spineWidth ?? this.spineWidth,
-    spineHeight: spineHeight ?? this.spineHeight,
+    spineHeight: clearSpineHeight ? null : (spineHeight ?? this.spineHeight),
     spinePicture: clearSpinePicture ? null : (spinePicture ?? this.spinePicture),
     spineOffset: spineOffset ?? this.spineOffset,
     spineTitle: spineTitle ?? this.spineTitle,
+    spineCrop: clearSpineCrop ? null : (spineCrop ?? this.spineCrop),
+    spineTurns: spineTurns ?? this.spineTurns,
+    spineAspect: clearSpineCrop ? null : (spineAspect ?? this.spineAspect),
   );
 
   /// Обложка как в файле книги, корешок не трогаем.
@@ -199,6 +218,9 @@ final class BookLook {
     spinePicture: spinePicture,
     spineOffset: spineOffset,
     spineTitle: spineTitle,
+    spineCrop: spineCrop,
+    spineTurns: spineTurns,
+    spineAspect: spineAspect,
   );
 
   /// Корешок как был, обложку не трогаем.
@@ -233,6 +255,9 @@ final class BookLook {
     'spinePic': ?spinePicture,
     if (spineOffset != .5) 'so': spineOffset,
     if (!spineTitle) 'spineTitle': false,
+    'crop': ?spineCrop,
+    if (spineTurns != 0) 'turns': spineTurns,
+    'aspect': ?spineAspect,
   };
 
   static BookLook fromJson(Map<dynamic, dynamic> j) {
@@ -256,6 +281,11 @@ final class BookLook {
       spinePicture: j['spinePic'] as String?,
       spineOffset: d('so') ?? .5,
       spineTitle: j['spineTitle'] as bool? ?? true,
+      spineCrop: (j['crop'] as List?)?.length == 4
+          ? [for (final v in j['crop'] as List) (v as num).toDouble()]
+          : null,
+      spineTurns: (j['turns'] as num?)?.toInt() ?? 0,
+      spineAspect: d('aspect'),
     );
   }
 
@@ -279,7 +309,18 @@ final class BookLook {
       other.spineHeight == spineHeight &&
       other.spinePicture == spinePicture &&
       other.spineOffset == spineOffset &&
-      other.spineTitle == spineTitle;
+      other.spineTitle == spineTitle &&
+      _sameCrop(other.spineCrop, spineCrop) &&
+      other.spineTurns == spineTurns &&
+      other.spineAspect == spineAspect;
+
+  static bool _sameCrop(List<double>? a, List<double>? b) {
+    if (a == null || b == null) return a == b;
+    for (var i = 0; i < 4; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   @override
   int get hashCode => Object.hashAll([
@@ -301,5 +342,8 @@ final class BookLook {
     spinePicture,
     spineOffset,
     spineTitle,
+    ...?spineCrop,
+    spineTurns,
+    spineAspect,
   ]);
 }
