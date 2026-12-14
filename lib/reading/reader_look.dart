@@ -170,6 +170,21 @@ class ReaderLook extends ChangeNotifier {
 
   void resetWidth() => width = .5;
 
+  /// Перечитать настройки: пришли с другого устройства.
+  void reload() {
+    _theme = PageTheme.byName(_prefs.getString(_themeKey));
+    _font = PageFont.byName(_prefs.getString(_fontKey));
+    _size = (_prefs.getDouble(_sizeKey) ?? defaultSize).clamp(minSize, maxSize);
+    _density = PageDensity.byName(_prefs.getString(_densityKey));
+    _justify = _prefs.getBool(_justifyKey) ?? true;
+    _width = (_prefs.getDouble(_widthKey) ?? .5).clamp(0.0, 1.0);
+    _light = (_prefs.getDouble(_lightKey) ?? 0).clamp(-1.0, 1.0);
+    notifyListeners();
+  }
+
+  /// Вид уже открывали: тогда его надо перечитать после синхронизации.
+  static ReaderLook? existing(Prefs prefs) => _cache[prefs];
+
   TextStyle get textStyle => TextStyle(
     fontFamily: _font.family,
     fontSize: _size,

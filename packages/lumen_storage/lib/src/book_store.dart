@@ -45,6 +45,10 @@ abstract interface class BookStore {
 
   /// Минуты чтения по дням.
   Future<ReadingDays> readingDays();
+
+  /// Записать секунды дня [day] (`ГГГГ-ММ-ДД`) целиком: синхронизация складывает
+  /// минуты всех устройств.
+  Future<void> setReadingSeconds(String day, int seconds);
 }
 
 /// Книги в памяти: для тестов и пока нет базы.
@@ -150,6 +154,15 @@ final class MemoryBookStore implements BookStore {
 
   @override
   Future<ReadingDays> readingDays() async => ReadingDays({..._days});
+
+  @override
+  Future<void> setReadingSeconds(String day, int seconds) async {
+    if (seconds <= 0) {
+      _days.remove(day);
+    } else {
+      _days[day] = seconds;
+    }
+  }
 
   @override
   Future<ReadingProgress> progress(String bookId) async =>

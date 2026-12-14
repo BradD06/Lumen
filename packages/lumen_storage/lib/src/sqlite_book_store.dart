@@ -572,6 +572,19 @@ final class SqliteBookStore implements BookStore {
       row['day'] as String: row['seconds'] as int,
   });
 
+  @override
+  Future<void> setReadingSeconds(String day, int seconds) async {
+    if (seconds <= 0) {
+      _db.execute('DELETE FROM reading_day WHERE day = ?', [day]);
+      return;
+    }
+    _db.execute(
+      '''INSERT INTO reading_day (day, seconds) VALUES (?, ?)
+         ON CONFLICT(day) DO UPDATE SET seconds = excluded.seconds''',
+      [day, seconds],
+    );
+  }
+
   void close() {
     _changes.close();
     _shelfChanges.close();
