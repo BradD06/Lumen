@@ -18,12 +18,12 @@
 
 ---
 
-Lumen turns the text books you already have into audiobooks. Add an EPUB, FB2, PDF or plain text file, or pick a ready book from the catalog, and one narrator reads the whole book with a neural voice (Qwen3-TTS from [lumen-voice-server](https://github.com/BradD06/lumen-voice-server)). There are no separate voices per character: the narrator tells them apart by intonation, the way a good reader does. Calm background music can play quietly under the voice.
+Lumen turns the text books you already have into audiobooks. Add an EPUB, FB2, PDF or plain text file, or pick a ready book from the catalog, and one narrator reads the whole book with a neural voice (Qwen3-TTS from [lumen-voice-server](https://github.com/BradD06/lumen-voice-server)). There are no separate voices per character: the narrator tells them apart by intonation, the way a good reader does. Calm background music can play quietly under the voice. You can also simply read: page by page, like an e-reader, with your place shared between reading and listening.
 
-The app looks and feels like a music player: the book spins as a vinyl record while it is read, the text scrolls like song lyrics with the spoken word lit in amber, and a mini-player follows you around the app.
+The app looks and feels like a music player: the book spins as a vinyl record while it is read, the text scrolls like song lyrics with the spoken word lit in amber, and a mini-player follows you around the app. Your books stand on shelves you build and decorate yourself, and a daily reading goal keeps the habit going. Everything syncs between your devices through your own Google account.
 
 <p align="center">
-  <img src="docs/screenshots/phone-home.png" width="250" alt="Home: the book that is playing, recently added books and the mini-player above the island">
+  <img src="docs/screenshots/phone-home.png" width="250" alt="Home: the book that is playing, the daily reading goal, your shelf and the mini-player above the island">
   &nbsp;
   <img src="docs/screenshots/phone-player.png" width="250" alt="Full-screen player: the book cover as the label of a spinning vinyl record">
   &nbsp;
@@ -43,11 +43,33 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 - Keeps playing in the background and on the lock screen, with cover and controls there and on headphones.
 - When the server can't be reached, Lumen says plainly which it is (server not responding, no internet, wrong key), keeps waiting for about a minute, then reads with the device's own voice until the server is back.
 
+### 📖 Reading and shelves
+- **Read page by page.** Nothing on screen but the text and a faint chapter and page line. Tap the edges (or use the arrow keys and Space) to turn pages. A tap in the middle brings up one glass row: close, chapters, font and size, theme, page width, search and «listen from here». Each setting opens a small card with its own reset: Literata, PT Serif or Onest, size, lines per page, justified or left; themes Paper · Dusk · Graphite · Ink with a warmer / dimmer light. On a wide screen it is a two-page spread. Reading and listening share one place in the book, and each book reopens the way you last used it.
+- **Your own shelves.** In the library, Shelves · Books. A shelf is drawn like a real one: spines in the cover's color with the title running up, books you can turn cover-out, a wooden plank under each row. Make a shelf with a name and wood, pick books, or let it fill itself with finished books. A book can stand on several shelves.
+- **Decorate them**: a plant, lamp, candle, bookend, cat, globe, picture, hourglass, and a garland in winter. Drag things into place, pick the wood (walnut, oak, graphite, glass), the wall color and a warm light. New items unlock as you keep reading day after day.
+- **Daily goal** on Home: an amber ring with today's minutes out of 30, your streak and the week as dots, plus your favourite shelf. Minutes count both while you read pages and while the voice reads.
+
+<p align="center">
+  <img src="docs/screenshots/phone-pages.png" width="250" alt="Reading page by page with the glass settings row at the bottom">
+  &nbsp;
+  <img src="docs/screenshots/phone-shelf.png" width="250" alt="A decorated shelf: books, a plant, a cat, a lamp and a garland on a walnut plank">
+  &nbsp;
+  <img src="docs/screenshots/phone-shelves.png" width="250" alt="Library with the Shelves tab: your shelves and «New shelf»">
+</p>
+
+### 🔄 Sync between devices
+- Sign in with Google in Profile → Devices → Sync. Your place in every book, the books themselves with their chapters, covers and pictures, your shelves and decorations, reading minutes and streak, and settings (voice, speed, music, text look) are the same on every device.
+- Free and without a Lumen account: the data lives in a hidden Lumen folder in your own Google Drive. Lumen syncs on start, when it goes to the background and back, every 5 minutes and after changes. Sign in with Apple ID is prepared and comes later.
+
+<p align="center">
+  <img src="docs/screenshots/phone-sync.png" width="250" alt="Sync: sign in with Google, Apple ID coming soon">
+</p>
+
 ### 📚 Books, catalog and library
 - **Catalog**: books narrated in advance on the voice server, on shelves by category. Each book shows how many chapters are ready; ready chapters play the recorded sound, so they work without the server once downloaded.
 - **Add your own book**: EPUB, FB2 (also zipped), PDF with text and TXT, or paste a story from the clipboard. On a computer, just drop the file into the window. Lumen splits it into chapters, drops footnotes, page numbers and running headers, joins lines back into paragraphs and reads Russian encodings (Windows-1251, KOI8-R) correctly. Illustrations from EPUB and FB2 stay in the text, in color.
-- **Library** in the Apple Music manner: search by title or author, Books · Authors · Finished, and a grid of recently added covers. Books without a cover get a colored one with their title.
-- A book opens straight into its text, at the exact paragraph where you stopped: the cover grows to the centre of the screen, then the text appears.
+- **Library** in the Apple Music manner: Shelves · Books, search by title or author, Books · Authors · Finished, and a grid of recently added covers. Books without a cover get a colored one with their title.
+- A book opens straight into its text, at the exact paragraph where you stopped: the cover grows to the centre of the screen, then the text appears. The book menu offers Read, Listen and «Put on a shelf».
 
 <p align="center">
   <img src="docs/screenshots/phone-catalog.png" width="250" alt="Catalog: books narrated in advance on the server">
@@ -69,10 +91,13 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 - Details: [docs/DESIGN.md](docs/DESIGN.md) (in Russian).
 
 <p align="center">
+  <img src="docs/screenshots/desktop-pages.png" width="820" alt="Reading on a wide screen: a two-page spread with the glass settings row">
+</p>
+<p align="center">
   <img src="docs/screenshots/desktop-player.png" width="820" alt="The player on a wide screen: the record on the left, the sentence being read and the controls on the right">
 </p>
 <p align="center">
-  <img src="docs/screenshots/desktop-home.png" width="820" alt="Home on a wide screen with the mini-player above the island">
+  <img src="docs/screenshots/desktop-home.png" width="820" alt="Home on a wide screen: what is playing, the daily goal, your shelf and the mini-player above the island">
 </p>
 
 ## Roadmap
@@ -96,18 +121,19 @@ The voice comes from [lumen-voice-server](https://github.com/BradD06/lumen-voice
 ## Project structure
 
 ```
-lib/                  screens: shell, island and mini-player, home, catalog, library, book text, full player, voices, theme
+lib/                  screens: shell, island and mini-player, home, catalog, library, shelves, book text, page reader, full player, voices, sync, theme
 packages/
-  lumen_core/         models and pure logic: Book, Chapter, Line (speaker + emotion), places in text
+  lumen_core/         models and pure logic: Book, Chapter, Line (speaker + emotion), places in text, shelves, reading days
   lumen_import/       EPUB, FB2 and TXT parsers, PDF layout into chapters and paragraphs
   lumen_storage/      SQLite book store with append-only migrations
   lumen_voice/        narration core: sentences and paragraphs, voice server and catalog client, phrase cache and queue, word timing
   lumen_player/       playback: the voice and background music as two tracks
+  lumen_sync/         sync through the user's own cloud (Google Drive), without Flutter
 tool/make_icons.py    draws every app icon from one source
-docs/                 FEATURES, ROADMAP, DESIGN, PORTING (what comes from Lumen_exemple), RUNNING
+docs/                 FEATURES, ROADMAP, DESIGN, PORTING (what comes from Lumen_exemple), RUNNING, SYNC
 ```
 
-Dependencies only go downward (screens → player → voice → core, storage → core, import → core); `test/layers_test.dart` checks it. Every pull request runs formatting, analysis, tests and builds for all four platforms.
+Dependencies only go downward (screens → player → voice → core, sync → storage → core, import → core); `test/layers_test.dart` checks it. Every pull request runs formatting, analysis, tests and builds for all four platforms.
 
 ## Related
 
@@ -116,4 +142,4 @@ Dependencies only go downward (screens → player → voice → core, storage �
 
 ## Built with
 
-Flutter · Dart · SQLite · PDFium (pdfrx) · Qwen3-TTS · Onest
+Flutter · Dart · SQLite · PDFium (pdfrx) · Google Drive · Qwen3-TTS · Onest · Literata · PT Serif
