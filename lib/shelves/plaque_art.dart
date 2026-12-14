@@ -8,7 +8,7 @@ import '../theme/graphite.dart';
 double _grow(ShelfGroup g) => .75 + .7 * g.size;
 
 /// Высота таблички на полке масштаба [scale].
-double plaqueHeight(ShelfGroup g, double scale) => 22 * scale * _grow(g);
+double plaqueHeight(ShelfGroup g, double scale) => 18 * scale * _grow(g);
 
 /// Цвет таблички по умолчанию для её вида.
 Color plaqueBase(PlaqueStyle style) => switch (style) {
@@ -31,7 +31,7 @@ class Plaque extends StatelessWidget {
     final grow = _grow(group);
     final height = plaqueHeight(group, scale);
     final base = group.color == null ? plaqueBase(group.style) : Color(group.color!);
-    final font = 10.5 * scale * grow;
+    final font = 8.8 * scale * grow;
     final radius = BorderRadius.circular(
       group.style == PlaqueStyle.paper ? 2 * scale : 4 * scale * grow,
     );
@@ -119,7 +119,7 @@ class Plaque extends StatelessWidget {
       child: Container(
         height: height,
         constraints: BoxConstraints(minWidth: 40 * scale * grow),
-        padding: EdgeInsets.symmetric(horizontal: (screws ? 14 : 9) * scale * grow),
+        padding: EdgeInsets.symmetric(horizontal: (screws ? 12 : 8) * scale * grow),
         decoration: box,
         child: Stack(
           alignment: Alignment.center,
@@ -128,8 +128,8 @@ class Plaque extends StatelessWidget {
             if (screws)
               for (final side in [-1.0, 1.0])
                 Positioned(
-                  left: side < 0 ? -9 * scale * grow : null,
-                  right: side > 0 ? -9 * scale * grow : null,
+                  left: side < 0 ? -8 * scale * grow : null,
+                  right: side > 0 ? -8 * scale * grow : null,
                   child: Container(
                     width: 3.5 * scale * grow,
                     height: 3.5 * scale * grow,
