@@ -17,6 +17,7 @@ class TabPage extends StatelessWidget {
     required this.title,
     this.overline,
     this.onOverline,
+    this.trailing,
     required this.children,
   });
 
@@ -25,6 +26,9 @@ class TabPage extends StatelessWidget {
 
   /// Нажатие на подпись над заголовком («‹ Библиотека» — назад).
   final VoidCallback? onOverline;
+
+  /// Кнопка справа от заголовка (вид библиотеки).
+  final Widget? trailing;
   final List<Widget> children;
 
   /// На Mac кнопки окна лежат поверх приложения (прозрачный заголовок).
@@ -72,14 +76,21 @@ class TabPage extends StatelessWidget {
                               ),
                             ),
                     // Крупный жирный заголовок, как в Apple Music (Брэд, 02.12.2026).
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 34,
-                        height: 1.15,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.6,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 34,
+                              height: 1.15,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.6,
+                            ),
+                          ),
+                        ),
+                        ?trailing,
+                      ],
                     ),
                   ],
                 ),
