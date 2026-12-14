@@ -107,8 +107,11 @@ class ShelfArt extends StatelessWidget {
   /// Ширина вещи в ряду, как её раскладывает [Row] (в украшении — с рамкой).
   double _slotOf(ShelfThing t, BookLooks? looks) => _widthOf(t, looks) + (editing ? 9 : 0);
 
-  double _plaqueRoom(ShelfGroup g, double width) =>
-      width > 150 * scale * (.75 + .7 * g.size) ? width : 150 * scale * (.75 + .7 * g.size);
+  /// Место под табличку: не уже группы и короткой надписи, не шире полки.
+  double _plaqueRoom(ShelfGroup g, double width, double rowWidth) {
+    final least = 120 * scale * (.75 + .7 * g.size);
+    return (width > least ? width : least).clamp(0.0, rowWidth);
+  }
 
   /// Высота таблички группы.
   double _plaqueOf(ShelfGroup g) => plaqueHeight(g, scale);
@@ -148,7 +151,7 @@ class ShelfArt extends StatelessWidget {
         spacing: 30 * scale,
         children: [
           for (final (i, row) in rows.indexed)
-            _rowOf(context, row, looks, plaqued, last: i == rows.length - 1),
+            _rowOf(context, row, looks, plaqued, constraints.maxWidth, last: i == rows.length - 1),
         ],
       );
     },
@@ -172,7 +175,8 @@ class ShelfArt extends StatelessWidget {
     BuildContext context,
     List<ShelfThing> row,
     BookLooks? looks,
-    Set<String> plaqued, {
+    Set<String> plaqued,
+    double rowWidth, {
     required bool last,
   }) {
     final endIndex = row.isEmpty ? shelf.items.length : row.last.index + 1;
@@ -247,8 +251,12 @@ class ShelfArt extends StatelessWidget {
         for (final (left, width, group, first) in plaques)
           Positioned(
             // Табличка может быть шире своей группы (одна книга — длинное название).
-            left: left + width / 2 - _plaqueRoom(group, width) / 2,
-            width: _plaqueRoom(group, width),
+            // По центру группы, но не за краями полки (Брэд, 14.12.2026).
+            left: (left + width / 2 - _plaqueRoom(group, width, rowWidth) / 2).clamp(
+              0.0,
+              rowWidth - _plaqueRoom(group, width, rowWidth),
+            ),
+            width: _plaqueRoom(group, width, rowWidth),
             top: group.place == PlaquePlace.over
                 ? top - _plaqueOf(group) - 4 * scale
                 : top + _row + _plank * .45,
