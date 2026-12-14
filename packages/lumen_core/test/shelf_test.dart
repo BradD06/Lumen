@@ -104,6 +104,7 @@ void main() {
       coverPicture: 'p1.jpg',
       zoom: 1.4,
       alignX: -.2,
+      coverCrop: [.1, .2, .7, .8],
       spine: SpineBase.picture,
       binding: SpineBinding.leather,
       emboss: Emboss.gold,
@@ -116,6 +117,9 @@ void main() {
     );
     expect(BookLook.fromJson(look.toJson()), look);
     expect(look.copyWith(clearSpineCrop: true).spineCrop, isNull);
+    expect(look.copyWith(clearCoverCrop: true).coverCrop, isNull);
+    expect(look.copyWith(coverCrop: [.1, .2, .7, .9]) == look, isFalse);
+    expect(look.spineReset().coverCrop, [.1, .2, .7, .8]);
     expect(look.copyWith(clearSpineHeight: true).spineHeight, isNull);
     expect(BookLook.none.toJson(), isEmpty);
     expect(look.spineSource, 'p1.jpg');

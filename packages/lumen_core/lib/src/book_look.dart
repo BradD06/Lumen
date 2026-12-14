@@ -90,6 +90,7 @@ final class BookLook {
     this.alignY = 0,
     this.zoom = 1,
     this.titleOnPicture = true,
+    this.coverCrop,
     this.spine = SpineBase.binding,
     this.binding = SpineBinding.plain,
     this.spineColor,
@@ -121,6 +122,10 @@ final class BookLook {
 
   /// Название поверх своей картинки.
   final bool titleOnPicture;
+
+  /// Рамка своей картинки обложки: левый, верхний, правый, нижний края (0…1), в точках
+  /// картинки всегда 2:3. Есть рамка — сдвиг и увеличение не нужны; `null` — по ним.
+  final List<double>? coverCrop;
 
   final SpineBase spine;
   final SpineBinding binding;
@@ -167,6 +172,8 @@ final class BookLook {
     double? alignY,
     double? zoom,
     bool? titleOnPicture,
+    List<double>? coverCrop,
+    bool clearCoverCrop = false,
     SpineBase? spine,
     SpineBinding? binding,
     int? spineColor,
@@ -193,6 +200,7 @@ final class BookLook {
     alignY: alignY ?? this.alignY,
     zoom: zoom ?? this.zoom,
     titleOnPicture: titleOnPicture ?? this.titleOnPicture,
+    coverCrop: clearCoverCrop ? null : (coverCrop ?? this.coverCrop),
     spine: spine ?? this.spine,
     binding: binding ?? this.binding,
     spineColor: clearSpineColor ? null : (spineColor ?? this.spineColor),
@@ -234,6 +242,7 @@ final class BookLook {
     alignY: alignY,
     zoom: zoom,
     titleOnPicture: titleOnPicture,
+    coverCrop: coverCrop,
   );
 
   Map<String, Object?> toJson() => {
@@ -246,6 +255,7 @@ final class BookLook {
     if (alignY != 0) 'ay': alignY,
     if (zoom != 1) 'zoom': zoom,
     if (!titleOnPicture) 'titleOnPic': false,
+    'ccrop': ?coverCrop,
     if (spine != SpineBase.binding) 'spine': spine.name,
     if (binding != SpineBinding.plain) 'binding': binding.name,
     'spineColor': ?spineColor,
@@ -272,6 +282,7 @@ final class BookLook {
       alignY: d('ay') ?? 0,
       zoom: d('zoom') ?? 1,
       titleOnPicture: j['titleOnPic'] as bool? ?? true,
+      coverCrop: _crop(j['ccrop']),
       spine: SpineBase.byName(j['spine'] as String?),
       binding: SpineBinding.byName(j['binding'] as String?),
       spineColor: (j['spineColor'] as num?)?.toInt(),
@@ -281,9 +292,7 @@ final class BookLook {
       spinePicture: j['spinePic'] as String?,
       spineOffset: d('so') ?? .5,
       spineTitle: j['spineTitle'] as bool? ?? true,
-      spineCrop: (j['crop'] as List?)?.length == 4
-          ? [for (final v in j['crop'] as List) (v as num).toDouble()]
-          : null,
+      spineCrop: _crop(j['crop']),
       spineTurns: (j['turns'] as num?)?.toInt() ?? 0,
       spineAspect: d('aspect'),
     );
@@ -310,9 +319,13 @@ final class BookLook {
       other.spinePicture == spinePicture &&
       other.spineOffset == spineOffset &&
       other.spineTitle == spineTitle &&
+      _sameCrop(other.coverCrop, coverCrop) &&
       _sameCrop(other.spineCrop, spineCrop) &&
       other.spineTurns == spineTurns &&
       other.spineAspect == spineAspect;
+
+  static List<double>? _crop(Object? v) =>
+      v is List && v.length == 4 ? [for (final x in v) (x as num).toDouble()] : null;
 
   static bool _sameCrop(List<double>? a, List<double>? b) {
     if (a == null || b == null) return a == b;
@@ -333,6 +346,7 @@ final class BookLook {
     alignY,
     zoom,
     titleOnPicture,
+    coverCrop == null ? null : Object.hashAll(coverCrop!),
     spine,
     binding,
     spineColor,

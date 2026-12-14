@@ -100,7 +100,14 @@ class _BookLookSheetState extends State<BookLookSheet> {
     final name = await _pick();
     if (name == null) return;
     _set(
-      _look.copyWith(cover: CoverSource.picture, coverPicture: name, alignX: 0, alignY: 0, zoom: 1),
+      _look.copyWith(
+        cover: CoverSource.picture,
+        coverPicture: name,
+        alignX: 0,
+        alignY: 0,
+        zoom: 1,
+        clearCoverCrop: true,
+      ),
     );
   }
 
@@ -169,9 +176,10 @@ class _BookLookSheetState extends State<BookLookSheet> {
     if (path == null) return;
     final framed = await showGlassDialog<BookLook>(
       context,
-      maxWidth: 420,
-      maxHeight: 700,
-      builder: (_) => _FrameEditor(book: _book, look: _look, path: path),
+      maxWidth: 460,
+      maxHeight: 860,
+      builder: (_) =>
+          SpineCropEditor(book: _book, look: _look, path: path, pick: _pick, cover: true),
     );
     if (framed != null) _set(framed);
   }
@@ -273,7 +281,7 @@ class _BookLookSheetState extends State<BookLookSheet> {
       ),
       const SizedBox(height: 14),
       if (_look.cover == CoverSource.picture) ...[
-        QuietButton(label: 'Подвинуть кадр', onPressed: _frame),
+        QuietButton(label: 'Рамка обложки', onPressed: _frame),
         const SizedBox(height: 8),
         QuietButton(label: 'Выбрать другую картинку', onPressed: _busy ? null : _pickCover),
         const SizedBox(height: 8),
@@ -454,88 +462,6 @@ class _Swatches extends StatelessWidget {
   );
 }
 
-/// Кадр своей картинки: тянуть — сдвинуть, щипок или ползунок — увеличить.
-class _FrameEditor extends StatefulWidget {
-  const _FrameEditor({required this.book, required this.look, required this.path});
-
-  final Book book;
-  final BookLook look;
-  final String path;
-
-  @override
-  State<_FrameEditor> createState() => _FrameEditorState();
-}
-
-class _FrameEditorState extends State<_FrameEditor> {
-  late var _look = widget.look;
-  double _startZoom = 1;
-
-  static const _width = 240.0;
-
-  void _drag(ScaleUpdateDetails d) {
-    final zoom = (_startZoom * d.scale).clamp(1.0, 3.0);
-    // Тянем картинку вправо — видна её левая часть.
-    final dx = -d.focalPointDelta.dx / (_width / 2) / zoom;
-    final dy = -d.focalPointDelta.dy / (_width * 1.5 / 2) / zoom;
-    setState(
-      () => _look = _look.copyWith(
-        zoom: zoom,
-        alignX: (_look.alignX + dx).clamp(-1.0, 1.0),
-        alignY: (_look.alignY + dy).clamp(-1.0, 1.0),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
-      children: [
-        const Text('Кадр обложки', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-        const Text(
-          'Двигайте картинку пальцем или мышью, увеличьте ползунком.',
-          style: TextStyle(fontSize: 13, color: Graphite.textMuted),
-        ),
-        Center(
-          child: GestureDetector(
-            onScaleStart: (_) => _startZoom = _look.zoom,
-            onScaleUpdate: _drag,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.move,
-              child: SizedBox(
-                width: _width,
-                child: BookCover(book: widget.book, look: _look, radius: 8, titleSize: 15),
-              ),
-            ),
-          ),
-        ),
-        ThickSlider(
-          value: (_look.zoom - 1) / 2,
-          label: 'Увеличение',
-          onChanged: (v) => setState(() => _look = _look.copyWith(zoom: 1 + 2 * v)),
-        ),
-        Row(
-          spacing: 10,
-          children: [
-            Expanded(
-              child: OutlineButton(label: 'Отмена', onPressed: () => Navigator.of(context).pop()),
-            ),
-            Expanded(
-              child: AccentButton(
-                label: 'Готово',
-                onPressed: () => Navigator.of(context).pop(_look),
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-}
-
 /// Картинка для обложки или корешка: не больше 1400 точек по длинной стороне, JPEG.
 /// `null` — файл не картинка.
 Future<Uint8List?> shrinkPicture(Uint8List bytes) => Isolate.run(() {
@@ -587,11 +513,15 @@ class SpineCropEditor extends StatefulWidget {
     required this.look,
     required this.path,
     required this.pick,
+    this.cover = false,
   });
 
   final Book book;
   final BookLook look;
   final String path;
+
+  /// Рамка обложки (всегда 2:3, без поворота); иначе — корешка.
+  final bool cover;
 
   /// Выбрать другую картинку; вернёт её имя.
   final Future<String?> Function() pick;
@@ -612,7 +542,7 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
   @override
   void initState() {
     super.initState();
-    _crop = [...?widget.look.spineCrop];
+    _crop = [...?(widget.cover ? widget.look.coverCrop : widget.look.spineCrop)];
     _load();
   }
 
@@ -634,17 +564,26 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
   /// Картинка с поворотом (её ширина и высота в точках).
   Size get _turned {
     final p = _picture!;
-    return _look.spineTurns.isOdd ? Size(p.height, p.width) : p;
+    return !widget.cover && _look.spineTurns.isOdd ? Size(p.height, p.width) : p;
   }
+
+  int get _turns => widget.cover ? 0 : _look.spineTurns;
 
   /// Узкая полоса посередине во всю высоту: как обычный корешок.
   List<double> _defaultCrop() {
     final t = _turned;
+    if (widget.cover) {
+      // Самая большая рамка 2:3 посередине.
+      final w = math.min(1.0, t.height / 1.5 / t.width);
+      final h = math.min(1.0, w * t.width * 1.5 / t.height);
+      return [.5 - w / 2, .5 - h / 2, .5 + w / 2, .5 + h / 2];
+    }
     final w = (t.height * .96 * .14 / t.width).clamp(.04, 1.0);
     return [.5 - w / 2, .02, .5 + w / 2, .98];
   }
 
   BookLook get _result {
+    if (widget.cover) return _look.copyWith(coverCrop: [..._crop]);
     final t = _turned;
     final aspect = (_crop[2] - _crop[0]) * t.width / ((_crop[3] - _crop[1]) * t.height);
     return _look.copyWith(spineCrop: [..._crop], spineAspect: aspect);
@@ -695,7 +634,50 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
         c[2] = c[0] + w;
         c[3] = c[1] + h;
     }
-    setState(() => _crop = c);
+    setState(() => _crop = widget.cover ? _keep23(c, grab) : c);
+  }
+
+  /// Рамка обложки остаётся 2:3 в точках картинки: тянули бок — высота следом,
+  /// верх или низ — ширина; середина на месте, рамка не выходит за картинку.
+  List<double> _keep23(List<double> c, _Grab grab) {
+    final t = _turned;
+    if (grab == _Grab.move) return c;
+    final byWidth = grab == _Grab.left || grab == _Grab.right;
+    final wPx = byWidth ? (c[2] - c[0]) * t.width : (c[3] - c[1]) * t.height / 1.5;
+    return _sized(wPx, Offset((c[0] + c[2]) / 2, (c[1] + c[3]) / 2));
+  }
+
+  /// Рамка шириной [wPx] точек картинки (у обложки высота 1,5 ширины) вокруг [center].
+  List<double> _sized(double wPx, Offset center, [double? hPx]) {
+    final t = _turned;
+    var w = wPx / t.width;
+    var h = (hPx ?? wPx * 1.5) / t.height;
+    // Больше картинки нельзя; у обложки уменьшаем обе стороны вместе.
+    final k = math.min(1.0, math.min(1 / w, 1 / h));
+    if (widget.cover) {
+      w *= k;
+      h *= k;
+    } else {
+      w = math.min(w, 1.0);
+      h = math.min(h, 1.0);
+    }
+    final minW = 8 / t.width;
+    final minH = 12 / t.height;
+    w = math.max(w, minW);
+    h = math.max(h, minH);
+    final l = (center.dx - w / 2).clamp(0.0, 1 - w);
+    final top = (center.dy - h / 2).clamp(0.0, 1 - h);
+    return [l, top, l + w, top + h];
+  }
+
+  /// Размер рамки, введённый числами (в точках картинки).
+  void _typed({double? width, double? height}) {
+    final t = _turned;
+    final c = _crop;
+    final center = Offset((c[0] + c[2]) / 2, (c[1] + c[3]) / 2);
+    final w = width ?? (widget.cover ? height! / 1.5 : (c[2] - c[0]) * t.width);
+    final h = widget.cover ? null : (height ?? (c[3] - c[1]) * t.height);
+    setState(() => _crop = _sized(w, center, h));
   }
 
   void _turn() {
@@ -712,7 +694,9 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
     final path = LibraryScope.of(context).store.picturePath(name);
     if (path == null) return;
     setState(() {
-      _look = _look.copyWith(spinePicture: name, spineTurns: 0);
+      _look = widget.cover
+          ? _look.copyWith(coverPicture: name)
+          : _look.copyWith(spinePicture: name, spineTurns: 0);
       _path = path;
       _picture = null;
       _crop = [];
@@ -728,26 +712,41 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        const Text('Корешок', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        Text(
+          widget.cover ? 'Обложка' : 'Корешок',
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+        ),
         Flexible(
           child: SizedBox(height: 360, child: _picture == null ? const SizedBox() : _frame()),
         ),
         Row(
           spacing: 12,
           children: [
-            if (_picture != null && _crop.length == 4) _miniShelf(),
-            const Expanded(
+            if (_picture != null && _crop.length == 4) widget.cover ? _miniCover() : _miniShelf(),
+            Expanded(
               child: Text(
-                'Потяните края рамки: бока — толщина корешка, верх и низ — высота. '
-                'Рамку можно двигать целиком.',
-                style: TextStyle(fontSize: 13, color: Graphite.textMuted),
+                widget.cover
+                    ? 'Потяните край рамки или двигайте её целиком. '
+                          'Рамка всегда в пропорции обложки 2:3.'
+                    : 'Потяните края рамки: бока — толщина корешка, верх и низ — высота. '
+                          'Рамку можно двигать целиком.',
+                style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
               ),
             ),
           ],
         ),
-        const Text('Высота на полке', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
-        HeightChoice(look: _look, onChanged: (l) => setState(() => _look = l)),
-        QuietButton(label: 'Повернуть картинку', onPressed: _turn),
+        if (_picture != null && _crop.length == 4)
+          _SizeFields(
+            width: ((_crop[2] - _crop[0]) * _turned.width).round(),
+            height: ((_crop[3] - _crop[1]) * _turned.height).round(),
+            onWidth: (v) => _typed(width: v.toDouble()),
+            onHeight: (v) => _typed(height: v.toDouble()),
+          ),
+        if (!widget.cover) ...[
+          const Text('Высота на полке', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+          HeightChoice(look: _look, onChanged: (l) => setState(() => _look = l)),
+          QuietButton(label: 'Повернуть картинку', onPressed: _turn),
+        ],
         QuietButton(label: 'Другая картинка', onPressed: _other),
         Row(
           spacing: 10,
@@ -791,7 +790,7 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
               children: [
                 Positioned.fill(
                   child: RotatedBox(
-                    quarterTurns: _look.spineTurns,
+                    quarterTurns: _turns,
                     child: Image.file(File(_path), fit: BoxFit.fill, cacheHeight: 1200),
                   ),
                 ),
@@ -832,6 +831,17 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
         ),
       );
     },
+  );
+
+  /// Обложка с этой рамкой — какой она будет.
+  Widget _miniCover() => SizedBox(
+    width: 96,
+    child: BookCover(
+      book: widget.book,
+      look: _result.copyWith(cover: CoverSource.picture, coverPicture: _look.coverPicture),
+      radius: 8,
+      titleSize: 9,
+    ),
   );
 
   /// Корешок среди соседей на кусочке полки — каким он встанет.
@@ -896,4 +906,101 @@ class _Shade extends CustomPainter {
 
   @override
   bool shouldRepaint(_Shade old) => old.hole != hole;
+}
+
+/// Размер рамки числами: ширина × высота в точках картинки. Новое число применяется
+/// по «Готово» на клавиатуре или когда поле теряет фокус.
+class _SizeFields extends StatefulWidget {
+  const _SizeFields({
+    required this.width,
+    required this.height,
+    required this.onWidth,
+    required this.onHeight,
+  });
+
+  final int width;
+  final int height;
+  final ValueChanged<int> onWidth;
+  final ValueChanged<int> onHeight;
+
+  @override
+  State<_SizeFields> createState() => _SizeFieldsState();
+}
+
+class _SizeFieldsState extends State<_SizeFields> {
+  final _w = TextEditingController();
+  final _h = TextEditingController();
+  final _wFocus = FocusNode();
+  final _hFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _wFocus.addListener(() => _left(_wFocus, _w, widget.onWidth));
+    _hFocus.addListener(() => _left(_hFocus, _h, widget.onHeight));
+  }
+
+  @override
+  void dispose() {
+    _w.dispose();
+    _h.dispose();
+    _wFocus.dispose();
+    _hFocus.dispose();
+    super.dispose();
+  }
+
+  void _left(FocusNode focus, TextEditingController c, ValueChanged<int> done) {
+    if (!focus.hasFocus) _apply(c, done);
+  }
+
+  void _apply(TextEditingController c, ValueChanged<int> done) {
+    final v = int.tryParse(c.text.trim());
+    if (v != null && v > 0) done(v);
+  }
+
+  Widget _field(String label, TextEditingController c, FocusNode f, ValueChanged<int> done) =>
+      SizedBox(
+        width: 74,
+        child: Glass(
+          radius: 12,
+          shadow: false,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: TextField(
+            controller: c,
+            focusNode: f,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.center,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onSubmitted: (_) => _apply(c, done),
+            style: const TextStyle(fontSize: 15, color: Graphite.text),
+            cursorColor: Graphite.text,
+            decoration: InputDecoration(
+              isCollapsed: true,
+              border: InputBorder.none,
+              semanticCounterText: label,
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    // Пока поле не в фокусе, в нём текущий размер рамки.
+    if (!_wFocus.hasFocus) _w.text = '${widget.width}';
+    if (!_hFocus.hasFocus) _h.text = '${widget.height}';
+    return Row(
+      spacing: 6,
+      children: [
+        const Expanded(
+          child: Text('Размер рамки', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+        ),
+        ...[
+          Semantics(label: 'Ширина рамки', child: _field('Ширина', _w, _wFocus, widget.onWidth)),
+          const Text('×', style: TextStyle(fontSize: 15, color: Graphite.textMuted)),
+          Semantics(label: 'Высота рамки', child: _field('Высота', _h, _hFocus, widget.onHeight)),
+          const Text('точек', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+        ],
+      ],
+    );
+  }
 }
