@@ -56,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final search = tester.getRect(find.byType(TextField));
-    final rows = tester.getRect(find.text('Книги'));
+    final rows = tester.getRect(find.text('Книги').last);
     // Поле 46 pt, текст в нём по центру: от текста до строк разделов — обычный зазор.
     expect(rows.top - search.bottom, lessThan(50));
   });

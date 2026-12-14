@@ -1,0 +1,513 @@
+import 'package:flutter/services.dart';
+import 'package:lumen_core/lumen_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../library/library_scope.dart';
+import '../library/widgets.dart';
+import '../reading/reader_controls.dart' show Segments;
+import '../screens/book_screen.dart' show BookMode;
+import '../screens/tab_page.dart';
+import '../shell/profile_button.dart';
+import '../theme/glass.dart';
+import '../theme/graphite.dart';
+import 'decor_art.dart';
+import 'shelf_art.dart';
+import 'shelf_sheets.dart';
+import 'shelves_data.dart';
+
+/// Одна полка: стена своего цвета, полка с книгами и предметами.
+/// «Украсить» — рамки у вещей, перетаскивание, шторка с предметами и видом полки.
+class ShelfScreen extends StatefulWidget {
+  const ShelfScreen({super.key, required this.shelfId});
+
+  final String shelfId;
+
+  @override
+  State<ShelfScreen> createState() => _ShelfScreenState();
+}
+
+class _ShelfScreenState extends State<ShelfScreen> {
+  var _decorating = false;
+  var _tab = 0;
+  String? _lifted;
+  Future<ReadingDays>? _days;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _days ??= LibraryScope.of(context).store.readingDays();
+  }
+
+  Future<void> _save(Shelf shelf) => LibraryScope.of(context).store.saveShelf(shelf);
+
+  Future<void> _bookMenu(ShelvesData data, Shelf shelf, ShelfThing thing, Rect rect) async {
+    final book = thing.book!;
+    setState(() => _lifted = book.id);
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      color: const Color(0xF2202028),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
+      items: [
+        _item(
+          'read',
+          'Читать',
+          'M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z',
+        ),
+        _item('listen', 'Слушать', 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z'),
+        _item(
+          'turn',
+          thing.item.front ? 'Поставить корешком' : 'Повернуть обложкой',
+          'M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5',
+        ),
+        if (shelf.rule == null) _item('remove', 'Убрать с полки', Icons24.trash),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _lifted = null);
+    switch (choice) {
+      case 'read':
+        openBookFrom(context, book, BookMode.read);
+      case 'listen':
+        openBookFrom(context, book, BookMode.listen);
+      case 'turn':
+        _turn(data, shelf, thing.index);
+      case 'remove':
+        await _save(shelf.withoutBook(book.id));
+    }
+  }
+
+  static PopupMenuItem<String> _item(String value, String label, String icon) => PopupMenuItem(
+    value: value,
+    child: Row(
+      spacing: 24,
+      children: [
+        Expanded(child: Text(label, style: const TextStyle(fontSize: 16))),
+        LineIcon(icon, size: 18),
+      ],
+    ),
+  );
+
+  void _turn(ShelvesData data, Shelf shelf, int index) {
+    final items = [...data.settled(shelf).items];
+    items[index] = items[index].turned();
+    _save(shelf.copyWith(items: items));
+  }
+
+  void _remove(ShelvesData data, Shelf shelf, int index) {
+    final items = [...data.settled(shelf).items]..removeAt(index);
+    _save(shelf.copyWith(items: items));
+  }
+
+  void _addDecor(ShelvesData data, Shelf shelf, Decor decor, [int? at]) {
+    HapticFeedback.selectionClick();
+    final items = [...data.settled(shelf).items];
+    items.insert((at ?? items.length).clamp(0, items.length), ShelfItem.decor(decor));
+    _save(shelf.copyWith(items: items));
+  }
+
+  Future<void> _addBooks(ShelvesData data, Shelf shelf) async {
+    final all = data.books.values.toList();
+    final picked = await pickBooks(context, all, shelf.bookIds.toSet());
+    if (picked == null) return;
+    var next = shelf;
+    for (final id in shelf.bookIds) {
+      if (!picked.contains(id)) next = next.withoutBook(id);
+    }
+    for (final b in all) {
+      if (picked.contains(b.id)) next = next.withBook(b.id);
+    }
+    await _save(next);
+  }
+
+  Future<void> _more(Shelf shelf, Offset at) async {
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      color: const Color(0xF2202028),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        _item('rename', 'Переименовать', 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4'),
+        _item('delete', 'Удалить полку', Icons24.trash),
+      ],
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case 'rename':
+        final name = await askShelfName(context, shelf.name);
+        if (name != null) await _save(shelf.copyWith(name: name));
+      case 'delete':
+        final ok = await confirm(
+          context,
+          title: 'Удалить полку?',
+          text: 'Полка «${shelf.name}» пропадёт, а книги останутся в библиотеке.',
+          action: 'Удалить',
+        );
+        if (!ok || !mounted) return;
+        final store = LibraryScope.of(context).store;
+        Navigator.of(context).pop();
+        await store.deleteShelf(shelf.id);
+    }
+  }
+
+  Future<void> _setOnHome(ShelvesData data, Shelf shelf, bool on) async {
+    // На главной — одна полка.
+    for (final s in data.shelves) {
+      if (s.id != shelf.id && s.onHome && on) await _save(s.copyWith(onHome: false));
+    }
+    await _save(shelf.copyWith(onHome: on));
+  }
+
+  @override
+  Widget build(BuildContext context) => ShelvesBuilder(
+    builder: (context, data) {
+      final shelf = data.byId(widget.shelfId);
+      if (shelf == null) return const ColoredBox(color: Graphite.background);
+      final things = data.thingsOf(shelf);
+      final media = MediaQuery.of(context);
+      final top = media.padding.top + TabPage.windowBar + ProfileButton.top;
+      final count = things.where((t) => t.item.isBook).length;
+      return ColoredBox(
+        color: wallOf(shelf.wall),
+        child: Stack(
+          children: [
+            ListView(
+              padding: EdgeInsets.fromLTRB(20, top + 64, 20, _decorating ? 340 : 0),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1100),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 18,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 4,
+                          children: [
+                            Text(
+                              shelf.name,
+                              style: const TextStyle(
+                                fontSize: 34,
+                                height: 1.15,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.6,
+                              ),
+                            ),
+                            Text(
+                              [
+                                '$count ${books(count)}',
+                                shelf.wood.title,
+                                if (shelf.rule != null) 'собирается сама',
+                              ].join(' · '),
+                              style: const TextStyle(fontSize: 14, color: Graphite.textMuted),
+                            ),
+                          ],
+                        ),
+                        if (!_decorating)
+                          Row(
+                            spacing: 10,
+                            children: [
+                              if (shelf.rule == null)
+                                Expanded(
+                                  child: AccentButton(
+                                    label: 'Добавить',
+                                    onPressed: () => _addBooks(data, shelf),
+                                  ),
+                                ),
+                              Expanded(
+                                child: QuietButton(
+                                  label: 'Украсить',
+                                  onPressed: () => setState(() => _decorating = true),
+                                ),
+                              ),
+                            ],
+                          ),
+                        const SizedBox(height: 18),
+                        if (things.isEmpty && !_decorating)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              shelf.rule == null
+                                  ? 'Полка пустая. Добавьте книги или поставьте предметы.'
+                                  : 'Здесь появятся книги, которые вы дочитаете или дослушаете.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Graphite.textMuted),
+                            ),
+                          ),
+                        ShelfArt(
+                          shelf: shelf,
+                          things: things,
+                          finished: data.finished,
+                          editing: _decorating,
+                          lifted: _lifted,
+                          onBook: (book, rect) => _bookMenu(
+                            data,
+                            shelf,
+                            things.firstWhere((t) => t.book?.id == book.id),
+                            rect,
+                          ),
+                          onRemove: (i) => _remove(data, shelf, i),
+                          onTurn: (i) => _turn(data, shelf, i),
+                          onMove: (from, to) => _save(data.settled(shelf).moved(from, to)),
+                          onDropDecor: (d, at) => _addDecor(data, shelf, d, at),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (!_decorating) const BottomRoom(),
+              ],
+            ),
+            Positioned(
+              top: top,
+              left: 16,
+              child: GlassIconButton(
+                icon: Icons24.back,
+                label: 'Назад',
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ),
+            Positioned(
+              top: top,
+              right: 16,
+              child: _decorating
+                  ? SizedBox(
+                      height: 44,
+                      child: AccentButton(
+                        label: 'Готово',
+                        onPressed: () => setState(() => _decorating = false),
+                      ),
+                    )
+                  : Builder(
+                      builder: (context) => GlassIconButton(
+                        icon: Icons24.more,
+                        label: 'Ещё',
+                        onPressed: () {
+                          final box = context.findRenderObject()! as RenderBox;
+                          _more(shelf, box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+                        },
+                      ),
+                    ),
+            ),
+            if (_decorating)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _DecorSheet(
+                  tab: _tab,
+                  onTab: (t) => setState(() => _tab = t),
+                  shelf: shelf,
+                  days: _days,
+                  onDecor: (d) => _addDecor(data, shelf, d),
+                  onShelf: _save,
+                  onHome: (on) => _setOnHome(data, shelf, on),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// Шторка «Украсить»: «Предметы» (новые открываются за дни чтения) и «Полка» (вид).
+class _DecorSheet extends StatelessWidget {
+  const _DecorSheet({
+    required this.tab,
+    required this.onTab,
+    required this.shelf,
+    required this.days,
+    required this.onDecor,
+    required this.onShelf,
+    required this.onHome,
+  });
+
+  final int tab;
+  final ValueChanged<int> onTab;
+  final Shelf shelf;
+  final Future<ReadingDays>? days;
+  final ValueChanged<Decor> onDecor;
+  final ValueChanged<Shelf> onShelf;
+  final ValueChanged<bool> onHome;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: GlassPanel(
+          radius: 26,
+          padding: EdgeInsets.fromLTRB(18, 14, 18, bottom + 14),
+          child: SizedBox(
+            height: 290,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: [
+                Segments<int>(
+                  values: const [(0, 'Предметы'), (1, 'Полка')],
+                  value: tab,
+                  onChanged: onTab,
+                ),
+                Expanded(child: tab == 0 ? _items() : _look()),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _items() => FutureBuilder<ReadingDays>(
+    future: days,
+    builder: (context, snap) {
+      final total = snap.data?.total ?? 0;
+      final today = DateTime.now();
+      return ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final d in Decor.values)
+                if (!d.seasonal || d.available(readingDays: total, today: today))
+                  _DecorTile(
+                    decor: d,
+                    open: d.available(readingDays: total, today: today),
+                    left: d.unlockDays - total,
+                    onTap: () => onDecor(d),
+                  ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Нажмите на предмет — он встанет в конец полки, или перетащите его на нужное место. '
+            'Новые предметы открываются за дни, когда вы читали или слушали.',
+            style: TextStyle(fontSize: 12, color: Graphite.textMuted),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _look() => ListView(
+    padding: EdgeInsets.zero,
+    children: [
+      const Text('Дерево', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+      const SizedBox(height: 8),
+      Segments<ShelfWood>(
+        values: [for (final w in ShelfWood.values) (w, w.title)],
+        value: shelf.wood,
+        onChanged: (w) => onShelf(shelf.copyWith(wood: w)),
+      ),
+      const SizedBox(height: 16),
+      const Text('Стена', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+      const SizedBox(height: 8),
+      Row(
+        spacing: 12,
+        children: [
+          for (final w in ShelfWall.values)
+            Tooltip(
+              message: w.title,
+              child: Semantics(
+                button: true,
+                selected: w == shelf.wall,
+                label: 'Стена: ${w.title}',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () => onShelf(shelf.copyWith(wall: w)),
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: wallOf(w),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: w == shelf.wall ? Graphite.accent : Graphite.glassBorder,
+                        width: w == shelf.wall ? 2.5 : 1,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      SwitchRow(
+        label: 'Подсветка',
+        value: shelf.lit,
+        onChanged: (v) => onShelf(shelf.copyWith(lit: v)),
+      ),
+      SwitchRow(label: 'Показывать на главной', value: shelf.onHome, onChanged: onHome),
+      SwitchRow(
+        label: 'Собирать сама: дочитанные',
+        value: shelf.rule == ShelfRule.finished,
+        onChanged: (v) =>
+            onShelf(v ? shelf.copyWith(rule: ShelfRule.finished) : shelf.copyWith(clearRule: true)),
+      ),
+    ],
+  );
+}
+
+class _DecorTile extends StatelessWidget {
+  const _DecorTile({
+    required this.decor,
+    required this.open,
+    required this.left,
+    required this.onTap,
+  });
+
+  final Decor decor;
+  final bool open;
+  final int left;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tile = Container(
+      width: 92,
+      height: 112,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Graphite.glassFill,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Graphite.glassBorder),
+      ),
+      child: Column(
+        spacing: 6,
+        children: [
+          Expanded(
+            child: Opacity(
+              opacity: open ? 1 : .3,
+              child: FittedBox(child: DecorPicture(decor: decor, scale: .7)),
+            ),
+          ),
+          Text(
+            open ? decor.title : 'через $left дн.',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: open ? Graphite.text : Graphite.textFaint),
+          ),
+        ],
+      ),
+    );
+    return Semantics(
+      button: open,
+      label: open ? decor.title : '${decor.title}: откроется через $left дн. чтения',
+      excludeSemantics: true,
+      child: open
+          ? DecorDraggable(
+              decor: decor,
+              child: GestureDetector(onTap: onTap, child: tile),
+            )
+          : tile,
+    );
+  }
+}

@@ -77,6 +77,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   final Narrator narrator;
   final VoiceServerSettings _settings;
   final Prefs _prefs;
+
+  /// Обычные настройки приложения: читалка хранит в них свой вид.
+  Prefs get prefs => _prefs;
   final LoopPlayer? music;
   final LoopPlayer? silence;
 
@@ -716,6 +719,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     if (s.playing && _saveTimer == null) {
       _saveTimer = Timer(const Duration(seconds: 5), _saveNow);
     }
+    _countListening(s.playing);
     _updateMusic();
     _updateSilence();
     _showMedia();
@@ -756,8 +760,29 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     );
   }
 
+  /// С какого момента голос играет без перерыва; `null` — не играет.
+  DateTime? _listeningFrom;
+
+  /// Минуты слушания идут в цель на день и в дни подряд: раз в полминуты и на паузе.
+  void _countListening(bool playing) {
+    final now = DateTime.now();
+    final from = _listeningFrom;
+    if (playing && from == null) {
+      _listeningFrom = now;
+      return;
+    }
+    if (from == null) return;
+    final seconds = now.difference(from).inSeconds;
+    if (!playing || seconds >= 30) {
+      _listeningFrom = playing ? now : null;
+      // Больше пяти минут без единого события — скорее сон устройства, чем слушание.
+      if (seconds > 0 && seconds <= 300) unawaited(_store?.addReadingTime(now, seconds));
+    }
+  }
+
   @override
   void dispose() {
+    _countListening(false);
     _saveNow();
     _fader?.cancel();
     _saveTimer?.cancel();

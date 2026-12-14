@@ -6,6 +6,13 @@ import '../library/book_cover.dart';
 import '../library/book_transitions.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
+import '../narration/narration_scope.dart';
+import '../reading/reader_controls.dart' show ReaderIcons, Segments;
+import '../shelves/decor_art.dart' show wallOf;
+import '../shelves/shelf_art.dart';
+import '../shelves/shelf_screen.dart';
+import '../shelves/shelf_sheets.dart';
+import '../shelves/shelves_data.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import '../theme/glass.dart';
@@ -27,18 +34,31 @@ final libraryNavigator = GlobalKey<NavigatorState>(debugLabel: 'Библиоте
 
 /// Открыть в библиотеке книгу на главе `chapter` (нажатие на мини-плеер);
 /// без главы — с места, где остановился (полка на главной).
-void openBookInLibrary(Book book, [int? chapter]) {
+void openBookInLibrary(Book book, [int? chapter, BookMode? mode]) {
   final navigator = libraryNavigator.currentState;
   if (navigator == null) return;
   navigator.popUntil((route) => route.isFirst);
-  navigator.push(
-    BlurPageRoute<void>(
-      duration: const Duration(milliseconds: 650),
-      pageFrom: .5,
-      builder: (_) => BookScreen(bookId: book.id, preview: book, openChapter: chapter),
-    ),
-  );
+  navigator.push(bookRoute(book, chapter: chapter, mode: mode));
 }
+
+/// Открыть в библиотеке полку (заголовок «Моей полки» на главной).
+void openShelfInLibrary(String shelfId) {
+  final navigator = libraryNavigator.currentState;
+  if (navigator == null) return;
+  navigator.popUntil((route) => route.isFirst);
+  navigator.push(shelfRoute(shelfId));
+}
+
+/// Переход к полке: экран полки проявляется.
+Route<void> shelfRoute(String id) => PageRouteBuilder<void>(
+  transitionDuration: const Duration(milliseconds: 320),
+  reverseTransitionDuration: const Duration(milliseconds: 240),
+  pageBuilder: (_, _, _) => ShelfScreen(shelfId: id),
+  transitionsBuilder: (_, animation, _, child) => FadeTransition(
+    opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+    child: child,
+  ),
+);
 
 class _LibraryScreenState extends State<LibraryScreen> {
   GlobalKey<NavigatorState> get _navigator => libraryNavigator;
@@ -160,16 +180,17 @@ class _LibraryListState extends State<_LibraryList> {
     _author = author;
   });
 
-  Future<Set<String>> _findFinished(List<Book> books) async {
-    final store = _library!.store;
-    final done = <String>{};
-    for (final book in books) {
-      final p = await store.progress(book.id);
-      final current = p.current;
-      if (current == null || book.chapters.isEmpty) continue;
-      if (current >= book.chapters.length - 1 && p.finished(current)) done.add(book.id);
-    }
-    return done;
+  /// Дочитанные и дослушанные книги (место чтения в конце последней главы).
+  Future<Set<String>> _findFinished(List<Book> books) => _library!.store.finishedBooks();
+
+  /// «Полки» или «Книги» сверху библиотеки; выбор запоминается. Пока не выбирали — книги
+  /// (полок ещё нет, а книги нужно видеть сразу).
+  bool get _shelvesView =>
+      NarrationScope.read(context).prefs.getString('library.view') == 'shelves';
+
+  void _setView(bool shelves) {
+    NarrationScope.read(context).prefs.setString('library.view', shelves ? 'shelves' : 'books');
+    setState(() {});
   }
 
   @override
@@ -262,7 +283,7 @@ class _LibraryListState extends State<_LibraryList> {
             if (finished.contains(b.id)) b,
         ];
         return TabPage(
-          title: 'Дослушаны',
+          title: 'Дочитаны',
           overline: '‹ Библиотека',
           onOverline: back,
           children: [
@@ -270,7 +291,7 @@ class _LibraryListState extends State<_LibraryList> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 32),
                 child: Text(
-                  'Здесь будут книги, которые вы дослушали до конца',
+                  'Здесь будут книги, которые вы дочитали или дослушали до конца',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Graphite.textMuted),
                 ),
@@ -286,11 +307,19 @@ class _LibraryListState extends State<_LibraryList> {
     final found = _filter(books, query);
     final recent = [...books]
       ..sort((a, b) => (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)));
+    final shelvesView = _shelvesView && query.trim().isEmpty;
     return TabPage(
       title: 'Библиотека',
       children: [
+        Segments<bool>(
+          values: const [(true, 'Полки'), (false, 'Книги')],
+          value: _shelvesView,
+          onChanged: _setView,
+        ),
         _SearchField(controller: _search, focus: _searchFocus),
-        if (query.trim().isNotEmpty) ...[
+        if (shelvesView)
+          const _ShelvesList()
+        else if (query.trim().isNotEmpty) ...[
           if (found.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 32),
@@ -307,7 +336,7 @@ class _LibraryListState extends State<_LibraryList> {
             rows: [
               (Icons24.books, 'Книги', books.length, () => _open(_Section.all)),
               (Icons24.person, 'Авторы', authors.length, () => _open(_Section.authors)),
-              (Icons24.check, 'Дослушаны', finished.length, () => _open(_Section.finished)),
+              (Icons24.check, 'Дочитаны', finished.length, () => _open(_Section.finished)),
             ],
           ),
           const SectionHeader(title: 'Недавно добавлены'),
@@ -340,6 +369,93 @@ class _LibraryListState extends State<_LibraryList> {
         if ('${b.title} ${b.author ?? ''}'.toLowerCase().replaceAll('ё', 'е').contains(q)) b,
     ];
   }
+}
+
+/// «Полки»: каждая полка уменьшенной (один ряд), нажатие — экран полки; внизу «Новая полка».
+class _ShelvesList extends StatelessWidget {
+  const _ShelvesList();
+
+  static void _open(BuildContext context, String id) => Navigator.of(context).push(shelfRoute(id));
+
+  Future<void> _create(BuildContext context) async {
+    final shelf = await showNewShelf(context);
+    if (shelf != null && context.mounted) _open(context, shelf.id);
+  }
+
+  @override
+  Widget build(BuildContext context) => ShelvesBuilder(
+    builder: (context, data) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 26,
+      children: [
+        if (data.shelves.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'Соберите книги на свои полки: по настроению, по сезону, «прочитать летом». '
+              'Полку можно украсить растением, лампой или котом.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Graphite.textMuted, height: 1.4),
+            ),
+          ),
+        for (final shelf in data.shelves)
+          Semantics(
+            button: true,
+            label: 'Полка ${shelf.name}',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _open(context, shelf.id),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: [
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          shelf.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Text(
+                        '${data.thingsOf(shelf).where((t) => t.item.isBook).length}',
+                        style: const TextStyle(fontSize: 15, color: Graphite.textFaint),
+                      ),
+                      const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
+                    ],
+                  ),
+                  IgnorePointer(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: ColoredBox(
+                        color: wallOf(shelf.wall),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: ShelfArt(
+                            shelf: shelf,
+                            things: data.thingsOf(shelf),
+                            finished: data.finished,
+                            scale: .62,
+                            maxRows: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: QuietButton(label: 'Новая полка', onPressed: () => _create(context)),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Строки разделов, как в библиотеке Apple Music: значок, название, число и «›»,
@@ -469,14 +585,8 @@ class BookTile extends StatelessWidget {
 
   final Book book;
 
-  void _open(BuildContext context) => Navigator.of(context).push(
-    BlurPageRoute<void>(
-      // Обложка вырастает посреди размытого экрана, потом проявляется текст.
-      duration: const Duration(milliseconds: 650),
-      pageFrom: .5,
-      builder: (_) => BookScreen(bookId: book.id, preview: book),
-    ),
-  );
+  void _open(BuildContext context, [BookMode? mode]) =>
+      Navigator.of(context).push(bookRoute(book, mode: mode));
 
   Future<void> _menu(BuildContext context, Offset position) async {
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
@@ -487,14 +597,20 @@ class BookTile extends StatelessWidget {
       position: RelativeRect.fromRect(position & const Size(1, 1), Offset.zero & overlay.size),
       // Значок справа от подписи, как в меню Apple Music (Брэд, 02.12.2026).
       items: [
-        _menuItem('open', 'Открыть', 'M7 4.5v15l13-7.5z', filled: true),
+        _menuItem('read', 'Читать', ReaderIcons.book),
+        _menuItem('listen', 'Слушать', 'M7 4.5v15l13-7.5z', filled: true),
+        _menuItem('shelf', 'На полку…', Icons24.books),
         _menuItem('remove', 'Убрать из библиотеки', Icons24.trash),
       ],
     );
     if (!context.mounted) return;
     switch (choice) {
-      case 'open':
-        _open(context);
+      case 'read':
+        _open(context, BookMode.read);
+      case 'listen':
+        _open(context, BookMode.listen);
+      case 'shelf':
+        await showToShelf(context, book);
       case 'remove':
         await removeBook(context, book);
     }
