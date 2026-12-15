@@ -58,8 +58,8 @@ class _HomeScreenState extends State<HomeScreen> {
             if (books.isEmpty)
               EmptyCard(
                 iconPath: AppTab.library.iconPath,
-                title: 'Здесь будет «Слушаю сейчас»',
-                text: 'Добавьте книгу, и с главной можно будет продолжить слушать с того же места.',
+                title: 'Здесь будет «Читаю»',
+                text: 'Добавьте книгу, и с главной можно будет продолжить читать или слушать с того же места.',
                 action: 'Добавить книгу',
                 onAction: () => TabSwitcher.of(context)(AppTab.add),
               )
@@ -68,11 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
               _GoalCard(store: _library!.store),
               const _HomeShelf(),
               _StartedShelf(books: books, store: _library!.store),
-              SectionHeader(
-                title: 'Недавно добавлены',
-                onTap: () => TabSwitcher.of(context)(AppTab.library),
-              ),
-              _Shelf(books: _recent(books)),
+              _BooksShelf(title: 'Недавно добавлены', id: 'home-recent', books: _recent(books)),
             ],
           ],
         );
@@ -87,7 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Полка «Слушаю»: начатые и не дочитанные книги.
+/// Полка «Читаю»: начатые и не дочитанные книги (читаемые и слушаемые).
 class _StartedShelf extends StatefulWidget {
   const _StartedShelf({required this.books, required this.store});
 
@@ -126,14 +122,7 @@ class _StartedShelfState extends State<_StartedShelf> {
       builder: (context, snapshot) {
         final books = snapshot.data ?? const <Book>[];
         if (books.isEmpty) return const SizedBox.shrink();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 22,
-          children: [
-            SectionHeader(title: 'Слушаю', onTap: () => TabSwitcher.of(context)(AppTab.library)),
-            _Shelf(books: books),
-          ],
-        );
+        return _BooksShelf(title: 'Читаю', id: 'home-reading', books: books);
       },
     );
   }
@@ -146,11 +135,12 @@ void _openBook(BuildContext context, Book book, [int? chapter, BookMode? mode]) 
 }
 
 /// Книга с полки на главной: подлетает обложкой вперёд, под ней кнопки.
-Future<void> _bookStage(BuildContext context, Book book, Rect rect) async {
+Future<void> _bookStage(BuildContext context, Book book, Rect rect, {bool front = true}) async {
   final choice = await showBookStage(
     context,
     book: book,
     from: rect,
+    fromSpine: !front,
     actions: [
       ('read', 'Читать', ReaderIcons.book),
       ('listen', 'Слушать', ReaderIcons.listen),
@@ -381,67 +371,6 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// Полка обложек вбок, как ряды в Apple Music.
-class _Shelf extends StatelessWidget {
-  const _Shelf({required this.books});
-
-  final List<Book> books;
-
-  static const _width = 140.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: _width * 1.5 + 52,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.zero,
-        itemCount: books.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 14),
-        itemBuilder: (context, i) {
-          final book = books[i];
-          return SizedBox(
-            width: _width,
-            child: Semantics(
-              button: true,
-              label: '${book.title}${book.author == null ? '' : ', ${book.author}'}',
-              excludeSemantics: true,
-              child: FocusRing(
-                radius: 12,
-                onActivate: () => _openBook(context, book),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _openBook(context, book),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      BookCover(book: book, radius: 10, titleSize: 11),
-                      const SizedBox(height: 6),
-                      Text(
-                        book.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                      ),
-                      if (book.author != null)
-                        Text(
-                          book.author!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
 String greeting(DateTime t) => switch (t.hour) {
   >= 5 && < 12 => 'Доброе утро',
   >= 12 && < 18 => 'Добрый день',
@@ -627,23 +556,71 @@ class _HomeShelf extends StatelessWidget {
               openShelfInLibrary(shelf.id);
             },
           ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: ColoredBox(
-              color: Graphite.hairlineFill,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: ShelfArt(
-                  shelf: shelf,
-                  things: data.thingsOf(shelf),
-                  finished: data.finished,
-                  scale: ShelfArt.previewFor(context),
-                  maxRows: 1,
-                  onBook: (book, rect) => _bookStage(context, book, rect),
-                ),
-              ),
-            ),
-          ),
+          _shelfPreview(context, shelf, data.thingsOf(shelf), data.finished),
+        ],
+      );
+    },
+  );
+}
+
+/// Полка на главной в том же виде, что в библиотеке: дерево, корешки, один ряд.
+Widget _shelfPreview(
+  BuildContext context,
+  Shelf shelf,
+  List<ShelfThing> things,
+  Set<String> finished,
+) => ClipRRect(
+  borderRadius: BorderRadius.circular(14),
+  child: ColoredBox(
+    color: Graphite.hairlineFill,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: ShelfArt(
+        shelf: shelf,
+        things: things,
+        finished: finished,
+        // Тот же размер, что в шкафу библиотеки (Брэд, 15.12.2026).
+        scale: ShelfArt.sizeFor(context),
+        maxRows: 1,
+        onBook: (book, rect) => _bookStage(
+          context,
+          book,
+          rect,
+          front: things.firstWhere((t) => t.book?.id == book.id).item.front,
+        ),
+      ),
+    ),
+  ),
+);
+
+/// «Читаю» и «Недавно добавлены» полками (Брэд, 15.12.2026): полки нет в базе,
+/// она только для показа, как «Без полки» в шкафу.
+class _BooksShelf extends StatelessWidget {
+  const _BooksShelf({required this.title, required this.id, required this.books});
+
+  final String title;
+  final String id;
+  final List<Book> books;
+
+  @override
+  Widget build(BuildContext context) => ShelvesBuilder(
+    builder: (context, data) {
+      final shelf = Shelf(
+        id: id,
+        name: title,
+        crown: false,
+        items: [for (final b in books) ShelfItem.book(b.id)],
+      );
+      final things = [
+        for (final (i, book) in books.indexed)
+          ShelfThing(index: i, item: shelf.items[i], book: data.books[book.id] ?? book),
+      ];
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          SectionHeader(title: title, onTap: () => TabSwitcher.of(context)(AppTab.library)),
+          _shelfPreview(context, shelf, things, data.finished),
         ],
       );
     },

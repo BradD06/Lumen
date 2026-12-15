@@ -16,7 +16,7 @@ void main() {
     for (final tab in AppTab.values) {
       expect(find.bySemanticsLabel(tab.label), findsOneWidget);
     }
-    expect(find.text('Здесь будет «Слушаю сейчас»'), findsOneWidget);
+    expect(find.text('Здесь будет «Читаю»'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel(AppTab.library.label));
     await tester.pumpAndSettle();
