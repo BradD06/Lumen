@@ -130,14 +130,10 @@ class ShelfArt extends StatelessWidget {
   /// Ширина вещи в ряду, как её раскладывает [Row] (в украшении — с рамкой).
   double _slotOf(ShelfThing t, BookLooks? looks) => _widthOf(t, looks) + (editing ? 9 : 0);
 
-  /// Место под табличку: не уже группы и короткой надписи, не шире полки.
-  double _plaqueRoom(ShelfGroup g, double width, double rowWidth) {
-    final least = 120 * scale * (.75 + .7 * g.size);
-    return (width > least ? width : least).clamp(0.0, rowWidth);
-  }
-
-  /// Высота таблички группы.
-  double _plaqueOf(ShelfGroup g) => plaqueHeight(g, scale);
+  /// Табличка группы шириной [width] в ряду шириной [rowWidth]: не шире книг группы
+  /// (кроме одного длинного слова) и полки.
+  Size _plaqueOf(ShelfGroup g, double width, double rowWidth) =>
+      plaqueSize(g, scale, fit: width, limit: rowWidth);
 
   /// Предметы чуть крупнее на большой полке.
   static const _decorScale = 1.05;
@@ -280,7 +276,8 @@ class ShelfArt extends StatelessWidget {
     }
     double room(PlaquePlace place) => plaques
         .where((p) => p.$3.place == place)
-        .fold(0.0, (h, p) => h > _plaqueOf(p.$3) ? h : _plaqueOf(p.$3));
+        .map((p) => _plaqueOf(p.$3, p.$2, rowWidth).height)
+        .fold(0.0, (h, x) => h > x ? h : x);
     final over = room(PlaquePlace.over);
     final under = room(PlaquePlace.under);
     return (
@@ -349,27 +346,56 @@ class ShelfArt extends StatelessWidget {
             SizedBox(height: bottom),
           ],
         ),
-        for (final (left, width, group, first) in plaques)
+        for (final (left, (_, width, group, first), size) in _placed(plaques, rowWidth))
           Positioned(
-            // Табличка может быть шире своей группы (одна книга — длинное название).
-            // По центру группы, но не за краями полки (Брэд, 14.12.2026).
-            left: (left + width / 2 - _plaqueRoom(group, width, rowWidth) / 2).clamp(
-              0.0,
-              rowWidth - _plaqueRoom(group, width, rowWidth),
-            ),
-            width: _plaqueRoom(group, width, rowWidth),
+            left: left,
+            width: size.width,
             top: group.place == PlaquePlace.over
-                ? top - _plaqueOf(group) - 4 * scale
+                ? top - size.height - 4 * scale
                 : top + _row + _plank * .45,
-            height: _plaqueOf(group),
-            child: Center(child: _plaque(group, first)),
+            height: size.height,
+            child: Center(child: _plaque(group, first, width, rowWidth)),
           ),
       ],
     );
   }
 
-  Widget _plaque(ShelfGroup group, int first) {
-    final art = Plaque(group: group, scale: scale);
+  /// Где встают таблички ряда: по центру своей группы, не за краями полки. Табличка
+  /// шире группы (одно длинное слово, Брэд, 15.12.2026) раздвигает соседние с той же
+  /// стороны полки, чтобы они не наезжали друг на друга.
+  List<(double, (double, double, ShelfGroup, int), Size)> _placed(
+    List<(double, double, ShelfGroup, int)> plaques,
+    double rowWidth,
+  ) {
+    final gap = 4 * scale;
+    final out = <(double, (double, double, ShelfGroup, int), Size)>[];
+    for (final place in [PlaquePlace.over, PlaquePlace.under]) {
+      final side = [
+        for (final p in plaques)
+          if (p.$3.place == place) (p, _plaqueOf(p.$3, p.$2, rowWidth)),
+      ];
+      final lefts = [
+        for (final (p, size) in side)
+          (p.$1 + p.$2 / 2 - size.width / 2).clamp(0.0, rowWidth - size.width),
+      ];
+      for (var i = 1; i < side.length; i++) {
+        final min = lefts[i - 1] + side[i - 1].$2.width + gap;
+        if (lefts[i] < min) lefts[i] = min;
+      }
+      for (var i = side.length - 1; i >= 0; i--) {
+        final max = i == side.length - 1 ? rowWidth : lefts[i + 1] - gap;
+        if (lefts[i] + side[i].$2.width > max) lefts[i] = max - side[i].$2.width;
+        if (lefts[i] < 0) lefts[i] = 0;
+      }
+      for (final (i, (p, size)) in side.indexed) {
+        out.add((lefts[i], p, size));
+      }
+    }
+    return out;
+  }
+
+  Widget _plaque(ShelfGroup group, int first, double fit, double limit) {
+    final art = Plaque(group: group, scale: scale, fit: fit, limit: limit);
     if (!editing) return art;
     return LongPressDraggable<_Drag>(
       data: _DragGroup(group.id),

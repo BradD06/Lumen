@@ -666,6 +666,52 @@ final class Shelf {
     ],
   );
 
+  /// Книги группы [id] по порядку.
+  List<String> groupBookIds(String id) => [
+    for (final i in items)
+      if (i.group == id && i.bookId != null) i.bookId!,
+  ];
+
+  /// Состав группы [id] — ровно книги [bookIds] (Брэд, 15.12.2026). Новые встают в конец
+  /// группы (книга не с этой полки ставится на полку, из другой группы — уходит из неё),
+  /// убранные остаются на полке сразу за группой. Предметы группы остаются в ней; группа
+  /// без вещей пропадает вместе с табличкой.
+  Shelf withGroupBooks(String id, Set<String> bookIds) {
+    if (groupById(id) == null) return this;
+    final run = <ShelfItem>[];
+    final joining = <ShelfItem>[];
+    final out = <ShelfItem>[];
+    final rest = <ShelfItem>[];
+    int? at;
+    for (final item in items) {
+      if (item.group == id) {
+        at ??= rest.length;
+        if (item.isBook && !bookIds.contains(item.bookId)) {
+          out.add(item.inGroup(null));
+        } else {
+          run.add(item);
+        }
+      } else if (item.isBook && bookIds.contains(item.bookId)) {
+        joining.add(item.inGroup(id));
+      } else {
+        rest.add(item);
+      }
+    }
+    final have = {for (final i in items) ?i.bookId};
+    for (final b in bookIds) {
+      if (!have.contains(b)) joining.add(ShelfItem.book(b, group: id));
+    }
+    rest.insertAll(at ?? rest.length, [...run, ...joining, ...out]);
+    return _withGroups(rest, groups);
+  }
+
+  /// Убрать книгу [bookId] из её группы; на полке она остаётся сразу за группой.
+  Shelf outOfGroup(String bookId) {
+    final id = items.where((i) => i.bookId == bookId).firstOrNull?.group;
+    if (id == null) return this;
+    return withGroupBooks(id, {...groupBookIds(id)}..remove(bookId));
+  }
+
   /// Поменять табличку группы.
   Shelf withGroup(ShelfGroup group) =>
       copyWith(groups: [for (final g in groups) g.id == group.id ? group : g]);

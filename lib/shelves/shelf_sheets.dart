@@ -202,19 +202,24 @@ class _ToShelfState extends State<_ToShelf> {
 }
 
 /// Выбрать книги для полки: обложки с галочками.
-Future<Set<String>?> pickBooks(BuildContext context, List<Book> books, Set<String> picked) =>
-    showGlassDialog<Set<String>>(
-      context,
-      maxWidth: 560,
-      maxHeight: 680,
-      builder: (_) => _PickBooks(books: books, picked: {...picked}),
-    );
+Future<Set<String>?> pickBooks(
+  BuildContext context,
+  List<Book> books,
+  Set<String> picked, {
+  String title = 'Книги на полке',
+}) => showGlassDialog<Set<String>>(
+  context,
+  maxWidth: 560,
+  maxHeight: 680,
+  builder: (_) => _PickBooks(books: books, picked: {...picked}, title: title),
+);
 
 class _PickBooks extends StatefulWidget {
-  const _PickBooks({required this.books, required this.picked});
+  const _PickBooks({required this.books, required this.picked, required this.title});
 
   final List<Book> books;
   final Set<String> picked;
+  final String title;
 
   @override
   State<_PickBooks> createState() => _PickBooksState();
@@ -228,7 +233,7 @@ class _PickBooksState extends State<_PickBooks> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        const Text('Книги на полке', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        Text(widget.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
         Flexible(
           child: BookChecks(
             books: widget.books,

@@ -70,6 +70,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
           'M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5',
         ),
         ('shelf', 'На другую полку…', Icons24.books),
+        if (thing.item.group != null) ('ungroup', 'Убрать из группы', 'M7 7l10 10M17 7L7 17'),
         if (shelf.rule == null) ('remove', 'Убрать с полки', Icons24.trash),
       ],
     );
@@ -86,6 +87,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
         await showBookLook(context, book);
       case 'shelf':
         await showToShelf(context, book);
+      case 'ungroup':
+        await _save(data.settled(shelf).outOfGroup(book.id));
       case 'remove':
         await _save(shelf.withoutBook(book.id));
     }
@@ -214,13 +217,38 @@ class _ShelfScreenState extends State<ShelfScreen> {
   }
 
   Future<void> _editGroup(ShelvesData data, Shelf shelf, ShelfGroup group) async {
-    final result = await showPlaque(context, group, wood: shelf.wood);
+    final settled = data.settled(shelf);
+    final members = settled.groupBookIds(group.id).toSet();
+    // В группу можно взять книгу с этой полки или (у обычной полки) из библиотеки.
+    final onShelf = settled.bookIds.toSet();
+    final result = await showPlaque(
+      context,
+      group,
+      wood: shelf.wood,
+      members: [for (final id in settled.groupBookIds(group.id)) ?data.books[id]],
+      candidates: [
+        for (final b in data.books.values)
+          if (!members.contains(b.id) && (shelf.rule == null || onShelf.contains(b.id))) b,
+      ],
+    );
     if (!mounted) return;
     if (result == ungroupPlaque) {
-      await _save(data.settled(shelf).ungrouped(group.id));
-    } else if (result is ShelfGroup) {
-      await _save(data.settled(shelf).withGroup(result));
+      await _save(settled.ungrouped(group.id));
+    } else if (result is GroupEdit) {
+      await _save(settled.withGroup(result.group).withGroupBooks(group.id, result.books.toSet()));
     }
+  }
+
+  /// Отмеченные на вкладке «Группы» книги — в готовую группу.
+  Future<void> _addToGroup(ShelvesData data, Shelf shelf, ShelfGroup group) async {
+    final settled = data.settled(shelf);
+    final picked = {
+      for (final i in _picked)
+        if (i < settled.items.length) ?settled.items[i].bookId,
+    };
+    setState(_picked.clear);
+    await _save(settled.withGroupBooks(group.id, {...settled.groupBookIds(group.id), ...picked}));
+    if (mounted) showNotice(context, 'Добавлено в «${group.name}»');
   }
 
   Future<void> _setOnHome(ShelvesData data, Shelf shelf, bool on) async {
@@ -403,6 +431,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
                         setState(() => _picked.contains(i) ? _picked.remove(i) : _picked.add(i)),
                     onMake: () => _makeGroup(data, shelf),
                     onGroup: (g) => _editGroup(data, shelf, g),
+                    onAddTo: (g) => _addToGroup(data, shelf, g),
                   ),
                   onShelf: _save,
                   onHome: (on) => _setOnHome(data, shelf, on),

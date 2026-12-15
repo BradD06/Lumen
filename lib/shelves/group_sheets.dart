@@ -16,26 +16,47 @@ import 'shelf_sheets.dart';
 /// Ответ окна таблички «Распустить группу».
 const ungroupPlaque = 'ungroup';
 
-/// Табличка группы: название, вид, цвет, где висит, размер. Вернёт [ShelfGroup],
+/// Готовая группа после окна таблички: табличка и книги группы по порядку.
+typedef GroupEdit = ({ShelfGroup group, List<String> books});
+
+/// Табличка группы: название, вид, цвет, где висит, размер. У готовой группы ([members]
+/// не `null`) там же её книги: крестик убирает книгу из группы, «+» добавляет книги из
+/// [candidates]. Вернёт [ShelfGroup] (новая группа), [GroupEdit] (готовая),
 /// [ungroupPlaque] или `null` (отмена).
 Future<Object?> showPlaque(
   BuildContext context,
   ShelfGroup group, {
   required ShelfWood wood,
   bool isNew = false,
+  List<Book>? members,
+  List<Book> candidates = const [],
 }) => showGlassDialog<Object>(
   context,
   maxWidth: 520,
   maxHeight: 760,
-  builder: (_) => _PlaqueSheet(group: group, wood: wood, isNew: isNew),
+  builder: (_) => _PlaqueSheet(
+    group: group,
+    wood: wood,
+    isNew: isNew,
+    members: members,
+    candidates: candidates,
+  ),
 );
 
 class _PlaqueSheet extends StatefulWidget {
-  const _PlaqueSheet({required this.group, required this.wood, required this.isNew});
+  const _PlaqueSheet({
+    required this.group,
+    required this.wood,
+    required this.isNew,
+    required this.members,
+    required this.candidates,
+  });
 
   final ShelfGroup group;
   final ShelfWood wood;
   final bool isNew;
+  final List<Book>? members;
+  final List<Book> candidates;
 
   @override
   State<_PlaqueSheet> createState() => _PlaqueSheetState();
@@ -44,6 +65,7 @@ class _PlaqueSheet extends StatefulWidget {
 class _PlaqueSheetState extends State<_PlaqueSheet> {
   late var _group = widget.group;
   late final _name = TextEditingController(text: widget.group.name);
+  late var _members = [...?widget.members];
 
   @override
   void dispose() {
@@ -56,7 +78,27 @@ class _PlaqueSheetState extends State<_PlaqueSheet> {
     return _group.copyWith(name: name.isEmpty ? 'Группа' : name);
   }
 
-  void _done() => Navigator.of(context).pop(_named);
+  void _done() => Navigator.of(
+    context,
+  ).pop(widget.members == null ? _named : (group: _named, books: [for (final b in _members) b.id]));
+
+  Future<void> _addBooks() async {
+    final all = {
+      for (final b in [..._members, ...widget.candidates]) b.id: b,
+    };
+    final picked = await pickBooks(context, all.values.toList(), {
+      for (final b in _members) b.id,
+    }, title: 'Книги группы');
+    if (picked == null || !mounted) return;
+    setState(
+      () => _members = [
+        for (final b in _members)
+          if (picked.contains(b.id)) b,
+        for (final b in widget.candidates)
+          if (picked.contains(b.id) && !_members.contains(b)) b,
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -98,6 +140,34 @@ class _PlaqueSheetState extends State<_PlaqueSheet> {
             padding: EdgeInsets.zero,
             children: [
               NameField(controller: _name, hint: 'Например, «Фэнтези»', onDone: _done),
+              if (widget.members != null) ...[
+                _label('Книги группы'),
+                SizedBox(
+                  height: 84,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final b in _members)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: _MemberCover(
+                            book: b,
+                            onRemove: () => setState(() => _members.remove(b)),
+                          ),
+                        ),
+                      _AddTile(onTap: _addBooks),
+                    ],
+                  ),
+                ),
+                if (_members.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Без книг группа пропадёт, книги останутся на полке.',
+                      style: TextStyle(fontSize: 12, color: Graphite.textMuted),
+                    ),
+                  ),
+              ],
               _label('Вид'),
               Wrap(
                 spacing: 8,
@@ -195,6 +265,73 @@ class _PlaqueSheetState extends State<_PlaqueSheet> {
   );
 }
 
+/// Обложка книги группы с крестиком «убрать из группы».
+class _MemberCover extends StatelessWidget {
+  const _MemberCover({required this.book, required this.onRemove});
+
+  final Book book;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 56,
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        BookCover(book: book, radius: 6, titleSize: 6),
+        Positioned(
+          right: -4,
+          top: -4,
+          child: Semantics(
+            button: true,
+            label: 'Убрать из группы: ${book.title}',
+            excludeSemantics: true,
+            child: GestureDetector(
+              onTap: onRemove,
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Graphite.background,
+                  border: Border.all(color: Graphite.track),
+                ),
+                child: const Center(child: LineIcon('M7 7l10 10M17 7L7 17', size: 12)),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Плитка «+»: добавить книги в группу.
+class _AddTile extends StatelessWidget {
+  const _AddTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Добавить книги в группу',
+    excludeSemantics: true,
+    child: GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 56,
+        decoration: BoxDecoration(
+          color: Graphite.glassFill,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: Graphite.glassBorder),
+        ),
+        child: const Center(child: LineIcon('M12 5v14M5 12h14', size: 20)),
+      ),
+    ),
+  );
+}
+
 /// Плитка вида таблички: маленькая табличка с названием вида.
 class _StyleTile extends StatelessWidget {
   const _StyleTile({required this.style, required this.on, required this.onTap});
@@ -240,6 +377,7 @@ class GroupsPane extends StatelessWidget {
     required this.onPick,
     required this.onMake,
     required this.onGroup,
+    required this.onAddTo,
   });
 
   final Shelf shelf;
@@ -248,6 +386,9 @@ class GroupsPane extends StatelessWidget {
   final ValueChanged<int> onPick;
   final VoidCallback onMake;
   final ValueChanged<ShelfGroup> onGroup;
+
+  /// Отмеченные книги — в готовую группу.
+  final ValueChanged<ShelfGroup> onAddTo;
 
   @override
   Widget build(BuildContext context) {
@@ -265,7 +406,8 @@ class GroupsPane extends StatelessWidget {
           )
         else ...[
           const Text(
-            'Отметьте книги — они встанут рядом, под ними повиснет табличка.',
+            'Отметьте книги — они встанут рядом, под ними повиснет табличка. '
+            'Или добавьте их в готовую группу.',
             style: TextStyle(fontSize: 12, color: Graphite.textMuted),
           ),
           const SizedBox(height: 10),
@@ -294,6 +436,12 @@ class GroupsPane extends StatelessWidget {
                 : 'Сделать группу: ${picked.length} ${books(picked.length)}',
             onPressed: picked.isEmpty ? null : onMake,
           ),
+          if (picked.isNotEmpty)
+            for (final g in shelf.groups)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: QuietButton(label: 'Добавить в «${g.name}»', onPressed: () => onAddTo(g)),
+              ),
         ],
         if (shelf.groups.isNotEmpty) ...[
           const SizedBox(height: 14),
