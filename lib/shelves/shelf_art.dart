@@ -100,14 +100,15 @@ class ShelfArt extends StatelessWidget {
 
   /// Во сколько раз полка крупнее обычной (Брэд, 14.12.2026: книги были мелкие и полка
   /// выглядела не гармонично): окно от 700 pt — в 1,25 раза, телефон — в 1,1 (было 1,45 и
-  /// 1,3 — на полку помещалось мало книг, Брэд 14.12.2026).
+  /// 1,3 — на полку помещалось мало книг, Брэд 14.12.2026). С 15.12.2026 полки в библиотеке
+  /// такого же размера, как на главной (Брэд): 1 и 0,88.
   static double sizeFor(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    return width >= 700 ? 1.25 : 1.1;
+    return width >= 700 ? 1 : .88;
   }
 
-  /// Масштаб полки-превью (главная, список полок).
-  static double previewFor(BuildContext context) => .8 * sizeFor(context);
+  /// Масштаб полки-превью (главная, список полок): тот же, что в библиотеке.
+  static double previewFor(BuildContext context) => sizeFor(context);
 
   double get _row => 150 * scale;
   double get _plank => 12 * scale;
