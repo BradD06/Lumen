@@ -186,7 +186,9 @@ class ShelfArt extends StatelessWidget {
         planks[-1] = _crownHeight;
         y = _crownHeight + spacing;
       }
+      final rowTops = <double>[];
       for (final (i, l) in layouts.indexed) {
+        rowTops.add(y);
         planks[i] = y + l.top + _row + _plank;
         y += l.top + _row + _plank + l.bottom + spacing;
       }
@@ -213,10 +215,13 @@ class ShelfArt extends StatelessWidget {
                 ),
               for (final (i, row) in rows.indexed)
                 _rowOf(context, row, layouts[i], width, last: i == rows.length - 1),
-              if (below > 0) SizedBox(height: below - spacing),
+              if (below > 0) SizedBox(height: math.max(0.0, below - spacing)),
             ],
           ),
           for (final (hang, rect) in placed) _hang(hang, rect),
+          // Таблички поверх сосулек, гирлянд и снега: их всегда должно быть видно
+          // (Брэд, 16.12.2026).
+          for (final (i, l) in layouts.indexed) ..._plaquesOf(l, width, rowTops[i]),
         ],
       );
     },
@@ -296,7 +301,7 @@ class ShelfArt extends StatelessWidget {
     required bool last,
   }) {
     final endIndex = row.isEmpty ? shelf.items.length : row.last.index + 1;
-    final (:plaques, :top, :bottom) = layout;
+    final (:top, :bottom, plaques: _) = layout;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -347,19 +352,25 @@ class ShelfArt extends StatelessWidget {
             SizedBox(height: bottom),
           ],
         ),
-        for (final (left, (_, width, group, first), size) in _placed(plaques, rowWidth))
-          Positioned(
-            left: left,
-            width: size.width,
-            top: group.place == PlaquePlace.over
-                ? top - size.height - 4 * scale
-                : top + _row + _plank * .45,
-            height: size.height,
-            child: Center(child: _plaque(group, first, width, rowWidth)),
-          ),
       ],
     );
   }
+
+  /// Таблички ряда, который начинается на высоте [dy].
+  List<Widget> _plaquesOf(_RowLayout layout, double rowWidth, double dy) => [
+    for (final (left, (_, width, group, first), size) in _placed(layout.plaques, rowWidth))
+      Positioned(
+        left: left,
+        width: size.width,
+        top:
+            dy +
+            (group.place == PlaquePlace.over
+                ? layout.top - size.height - 4 * scale
+                : layout.top + _row + _plank * .45),
+        height: size.height,
+        child: Center(child: _plaque(group, first, width, rowWidth)),
+      ),
+  ];
 
   /// Где встают таблички ряда: по центру своей группы, не за краями полки. Табличка
   /// шире группы (одно длинное слово, Брэд, 15.12.2026) раздвигает соседние с той же

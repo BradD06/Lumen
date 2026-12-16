@@ -429,4 +429,46 @@ void main() {
     await tester.pumpAndSettle();
     expect((await store.watchShelves().first).single.items.single.front, isTrue);
   });
+
+  testWidgets('табличка под доской видна поверх сосулек и нажимается', (tester) async {
+    ShelfGroup? tapped;
+    String? hang;
+    const shelf = Shelf(
+      id: 's1',
+      name: 'Зима',
+      items: [
+        ShelfItem.book('b1', group: 'g'),
+        ShelfItem.book('b2', group: 'g'),
+      ],
+      groups: [ShelfGroup(id: 'g', name: 'Трилогия')],
+      hangs: [ShelfHang(id: 'h', kind: HangKind.icicles, row: 0, x: 0, length: 1, sag: .45)],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(40),
+            child: ShelfArt(
+              shelf: shelf,
+              things: [
+                for (final (i, item) in shelf.items.indexed) ShelfThing(index: i, item: item),
+              ],
+              editing: true,
+              onGroup: (g) => tapped = g,
+              onHang: (id) => hang = id,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final plaque = find.byType(Plaque);
+    final icicles = find.byType(HangArt);
+    expect(plaque, findsOneWidget);
+    // Табличка и сосульки на одном месте под доской, табличка — сверху.
+    expect(tester.getRect(icicles).overlaps(tester.getRect(plaque)), isTrue);
+    await tester.tap(plaque);
+    expect(tapped?.id, 'g');
+    expect(hang, isNull);
+  });
 }
