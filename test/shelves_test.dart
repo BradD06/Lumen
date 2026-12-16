@@ -327,6 +327,81 @@ void main() {
     expect(find.widgetWithText(Plaque, 'Фэнтези'), findsOneWidget);
   });
 
+  testWidgets('готовая группа: добавить книгу и убрать одну', (tester) async {
+    caseView();
+    final store = await phone(tester);
+    for (final (id, title) in [('b2', 'Вторая'), ('b3', 'Третья')]) {
+      await store.save(
+        parsePlainText('Глава 1\n\nТекст.', title: title).toBook(id, addedAt: DateTime(2026)),
+      );
+    }
+    await store.saveShelf(
+      const Shelf(
+        id: 's1',
+        name: 'Любимое',
+        items: [
+          ShelfItem.book('b1', group: 'g'),
+          ShelfItem.book('b2', group: 'g'),
+          ShelfItem.book('b3'),
+        ],
+        groups: [ShelfGroup(id: 'g', name: 'Фэнтези')],
+      ),
+    );
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Любимое'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Украсить'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Группы'));
+    await tester.pumpAndSettle();
+
+    // Отметить третью книгу и добавить её в готовую группу.
+    final covers = find.descendant(of: find.byType(GroupsPane), matching: find.byType(BookCover));
+    await tester.tap(covers.at(2));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Добавить в «Фэнтези»'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Добавить в «Фэнтези»'));
+    await tester.pumpAndSettle();
+    var shelf = (await store.watchShelves().first).single;
+    expect(shelf.groupBookIds('g'), ['b1', 'b2', 'b3']);
+
+    // В окне таблички крестик убирает одну книгу из группы, на полке она остаётся.
+    final row = find.descendant(of: find.byType(GroupsPane), matching: find.text('Фэнтези'));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.text('Книги группы'), findsOneWidget);
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'Убрать из группы: Вторая',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Готово').last);
+    await tester.pumpAndSettle();
+    shelf = (await store.watchShelves().first).single;
+    expect(shelf.groupBookIds('g'), ['b1', 'b3']);
+    expect(shelf.bookIds, ['b1', 'b3', 'b2']);
+  });
+
+  test('табличка не шире книг группы, кроме одного длинного слова', () {
+    const g = ShelfGroup(id: 'g', name: 'Очень длинное название группы');
+    final one = plaqueSize(g, 1);
+    final fit = plaqueSize(g, 1, fit: 130);
+    expect(fit.width, 130);
+    expect(fit.height, greaterThan(one.height));
+    const word = ShelfGroup(id: 'w', name: 'Достоевщина');
+    final wide = plaqueSize(word, 1, fit: 30);
+    expect(wide.width, greaterThan(30));
+    expect(wide.height, plaqueSize(word, 1).height);
+    // Короткая надпись не растягивается на всю группу.
+    expect(plaqueSize(const ShelfGroup(id: 's', name: 'Я'), 1, fit: 300).width, lessThan(300));
+  });
+
   testWidgets('нажатие на книгу на полке: она подлетает, под ней кнопки', (tester) async {
     caseView();
     final store = await phone(tester);

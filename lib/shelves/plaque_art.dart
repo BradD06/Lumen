@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +12,76 @@ double _grow(ShelfGroup g) => .75 + .7 * g.size;
 /// Высота таблички на полке масштаба [scale].
 double plaqueHeight(ShelfGroup g, double scale) => 18 * scale * _grow(g);
 
+/// Больше строк надпись не занимает: дальше — многоточие.
+const _maxLines = 3;
+
+/// Высота строки надписи к размеру шрифта.
+const _lineHeight = 1.1;
+
+double _font(ShelfGroup g, double scale) => 8.8 * scale * _grow(g);
+
+/// Отступ надписи от края таблички (у латуни — место под винты).
+double _pad(ShelfGroup g, double scale) =>
+    (g.style == PlaqueStyle.brass ? 12 : 8) * scale * _grow(g);
+
+String? _family(PlaqueStyle style) => switch (style) {
+  PlaqueStyle.brass || PlaqueStyle.paper => 'PT Serif',
+  PlaqueStyle.wood => 'Literata',
+  PlaqueStyle.chalk || PlaqueStyle.glow => null,
+};
+
+TextStyle _textStyle(ShelfGroup g, double scale, {Color? color, List<Shadow>? shadows}) =>
+    TextStyle(
+      fontFamily: _family(g.style),
+      fontSize: _font(g, scale),
+      height: _lineHeight,
+      letterSpacing: g.style == PlaqueStyle.brass ? .6 * scale : 0,
+      fontWeight: FontWeight.w600,
+      fontVariations: const [FontVariation('wght', 600)],
+      color: color,
+      shadows: shadows,
+    );
+
+/// Размер таблички (Брэд, 15.12.2026). Без [fit] — надпись в одну строку. С [fit]
+/// (ширина книг группы) табличка не шире книг: слова переносятся на новые строки и стоят
+/// по центру; шире книг — только если одно слово само не влезает. Не шире [limit] (полки).
+Size plaqueSize(ShelfGroup g, double scale, {double? fit, double limit = double.infinity}) {
+  final pad = 2 * _pad(g, scale);
+  final style = _textStyle(g, scale);
+  double widthOf(String text) {
+    final p = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    final w = p.width;
+    p.dispose();
+    return w;
+  }
+
+  final natural = widthOf(g.name) + pad;
+  final one = plaqueHeight(g, scale);
+  if (fit == null) return Size(natural, one);
+  if (natural <= fit) return Size(natural.clamp(0.0, limit), one);
+  var word = 0.0;
+  for (final w in g.name.split(RegExp(r'\s+'))) {
+    if (w.isNotEmpty) word = math.max(word, widthOf(w));
+  }
+  final width = math.min(math.max(fit, word + pad + 1), math.min(natural, limit));
+  final p = TextPainter(
+    text: TextSpan(text: g.name, style: style),
+    textDirection: TextDirection.ltr,
+    textAlign: TextAlign.center,
+    maxLines: _maxLines,
+    ellipsis: '…',
+    textScaler: TextScaler.noScaling,
+  )..layout(maxWidth: math.max(1, width - pad));
+  final lines = p.computeLineMetrics().length.clamp(1, _maxLines);
+  p.dispose();
+  return Size(width, one + (lines - 1) * _font(g, scale) * _lineHeight);
+}
+
 /// Цвет таблички по умолчанию для её вида.
 Color plaqueBase(PlaqueStyle style) => switch (style) {
   PlaqueStyle.brass => const Color(0xFFC9A55A),
@@ -21,26 +93,26 @@ Color plaqueBase(PlaqueStyle style) => switch (style) {
 
 /// Табличка с названием группы книг: латунь, дерево, мел, бумажный ярлык или подсветка.
 class Plaque extends StatelessWidget {
-  const Plaque({super.key, required this.group, this.scale = 1});
+  const Plaque({super.key, required this.group, this.scale = 1, this.fit, this.limit});
 
   final ShelfGroup group;
   final double scale;
 
+  /// Ширина книг группы: табличка не шире её, надпись переносится ([plaqueSize]).
+  final double? fit;
+
+  /// Ширина полки: шире табличка не бывает.
+  final double? limit;
+
   @override
   Widget build(BuildContext context) {
     final grow = _grow(group);
-    final height = plaqueHeight(group, scale);
+    final size = plaqueSize(group, scale, fit: fit, limit: limit ?? double.infinity);
     final base = group.color == null ? plaqueBase(group.style) : Color(group.color!);
-    final font = 8.8 * scale * grow;
     final radius = BorderRadius.circular(
       group.style == PlaqueStyle.paper ? 2 * scale : 4 * scale * grow,
     );
-    final (
-      BoxDecoration box,
-      Color ink,
-      String? family,
-      List<Shadow>? glow,
-    ) = switch (group.style) {
+    final (BoxDecoration box, Color ink, List<Shadow>? glow) = switch (group.style) {
       PlaqueStyle.brass => (
         BoxDecoration(
           borderRadius: radius,
@@ -58,7 +130,6 @@ class Plaque extends StatelessWidget {
           ],
         ),
         Color.lerp(base, Colors.black, .72)!,
-        'PT Serif',
         null,
       ),
       PlaqueStyle.wood => (
@@ -74,7 +145,6 @@ class Plaque extends StatelessWidget {
           ],
         ),
         Color.lerp(base, Colors.white, .75)!,
-        'Literata',
         null,
       ),
       PlaqueStyle.chalk => (
@@ -88,7 +158,6 @@ class Plaque extends StatelessWidget {
         ),
         const Color(0xE6FFFFFF),
         null,
-        null,
       ),
       PlaqueStyle.paper => (
         BoxDecoration(
@@ -99,7 +168,6 @@ class Plaque extends StatelessWidget {
           ],
         ),
         inkOn(base),
-        'PT Serif',
         null,
       ),
       PlaqueStyle.glow => (
@@ -110,16 +178,16 @@ class Plaque extends StatelessWidget {
           boxShadow: [BoxShadow(color: base.withValues(alpha: .35), blurRadius: 12 * scale)],
         ),
         base,
-        null,
         [Shadow(color: base, blurRadius: 8 * scale)],
       ),
     };
     final screws = group.style == PlaqueStyle.brass;
     return MediaQuery.withNoTextScaling(
       child: Container(
-        height: height,
-        constraints: BoxConstraints(minWidth: 40 * scale * grow),
-        padding: EdgeInsets.symmetric(horizontal: (screws ? 12 : 8) * scale * grow),
+        width: fit == null ? null : size.width,
+        height: size.height,
+        constraints: fit == null ? BoxConstraints(minWidth: 40 * scale * grow) : null,
+        padding: EdgeInsets.symmetric(horizontal: _pad(group, scale)),
         decoration: box,
         child: Stack(
           alignment: Alignment.center,
@@ -150,18 +218,10 @@ class Plaque extends StatelessWidget {
               ),
             Text(
               group.name,
-              maxLines: 1,
+              maxLines: fit == null ? 1 : _maxLines,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: family,
-                fontSize: font,
-                height: 1,
-                letterSpacing: group.style == PlaqueStyle.brass ? .6 * scale : 0,
-                fontWeight: FontWeight.w600,
-                fontVariations: const [FontVariation('wght', 600)],
-                color: ink,
-                shadows: glow,
-              ),
+              textAlign: TextAlign.center,
+              style: _textStyle(group, scale, color: ink, shadows: glow),
             ),
           ],
         ),

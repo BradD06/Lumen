@@ -98,6 +98,57 @@ void main() {
     expect(grouped.ungrouped('g').items.every((i) => i.group == null), isTrue);
   });
 
+  test('книги добавляются в готовую группу и убираются из неё по одной', () {
+    const g = ShelfGroup(id: 'g', name: 'Пушкин', style: PlaqueStyle.wood);
+    const shelf = Shelf(
+      id: 's',
+      name: 'Полка',
+      items: [
+        ShelfItem.book('a'),
+        ShelfItem.book('b', group: 'g'),
+        ShelfItem.decor(Decor.lamp, group: 'g'),
+        ShelfItem.book('c', group: 'g'),
+        ShelfItem.book('d'),
+      ],
+      groups: [g],
+    );
+    expect(shelf.groupBookIds('g'), ['b', 'c']);
+
+    // «a» стоит на полке, «x» — только в библиотеке: обе встают в конец группы.
+    final added = shelf.withGroupBooks('g', {'b', 'c', 'a', 'x'});
+    expect(added.items.map((i) => '${i.bookId ?? 'lamp'}:${i.group}'), [
+      'b:g',
+      'lamp:g',
+      'c:g',
+      'a:g',
+      'x:g',
+      'd:null',
+    ]);
+
+    // Одна книга выходит из группы и остаётся на полке сразу за ней.
+    final out = added.outOfGroup('c');
+    expect(out.items.map((i) => '${i.bookId ?? 'lamp'}:${i.group}'), [
+      'b:g',
+      'lamp:g',
+      'a:g',
+      'x:g',
+      'c:null',
+      'd:null',
+    ]);
+    expect(out.groups, [g]);
+    expect(out.outOfGroup('d'), same(out));
+
+    // Без вещей группа пропадает, книги остаются на полке.
+    final bare = const Shelf(
+      id: 's',
+      name: 'Полка',
+      items: [ShelfItem.book('b', group: 'g')],
+      groups: [g],
+    ).outOfGroup('b');
+    expect(bare.items, const [ShelfItem.book('b')]);
+    expect(bare.groups, isEmpty);
+  });
+
   test('вид книги сохраняется в JSON и обратно', () {
     const look = BookLook(
       cover: CoverSource.picture,

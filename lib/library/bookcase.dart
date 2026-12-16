@@ -9,7 +9,6 @@ import '../shelves/shelf_sheets.dart';
 import '../shelves/shelves_data.dart';
 import '../theme/graphite.dart';
 import 'book_look_sheet.dart';
-import '../screens/tab_page.dart' show QuietButton;
 import 'widgets.dart';
 
 /// Как показывать библиотеку (кнопка справа от заголовка; Брэд, 14.12.2026).
@@ -46,19 +45,13 @@ enum LibraryView {
 /// название над ней ведёт на экран полки; внизу книги, которых нет ни на одной полке.
 /// Нажатие на книгу — та же сцена, что на экране полки.
 class LibraryBookcase extends StatefulWidget {
-  const LibraryBookcase({
-    super.key,
-    required this.onOpenShelf,
-    required this.onNewShelf,
-    this.titles = true,
-  });
+  const LibraryBookcase({super.key, required this.onOpenShelf, this.titles = true});
 
   final ValueChanged<String> onOpenShelf;
 
   /// Названия над полками; без них шкаф идёт сплошь, а полку открывает долгое
   /// нажатие на неё (Брэд, 14.12.2026).
   final bool titles;
-  final VoidCallback onNewShelf;
 
   @override
   State<LibraryBookcase> createState() => _LibraryBookcaseState();
@@ -198,10 +191,6 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
                 style: TextStyle(color: Graphite.textMuted, height: 1.4),
               ),
             ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: QuietButton(label: 'Новая полка', onPressed: widget.onNewShelf),
-          ),
         ],
       );
     },

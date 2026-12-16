@@ -368,15 +368,24 @@ class _LibraryListState extends State<_LibraryList> {
     final searching = query.trim().isNotEmpty;
     return TabPage(
       title: 'Библиотека',
-      trailing: Builder(
-        builder: (button) => GlassIconButton(
-          icon: view.icon,
-          label: 'Вид библиотеки: ${view.label}',
-          onPressed: () {
-            final box = button.findRenderObject()! as RenderBox;
-            _pickView(box.localToGlobal(box.size.bottomRight(Offset.zero)));
-          },
-        ),
+      // «Новая полка» — рядом с кнопкой вида, в шкафу (Брэд, 15.12.2026).
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 10,
+        children: [
+          if (view == LibraryView.bookcase && !searching)
+            GlassIconButton(icon: Icons24.newShelf, label: 'Новая полка', onPressed: _newShelf),
+          Builder(
+            builder: (button) => GlassIconButton(
+              icon: view.icon,
+              label: 'Вид библиотеки: ${view.label}',
+              onPressed: () {
+                final box = button.findRenderObject()! as RenderBox;
+                _pickView(box.localToGlobal(box.size.bottomRight(Offset.zero)));
+              },
+            ),
+          ),
+        ],
       ),
       children: [
         _SearchField(controller: _search, focus: _searchFocus),
@@ -394,11 +403,7 @@ class _LibraryListState extends State<_LibraryList> {
             _BookGrid(books: found),
         ] else
           switch (view) {
-            LibraryView.bookcase => LibraryBookcase(
-              titles: _shelfTitles,
-              onOpenShelf: _openShelf,
-              onNewShelf: _newShelf,
-            ),
+            LibraryView.bookcase => LibraryBookcase(titles: _shelfTitles, onOpenShelf: _openShelf),
             LibraryView.covers => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 22,
