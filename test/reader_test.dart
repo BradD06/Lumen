@@ -100,24 +100,20 @@ void main() {
     });
   }
 
-  testWidgets(
-    'во весь экран «Назад» и заголовок по началу текста, в узком окне — на месте профиля',
-    (tester) async {
-      tester.view.physicalSize = const Size(1440, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await _openChapter(tester, 'Глава 2');
-
-      final back = tester.getRect(find.byTooltip('Назад').last);
-      final text = tester.getRect(find.textContaining('Абзац 0 главы 2.'));
-      expect(back.left, closeTo(text.left, 1));
-
-      tester.view.physicalSize = const Size(700, 900);
+  testWidgets('кнопки шапки всегда в углах окна: «Назад» на месте профиля, «⋯» справа', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _openChapter(tester, 'Глава 2');
+    for (final size in [const Size(1440, 900), const Size(700, 900)]) {
+      tester.view.physicalSize = size;
       await tester.pumpAndSettle();
-      final narrowBack = tester.getRect(find.byTooltip('Назад').last);
-      expect(narrowBack.left, ProfileButton.left);
-    },
-  );
+      expect(tester.getRect(find.byTooltip('Назад').last).left, ProfileButton.left);
+      expect(tester.getRect(find.byTooltip('Плеер и настройки')).right, size.width - 20);
+    }
+  });
 
   test('с какой главы открыть книгу', () {
     const none = ReadingProgress.empty;
