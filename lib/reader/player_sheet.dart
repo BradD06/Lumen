@@ -19,10 +19,8 @@ class PlayerSheetData {
     required this.chapters,
     required this.chapter,
     required this.progress,
-    required this.vinyl,
     this.onSeek,
     this.onChapter,
-    this.onVinyl,
     this.look,
   });
 
@@ -38,11 +36,8 @@ class PlayerSheetData {
   /// Сколько главы прочитано, 0…1.
   final double progress;
 
-  /// Сейчас вид «Пластинка».
-  final bool vinyl;
   final ValueChanged<double>? onSeek;
   final ValueChanged<int>? onChapter;
-  final ValueChanged<bool>? onVinyl;
 
   /// Вид текста — тот же, что в чтении страницами.
   final ReaderLook? look;
@@ -541,15 +536,6 @@ class _TextTabState extends State<_TextTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        _Row(
-          label: 'Вид',
-          child: _Choices<bool>(
-            values: const [false, true],
-            selected: data.vinyl,
-            label: (v) => v ? 'Пластинка' : 'Текст',
-            onChanged: data.onVinyl,
-          ),
-        ),
         if (look != null) ...[
           Segments<ReaderCard>(
             values: const [

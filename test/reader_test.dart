@@ -7,7 +7,6 @@ import 'package:lumen/reader/full_player.dart';
 import 'package:lumen/reader/narration_controls.dart';
 import 'package:lumen/reader/player_sheet.dart';
 import 'package:lumen/reader/reading_panel.dart';
-import 'package:lumen/reader/vinyl_view.dart';
 import 'package:lumen/screens/book_screen.dart';
 import 'package:lumen/shell/island.dart';
 import 'package:lumen/theme/fading_glass.dart';
@@ -233,8 +232,9 @@ void main() {
     final xs = [for (final l in labels) tester.getCenter(find.byTooltip(l)).dx];
     expect(xs, orderedEquals([...xs]..sort()));
     expect(find.text('1,0×'), findsOneWidget);
-    // Ряд значков: «Пластинка» и вкладки шторки.
-    for (final label in ['Пластинка', 'Голос', 'Музыка', 'Главы', 'Сон']) {
+    // Ряд значков — вкладки шторки; пластинки больше нет (Брэд, 17.12.2026).
+    expect(find.byTooltip('Пластинка'), findsNothing);
+    for (final label in ['Текст', 'Голос', 'Музыка', 'Главы', 'Сон']) {
       expect(find.byTooltip(label), findsOneWidget, reason: label);
     }
     // Стекло под шапкой и под панелью: уходящий текст размывается.
@@ -271,7 +271,7 @@ void main() {
     expect(await _percent(tester), inInclusiveRange(40, 60));
   });
 
-  testWidgets('шторка: скорость, музыка, таймер сна, вид', (tester) async {
+  testWidgets('шторка: скорость, музыка, таймер сна, вид текста', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -305,71 +305,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Пауза в конце этой главы.'), findsOneWidget);
 
-    // Пауза: крутящаяся пластинка не даёт экрану «успокоиться».
-    await _closeSheet(tester);
-    await tester.tap(find.byTooltip('Пауза  Пробел'));
-    await tester.pumpAndSettle();
-    await _openSheet(tester);
+    // «Текст» — вид текста, как в чтении: шрифт, тема, поля.
     await tester.tap(find.text('Текст').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Пластинка'));
+    expect(find.text('Пластинка'), findsNothing);
+    expect(find.text('Шрифт'), findsOneWidget);
+    await tester.tap(find.text('Поля'));
     await tester.pumpAndSettle();
-    await _closeSheet(tester);
-    expect(find.byType(FullPlayer), findsOneWidget);
+    expect(find.text('Поля сверху и снизу'), findsOneWidget);
   });
-
-  for (final (name, size) in [('телефон', Size(390, 844)), ('окно', Size(1280, 800))]) {
-    testWidgets('$name: вид «Пластинка» — полноэкранный плеер с обложкой на пластинке', (
-      tester,
-    ) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await _openChapter(tester, 'Глава 2');
-
-      await tester.tap(find.byTooltip('Пластинка'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Turntable), findsOneWidget);
-      expect(find.byTooltip('Текст'), findsOneWidget);
-      // Под пластинкой глава и книга, полоса со временем, кнопки и громкость.
-      expect(find.text('Глава 2'), findsWidgets);
-      expect(find.text('Тихая ночь'), findsWidgets);
-      expect(find.bySemanticsLabel('Громкость диктора'), findsOneWidget);
-      expect(find.byType(FadingGlass), findsNothing);
-      // Текста страницей не видно; на широком окне справа от пластинки —
-      // предложение с места чтения.
-      expect(find.textContaining('Абзац 1 главы 2.'), findsNothing);
-      final deck = _rect(tester, find.byType(Turntable));
-      // Последнее «Тихая ночь» — подпись под пластинкой (первое — на наклейке).
-      Finder inPlayer(Finder f) => find.descendant(of: find.byType(FullPlayer), matching: f);
-      final titles = _rect(tester, inPlayer(find.text('Тихая ночь')).last);
-      if (size.width >= FullPlayer.wideFrom) {
-        final line = _rect(tester, inPlayer(find.textContaining('Абзац 0 главы 2.')).last);
-        expect(line.left, greaterThan(deck.right));
-        expect(titles.left, greaterThan(deck.right));
-      } else {
-        expect(titles.top, greaterThan(deck.bottom));
-      }
-
-      // Нажатие на пластинку — «Слушать».
-      await tester.tap(find.byType(Turntable));
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byTooltip('Пауза  Пробел'), findsOneWidget);
-      await tester.tap(find.byTooltip('Пауза  Пробел'));
-      await tester.pumpAndSettle();
-
-      // Книга запоминает вид.
-      await tester.tap(find.byTooltip('Назад').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Тихая ночь'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Turntable), findsOneWidget);
-      await tester.tap(find.byTooltip('Текст'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Turntable), findsNothing);
-      expect(find.textContaining('Абзац 1 главы 2.'), findsOneWidget);
-    });
-  }
 
   test('обложка при открытии — 85 % экрана по центру, не шире экрана', () {
     final tall = bigCoverRect(const Size(1440, 900));

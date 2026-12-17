@@ -62,7 +62,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     'library.view',
     'library.shelfTitles',
   };
-  static const syncedPrefixes = ['reader.vinyl.'];
+  static const syncedPrefixes = <String>[];
 
   CloudAccount? _account;
   CloudUser? _user;

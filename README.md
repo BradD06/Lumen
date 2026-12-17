@@ -20,12 +20,10 @@
 
 Lumen turns the text books you already have into audiobooks. Add your own EPUB, FB2, PDF or plain text file, and one narrator reads the whole book with a neural voice (Qwen3-TTS from [lumen-voice-server](https://github.com/BradD06/lumen-voice-server)). There are no separate voices per character: the narrator tells them apart by intonation, the way a good reader does. Calm background music can play quietly under the voice. You can also simply read: page by page, like an e-reader, with your place shared between reading and listening.
 
-The app looks and feels like a music player: the book spins as a vinyl record while it is read, the text scrolls like song lyrics with the spoken word lit in amber, and a mini-player follows you around the app. Your books stand on shelves you build and decorate yourself, and a daily reading goal keeps the habit going. Everything syncs between your devices through your own Google account.
+The app looks and feels like a music player: the text scrolls like song lyrics with the spoken word lit in amber, in the same calm page look as the reader, and a mini-player follows you around the app. Your books stand on shelves you build and decorate yourself, and a daily reading goal keeps the habit going. Everything syncs between your devices through your own Google account.
 
 <p align="center">
   <img src="docs/screenshots/phone-home.png" width="250" alt="Home: the book that is playing, the daily reading goal, your shelf and the mini-player above the island">
-  &nbsp;
-  <img src="docs/screenshots/phone-player.png" width="250" alt="Full-screen player: the book cover as the label of a spinning vinyl record">
   &nbsp;
   <img src="docs/screenshots/phone-text.png" width="250" alt="The chapter text, like song lyrics, with the player below">
 </p>
@@ -35,8 +33,7 @@ The app looks and feels like a music player: the book spins as a vinyl record wh
 Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked list of what works today, with the code behind each line, is in [docs/FEATURES.md](docs/FEATURES.md) (in Russian).
 
 ### 🎧 Listening
-- **Full-screen player with a vinyl record.** The book cover is the record's round label; it spins with a tonearm on it while the voice reads, and an amber ring shows how much of the chapter is done. Below: chapter and book, a thick amber progress bar with time and speed, −15 s / previous phrase / pause / next phrase / +15 s, narrator volume, and a row of Text · Voice · Music · Chapters · Sleep. On a wide screen the record is on the left and the sentence being read is shown next to the controls.
-- **Text like song lyrics.** A pinned header with a small cover, chapter and book. The paragraph being read is white, the ones already read fade out; the current sentence sits on a soft grey plate and the spoken word on an amber one. The text follows the voice, and tapping any word reads from there. One tap switches between the text and the record; each book remembers its view.
+- **Text like song lyrics.** A pinned header with a small cover, chapter and book. The paragraph being read is white, the ones already read fade out; the current sentence sits on a soft grey plate and the spoken word on an amber one. The text follows the voice, and tapping any word reads from there. It uses the reader's font, theme, column and margins.
 - **Mini-player** above the bottom island on every screen while a book plays: cover, book and chapter, pause and next phrase, a thin amber progress line. Tap it to go back to the book.
 - One narrator for the whole book: the first phrase starts fast, then the voice reads whole paragraphs for natural intonation, with audiobook-style pauses between them. Phrases are cached on the device and the next ones are prepared in advance.
 - Separate volume for the narrator and the background music (two calm tracks of our own), speed 0.75–3×, sleep timer (5–60 min or end of chapter).
@@ -94,9 +91,6 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 
 <p align="center">
   <img src="docs/screenshots/desktop-pages.png" width="820" alt="Reading on a wide screen: a two-page spread with the glass settings row">
-</p>
-<p align="center">
-  <img src="docs/screenshots/desktop-player.png" width="820" alt="The player on a wide screen: the record on the left, the sentence being read and the controls on the right">
 </p>
 <p align="center">
   <img src="docs/screenshots/desktop-home.png" width="820" alt="Home on a wide screen: what is playing, the daily goal, your shelf and the mini-player above the island">
