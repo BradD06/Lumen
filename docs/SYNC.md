@@ -38,18 +38,15 @@ SHA-1 для Android (на компьютере, где собирается And
 & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -list -v -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey -storepass android | findstr SHA1
 ```
 
-Сборка с ключами: в корне проекта файл `google_sync.json` (он в `.gitignore`, в GitHub не уходит):
+Client ID проекта `Lumen` (Desktop, iOS, Web) уже вписаны в `lib/sync/sync_config.dart` по умолчанию (17.12.2026), поэтому iPhone и Android входят без всяких файлов. Mac и Windows нужен ещё Client secret от Desktop: он лежит в корне проекта в файле `google_sync.json` (он в `.gitignore`, в GitHub не уходит):
 
 ```json
 {
-  "LUMEN_GOOGLE_DESKTOP_ID": "...apps.googleusercontent.com",
-  "LUMEN_GOOGLE_DESKTOP_SECRET": "GOCSPX-...",
-  "LUMEN_GOOGLE_IOS_ID": "...apps.googleusercontent.com",
-  "LUMEN_GOOGLE_WEB_ID": "...apps.googleusercontent.com"
+  "LUMEN_GOOGLE_DESKTOP_SECRET": "GOCSPX-..."
 }
 ```
 
-и запуск с ним: `flutter run --dart-define-from-file=google_sync.json` (плюс `-d macos`, `-d windows`, `--release` как обычно). Без файла приложение работает, а кнопка «Войти через Google» серая с подписью «ещё не настроен».
+В этот же файл можно положить `LUMEN_GOOGLE_DESKTOP_ID`, `LUMEN_GOOGLE_IOS_ID`, `LUMEN_GOOGLE_WEB_ID`, чтобы собрать с другим проектом Google Cloud. Запуск на Mac и Windows: `flutter run -d macos --dart-define-from-file=google_sync.json` (или `-d windows`). Без файла приложение работает, а на Mac и Windows кнопка «Войти через Google» серая с подписью «ещё не настроен».
 
 - Файл через GitHub не переносится: он нужен и на Mac (`~/Developer/Lumen`), и на ПК (`C:\dev\Lumen`).
 - Hot reload ключи не подхватывает: после изменения файла перезапустить приложение целиком.
@@ -57,7 +54,7 @@ SHA-1 для Android (на компьютере, где собирается And
 
 Частые ошибки входа: `invalid_client` — неполный Client ID или secret; `redirect_uri_mismatch` — в `LUMEN_GOOGLE_DESKTOP_ID` не клиент «Desktop app»; «Access blocked … verification» или `access_denied` — экран согласия ещё в режиме Testing (шаг 5); на Android «Google не пустил» с кодом 10 — нет клиента Android с SHA-1 этого компьютера или в `LUMEN_GOOGLE_WEB_ID` не Web-клиент; ошибка про Drive API после входа — не включён Drive API (шаг 2). Изменения в Google Cloud начинают действовать через 5–10 минут.
 
-Для iPhone ещё нужен «перевёрнутый» iOS Client ID в `ios/Runner/Info.plist` (`CFBundleURLTypes` → `com.googleusercontent.apps.<номер>`): без него вход на iPhone закрывает приложение. Его вписывает Claude, когда пришлют ID.
+Для iPhone ещё нужен «перевёрнутый» iOS Client ID в `ios/Runner/Info.plist` (`CFBundleURLTypes` → `com.googleusercontent.apps.<номер>`): без него вход на iPhone закрывает приложение. Вписан 17.12.2026; при смене iOS-клиента поменять и его.
 
 ## Apple ID и iCloud (выключено)
 
