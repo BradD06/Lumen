@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../library/widgets.dart';
+import '../reader/narration_controls.dart' show PlayerIcon;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'reader_look.dart';
 
 /// Значки строки читалки (контуры 24×24).
 abstract final class ReaderIcons {
+  static const chapters = 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01';
+  static const theme = 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5M12 12h7M12 16h5';
+  static const width = 'M4 6v12M20 6v12M8 12h8M10 9l-2 3 2 3M14 9l2 3-2 3';
   static const search = 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4';
   static const listen =
       'M4 15v-3a8 8 0 0 1 16 0v3M3 14h5v7H5a2 2 0 0 1-2-2zM21 14h-5v7h3a2 2 0 0 0 2-2z';
@@ -14,8 +18,148 @@ abstract final class ReaderIcons {
       'M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5zM12 6v14.5';
 }
 
-/// Карточки вида текста (вкладка «Текст» шторки плеера).
-enum ReaderCard { type, theme, width }
+/// Что открыто над панелью читалки. «Шрифт», «Тема», «Поля» — те же карточки,
+/// что во вкладке «Текст» шторки плеера.
+enum ReaderCard { chapters, type, theme, width, search }
+
+/// Панель внизу при чтении страницами: на месте панели плеера, но без плеера —
+/// полоса страниц главы и кнопки настроек читалки. Открытая — белый кружок.
+class ReaderSettingsPanel extends StatelessWidget {
+  const ReaderSettingsPanel({
+    super.key,
+    required this.open,
+    required this.onCard,
+    required this.progress,
+    required this.place,
+    required this.onSeek,
+  });
+
+  final ReaderCard? open;
+  final ValueChanged<ReaderCard> onCard;
+
+  /// Сколько главы пролистано, 0…1.
+  final double progress;
+
+  /// «Стр. 3 из 12».
+  final String place;
+  final ValueChanged<double> onSeek;
+
+  /// Высота панели без отступа снизу.
+  static const height = 132.0;
+
+  static const maxWidth = 520.0;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: maxWidth),
+    child: SizedBox(
+      height: height,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ThickSlider(label: 'Страница главы', value: progress, onChanged: onSeek),
+            const SizedBox(height: 6),
+            Text(
+              place,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, color: Graphite.textMuted),
+            ),
+            const Spacer(),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final (card, label) in const [
+                  (ReaderCard.chapters, 'Главы'),
+                  (ReaderCard.type, 'Шрифт'),
+                  (ReaderCard.theme, 'Тема'),
+                  (ReaderCard.width, 'Поля'),
+                ])
+                  _SettingButton(
+                    label: label,
+                    icon: switch (card) {
+                      ReaderCard.chapters => ReaderIcons.chapters,
+                      ReaderCard.theme => ReaderIcons.theme,
+                      ReaderCard.width => ReaderIcons.width,
+                      _ => null,
+                    },
+                    selected: open == card,
+                    onPressed: () => onCard(card),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Кнопка панели читалки: значок в кружке и подпись под ним.
+class _SettingButton extends StatelessWidget {
+  const _SettingButton({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+
+  /// Без значка — буквы «Аа».
+  final String? icon;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? Graphite.onAccent : Graphite.textMuted;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: InkResponse(
+        onTap: onPressed,
+        radius: 34,
+        child: SizedBox(
+          width: 68,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? Graphite.accent : Colors.transparent,
+                ),
+                child: Center(
+                  child: icon == null
+                      ? Text(
+                          'Аа',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: color),
+                        )
+                      : PlayerIcon(icon!, size: 21, color: color),
+                ),
+              ),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: selected ? Graphite.text : Graphite.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Карточка над строкой: настройка и её «Сбросить».
 class ReaderCardPanel extends StatelessWidget {
