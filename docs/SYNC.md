@@ -16,26 +16,26 @@
 
 1. Открыть <https://console.cloud.google.com>, войти своим Google, вверху «Select a project» → «New project», имя `Lumen` → «Create».
 2. Меню ☰ → «APIs & Services» → «Library» → найти **Google Drive API** → «Enable».
-3. Меню ☰ → «Google Auth Platform» (или «OAuth consent screen») → «Get started»: App name `Lumen`, почта поддержки — своя; Audience — **External**; контактная почта — своя → «Create».
+3. Меню ☰ → «Google Auth Platform» (или «OAuth consent screen») → «Get started»: App name `Lumen`, почта поддержки — своя; Audience — **External**; контактная почта — своя → «Create». В «Branding» логотип **не загружать**: он включает проверку бренда Google, и пока она идёт, у других людей вход с предупреждениями.
 4. Там же «Data access» → «Add or remove scopes» → отметить `.../auth/drive.appdata` (и `openid`, `email`, `profile`) → «Update» → «Save».
 5. «Audience» → «Publish app» → «Confirm». Право `drive.appdata` Google считает обычным, проверка не нужна; без этого шага вход слетает каждые 7 дней.
 6. «Clients» → «Create client» четыре раза:
    - **Desktop app**, имя `Lumen Desktop` → скопировать Client ID и Client secret (для Mac и Windows);
    - **iOS**, Bundle ID `io.github.bradd06.lumen` → скопировать Client ID;
    - **Web application**, имя `Lumen Android` (ничего больше не заполнять) → скопировать Client ID;
-   - **Android**, Package name `io.github.bradd06.lumen`, SHA-1 — из команды ниже.
+   - **Android**, Package name `io.github.bradd06.lumen`, SHA-1 — из команды ниже. У каждого компьютера свой отладочный ключ, поэтому если Android собирается и на Mac, и на ПК — два клиента Android, по одному на SHA-1. Обычная и `--release` сборки сейчас подписаны одним отладочным ключом.
 7. Прислать в чат Client ID всех клиентов (это не секреты, их можно вставить в код). Client secret от Desktop **не присылать в репозиторий**: он кладётся в файл `google_sync.json` (ниже).
 
-SHA-1 для Android (на компьютере, где собирается Android):
+SHA-1 для Android (на компьютере, где собирается Android). Файл `debug.keystore` появляется после первого запуска на Android с этого компьютера. `keytool` берётся из Android Studio (отдельно Java ставить не нужно):
 
 ```sh
 # Mac
-keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android | grep SHA1
+"/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool" -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android | grep SHA1
 ```
 
 ```powershell
 # Windows
-keytool -list -v -keystore $env:USERPROFILE\.android\debug.keystore -alias androiddebugkey -storepass android | findstr SHA1
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -list -v -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey -storepass android | findstr SHA1
 ```
 
 Сборка с ключами: в корне проекта файл `google_sync.json` (он в `.gitignore`, в GitHub не уходит):
@@ -50,6 +50,12 @@ keytool -list -v -keystore $env:USERPROFILE\.android\debug.keystore -alias andro
 ```
 
 и запуск с ним: `flutter run --dart-define-from-file=google_sync.json` (плюс `-d macos`, `-d windows`, `--release` как обычно). Без файла приложение работает, а кнопка «Войти через Google» серая с подписью «ещё не настроен».
+
+- Файл через GitHub не переносится: он нужен и на Mac (`~/Developer/Lumen`), и на ПК (`C:\dev\Lumen`).
+- Hot reload ключи не подхватывает: после изменения файла перезапустить приложение целиком.
+- Запуск кнопкой ▶ в VS Code: в `.vscode/launch.json` в конфигурацию Dart добавить `"args": ["--dart-define-from-file=google_sync.json"]`.
+
+Частые ошибки входа: `invalid_client` — неполный Client ID или secret; `redirect_uri_mismatch` — в `LUMEN_GOOGLE_DESKTOP_ID` не клиент «Desktop app»; «Access blocked … verification» или `access_denied` — экран согласия ещё в режиме Testing (шаг 5); на Android «Google не пустил» с кодом 10 — нет клиента Android с SHA-1 этого компьютера или в `LUMEN_GOOGLE_WEB_ID` не Web-клиент; ошибка про Drive API после входа — не включён Drive API (шаг 2). Изменения в Google Cloud начинают действовать через 5–10 минут.
 
 Для iPhone ещё нужен «перевёрнутый» iOS Client ID в `ios/Runner/Info.plist` (`CFBundleURLTypes` → `com.googleusercontent.apps.<номер>`): без него вход на iPhone закрывает приложение. Его вписывает Claude, когда пришлют ID.
 
