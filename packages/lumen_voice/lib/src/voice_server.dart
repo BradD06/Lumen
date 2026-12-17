@@ -57,9 +57,9 @@ final class VoiceServer {
   /// Сколько ждать звук одной фразы.
   final Duration speakWait;
 
-  /// Первая фраза может идти долго: сервер прогревается. Не дождались, а сервер на связи —
-  /// [VoiceErrorKind.slow]: сервер доделает фразу, повтор заберёт её из кэша сервера.
-  static const speakTimeout = Duration(seconds: 120);
+  /// Целый абзац с проверкой слов и разметкой реплик может готовиться минутами. Не дождались,
+  /// а сервер на связи — [VoiceErrorKind.slow]: сервер доделает фразу, повтор заберёт её из кэша.
+  static const speakTimeout = Duration(minutes: 15);
   static const requestTimeout = Duration(seconds: 20);
 
   Future<List<VoiceInfo>> voices() async {

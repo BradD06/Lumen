@@ -15,6 +15,8 @@ typedef PhraseLoader = Future<PhraseAudio> Function(SpeechPart part);
 /// включит (опоздавшие загрузки). Начатая загрузка не отменяется, она всё равно ляжет в кеш.
 /// Временный сбой (сеть моргнула, сервер запускается) — `onWaiting`, очередь ждёт и пробует
 /// снова около минуты; потом ошибка уходит наверх, и плеер переходит на системный голос.
+/// Сервер на связи, а фраза ещё готовится ([VoiceErrorKind.slow]) — ждём сколько нужно:
+/// качество важнее скорости, системный голос вместо готовящейся фразы не нужен.
 final class PhraseQueue {
   PhraseQueue({
     required this.load,
@@ -119,6 +121,13 @@ final class PhraseQueue {
       try {
         return await load(part);
       } on VoiceError catch (error) {
+        if (error.kind == VoiceErrorKind.slow) {
+          // Сервер работает над фразой: не считаем попытку, ждём дальше.
+          attempt = -1;
+          onWaiting?.call(error);
+          await _sleep(retryDelays.isEmpty ? Duration.zero : retryDelays.first);
+          continue;
+        }
         if (!error.isTemporary || attempt >= retryDelays.length) rethrow;
         onWaiting?.call(error);
         await _sleep(retryDelays[attempt]);

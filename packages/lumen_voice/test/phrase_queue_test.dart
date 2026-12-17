@@ -73,6 +73,22 @@ void main() {
     );
   });
 
+  test('фраза ещё готовится: ждёт сколько нужно, на системный голос не сдаётся', () async {
+    var calls = 0;
+    final queue = PhraseQueue(
+      load: (part) async {
+        calls++;
+        if (calls < 10) throw const VoiceError(VoiceErrorKind.slow);
+        return audio(part.spoken);
+      },
+      lookahead: 0,
+      retryDelays: const [Duration.zero, Duration.zero],
+      sleep: (_) async {},
+    )..start(parts);
+    expect(said(await queue.take(0)), 'Раз.');
+    expect(calls, 10);
+  });
+
   test('ключ не подошёл — сразу ошибка, без повторов', () async {
     var calls = 0;
     final queue = PhraseQueue(

@@ -39,8 +39,12 @@ final class NarrationText {
   /// Голос сервера знает этот язык; иначе читает системный голос.
   bool get serverVoiceSupports => VoiceLanguages.supports(language);
 
-  /// Части для голоса сервера: с места `offset` одно предложение, дальше абзацы с разгоном.
-  List<SpeechPart> serverParts(int offset) => SpeechText.ramped(blocks, startingAt: offset);
+  /// Части для голоса сервера: всегда целые абзацы, ради цельной интонации (Брэд, 17.12.2026:
+  /// сначала качество, скорость потом). Чтение с середины абзаца начинается с нужного слова
+  /// внутри его звука. Части те же при любом месте старта, поэтому готовый звук из кеша
+  /// подходит при любом переходе. `offset` оставлен для разгона (`SpeechText.ramped`).
+  List<SpeechPart> serverParts(int offset) =>
+      SpeechText.parts(blocks, groupLength: SpeechText.paragraphLength);
 
   /// Доля прочитанного 0…1 по месту в тексте.
   double progressAt(int offset) {
