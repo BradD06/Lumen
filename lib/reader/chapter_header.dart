@@ -33,6 +33,7 @@ class ChapterHeader extends StatelessWidget {
     required this.book,
     required this.chapterTitle,
     required this.onMore,
+    this.moreLabel = 'Плеер и настройки',
     this.actions = const [],
   });
 
@@ -43,6 +44,9 @@ class ChapterHeader extends StatelessWidget {
   final List<HeaderAction> actions;
 
   final VoidCallback onMore;
+
+  /// Подпись «⋯»: под голосом — шторка плеера, при чтении — главы.
+  final String moreLabel;
 
   /// Высота строки кнопок вместе с отступом сверху (под ней начинается текст).
   static double heightOf(BuildContext context) => _top(context) + _bar + _gap;
@@ -94,7 +98,7 @@ class ChapterHeader extends StatelessWidget {
             right: edge,
             top: _top(context),
             child: _CircleButton(
-              label: 'Плеер и настройки',
+              label: moreLabel,
               icon: PlayerPaths.more,
               filled: true,
               onPressed: onMore,
