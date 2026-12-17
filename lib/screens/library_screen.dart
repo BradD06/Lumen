@@ -2,15 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../library/book_actions.dart';
 import '../library/book_cover.dart';
-import '../library/book_editor.dart';
 import '../library/book_infos.dart';
 import '../library/book_transitions.dart';
 import '../library/bookcase.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
-import '../reading/reader_controls.dart' show ReaderIcons;
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import '../shelves/shelf_screen.dart';
@@ -584,15 +583,43 @@ class _BookGrid extends StatelessWidget {
   }
 }
 
-/// Книга в сетке: обложка, название, автор. Нажатие — текст книги с места чтения;
-/// правая кнопка или долгое нажатие — меню книги.
-class BookTile extends StatelessWidget {
+/// Книга в сетке: обложка, название, автор. Нажатие — книга вылетает к вам обложкой
+/// с кнопками, как на полке (Брэд, 17.12.2026); двойное нажатие на компьютере и
+/// «Читать» на сцене открывают текст с места чтения.
+class BookTile extends StatefulWidget {
   const BookTile({super.key, required this.book});
 
   final Book book;
 
-  void _open(BuildContext context, [BookMode? mode]) =>
-      Navigator.of(context).push(bookRoute(book, mode: mode));
+  @override
+  State<BookTile> createState() => _BookTileState();
+}
+
+class _BookTileState extends State<BookTile> {
+  final _cover = GlobalKey();
+
+  /// Книга сейчас на сцене: на её месте пусто.
+  var _lifted = false;
+
+  Book get book => widget.book;
+
+  void _open([BookMode? mode]) => Navigator.of(context).push(bookRoute(book, mode: mode));
+
+  Future<void> _stage() async {
+    final box = _cover.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _lifted = true);
+    await showBookActions(
+      context,
+      book: book,
+      from: rect,
+      open: _open,
+      onClosed: () {
+        if (mounted) setState(() => _lifted = false);
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -602,21 +629,27 @@ class BookTile extends StatelessWidget {
       excludeSemantics: true,
       child: FocusRing(
         radius: 14,
-        onActivate: () => _open(context),
+        onActivate: _stage,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => _open(context),
-          onSecondaryTapUp: (d) => showBookMenu(context, book, d.globalPosition),
-          onLongPressStart: (d) {
+          onTap: _stage,
+          onSecondaryTap: _stage,
+          onLongPress: () {
             HapticFeedback.mediumImpact();
-            showBookMenu(context, book, d.globalPosition);
+            _stage();
           },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              FlyingCover(
-                book: book,
-                child: BookCover(book: book),
+              Opacity(
+                opacity: _lifted ? 0 : 1,
+                child: FlyingCover(
+                  book: book,
+                  child: KeyedSubtree(
+                    key: _cover,
+                    child: BookCover(book: book),
+                  ),
+                ),
               ),
               const SizedBox(height: 6),
               Text(
@@ -640,9 +673,10 @@ class BookTile extends StatelessWidget {
   }
 }
 
-/// Меню книги (правая кнопка или долгое нажатие): читать, слушать, на полку, вид, убрать.
+/// Меню книги в «Списке» (правая кнопка или долгое нажатие): те же кнопки, что
+/// на сцене; «Удалить из библиотеки» отдельно, в самом низу.
 Future<void> showBookMenu(BuildContext context, Book book, Offset position) async {
-  void open([BookMode? mode]) => Navigator.of(context).push(bookRoute(book, mode: mode));
+  void open(BookMode mode) => Navigator.of(context).push(bookRoute(book, mode: mode));
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final choice = await showMenu<String>(
     context: context,
@@ -651,57 +685,32 @@ Future<void> showBookMenu(BuildContext context, Book book, Offset position) asyn
     position: RelativeRect.fromRect(position & const Size(1, 1), Offset.zero & overlay.size),
     // Значок справа от подписи, как в меню Apple Music (Брэд, 02.12.2026).
     items: [
-      _bookMenuItem('read', 'Читать', ReaderIcons.book),
-      _bookMenuItem('listen', 'Слушать', 'M7 4.5v15l13-7.5z', filled: true),
-      _bookMenuItem('shelf', 'На полку…', Icons24.books),
-      _bookMenuItem('look', 'Изменить книгу', editIcon),
-      _bookMenuItem('remove', 'Убрать из библиотеки', Icons24.trash),
+      for (final (id, label, icon) in bookStageActions) _bookMenuItem(id, label, icon),
+      const PopupMenuDivider(),
+      _bookMenuItem(bookActionDelete.$1, bookActionDelete.$2, bookActionDelete.$3, danger: true),
     ],
   );
   if (!context.mounted) return;
-  switch (choice) {
-    case 'read':
-      open(BookMode.read);
-    case 'listen':
-      open(BookMode.listen);
-    case 'shelf':
-      await showToShelf(context, book);
-    case 'look':
-      await showBookEditor(context, book);
-    case 'remove':
-      await removeBook(context, book);
-  }
+  await runBookAction(context, book, choice, open: open);
 }
 
 PopupMenuItem<String> _bookMenuItem(
   String value,
   String label,
   String icon, {
-  bool filled = false,
+  bool danger = false,
 }) => PopupMenuItem(
   value: value,
   child: Row(
     spacing: 24,
     children: [
-      Expanded(child: Text(label, style: const TextStyle(fontSize: 16))),
-      LineIcon(icon, size: 18, filled: filled),
+      Expanded(
+        child: Text(label, style: TextStyle(fontSize: 16, color: danger ? Graphite.danger : null)),
+      ),
+      LineIcon(icon, size: 18, color: danger ? Graphite.danger : Graphite.text),
     ],
   ),
 );
-
-/// Спросить и убрать книгу из библиотеки. Вернёт `true`, если убрали.
-Future<bool> removeBook(BuildContext context, Book book) async {
-  final library = LibraryScope.of(context);
-  final ok = await confirm(
-    context,
-    title: 'Убрать книгу?',
-    text: '«${book.title}» пропадёт из библиотеки вместе с главами. Файл книги на диске останется.',
-    action: 'Убрать',
-  );
-  if (!ok) return false;
-  await library.store.delete(book.id);
-  return true;
-}
 
 /// «Список»: строка на книгу — маленькая обложка, название, автор; как у сетки,
 /// нажатие открывает книгу, долгое нажатие — меню.

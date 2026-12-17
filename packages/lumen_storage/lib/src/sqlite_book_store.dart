@@ -176,6 +176,15 @@ final class SqliteBookStore implements BookStore {
         created_at INTEGER NOT NULL
       );
     '''),
+    // v11: время с каждой книгой по дням: читали, слушали, заходы (JSON).
+    (db) => db.execute('''
+      CREATE TABLE book_day (
+        book_id TEXT NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+        day TEXT NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (book_id, day)
+      );
+    '''),
   ];
 
   static void _migrate(Database db) {
@@ -610,13 +619,62 @@ final class SqliteBookStore implements BookStore {
   }
 
   @override
-  Future<void> addReadingTime(DateTime day, int seconds) async {
+  Future<void> addReadingTime(
+    DateTime day,
+    int seconds, {
+    String? bookId,
+    bool listening = false,
+  }) async {
     if (seconds <= 0) return;
     _db.execute(
       '''INSERT INTO reading_day (day, seconds) VALUES (?, ?)
          ON CONFLICT(day) DO UPDATE SET seconds = seconds + excluded.seconds''',
       [ReadingDays.key(day), seconds],
     );
+    if (bookId == null) return;
+    final key = ReadingDays.key(day);
+    final old = _bookDay(bookId, key) ?? BookDay.empty;
+    _putBookDay(bookId, key, old.add(day, seconds, listening: listening));
+  }
+
+  BookDay? _bookDay(String bookId, String day) {
+    final rows = _db.select('SELECT data FROM book_day WHERE book_id = ? AND day = ?', [
+      bookId,
+      day,
+    ]);
+    if (rows.isEmpty) return null;
+    return BookDay.fromJson(jsonDecode(rows.first['data'] as String) as Map);
+  }
+
+  /// Пишет, только если книга есть: время удалённой книги не нужно.
+  void _putBookDay(String bookId, String day, BookDay value) => _db.execute(
+    '''INSERT INTO book_day (book_id, day, data)
+       SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM book WHERE id = ?)
+       ON CONFLICT(book_id, day) DO UPDATE SET data = excluded.data''',
+    [bookId, day, jsonEncode(value.toLocalJson()), bookId],
+  );
+
+  @override
+  Future<Map<String, BookDay>> bookDays(String bookId) async => {
+    for (final row in _db.select('SELECT day, data FROM book_day WHERE book_id = ?', [bookId]))
+      row['day'] as String: BookDay.fromJson(jsonDecode(row['data'] as String) as Map),
+  };
+
+  @override
+  Future<Map<String, Map<String, BookDay>>> allBookDays() async {
+    final out = <String, Map<String, BookDay>>{};
+    for (final row in _db.select('SELECT book_id, day, data FROM book_day')) {
+      out.putIfAbsent(row['book_id'] as String, () => {})[row['day'] as String] = BookDay.fromJson(
+        jsonDecode(row['data'] as String) as Map,
+      );
+    }
+    return out;
+  }
+
+  @override
+  Future<void> setBookDay(String bookId, String day, BookDay totals) async {
+    final old = _bookDay(bookId, day) ?? BookDay.empty;
+    _putBookDay(bookId, day, old.withTotals(totals));
   }
 
   @override

@@ -30,6 +30,9 @@ void main() {
     // Списка глав нет: сразу текст первой главы.
     await tester.tap(find.bySemanticsLabel('Тихая ночь'));
     await tester.pumpAndSettle();
+    // Книга вылетает с кнопками (как на полке); «Слушать» — текст под голосом.
+    await tester.tap(find.text('Слушать').last);
+    await tester.pumpAndSettle();
     expect(find.textContaining('Ночь была тиха.'), findsOneWidget);
 
     // Вторая глава — через «Главы» в шторке плеера.
@@ -119,5 +122,52 @@ void main() {
       ),
       ['a.png', 'А', 'b.png', 'Б', 'c.png'],
     );
+  });
+
+  testWidgets('«Обложки»: книга вылетает с кнопками, статистика, удаление в самом низу', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = MemoryBookStore();
+    await store.save(
+      parsePlainText(
+        'Глава 1\n\nНочь была тиха.\n\nГлава 2\n\nНаступило утро.',
+        title: 'Тихая ночь',
+      ).toBook('b1'),
+    );
+    final day = DateTime.now();
+    await store.addReadingTime(day, 1500, bookId: 'b1');
+    await store.addReadingTime(day, 600, bookId: 'b1', listening: true);
+
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Тихая ночь'));
+    await tester.pumpAndSettle();
+    for (final label in ['Читать', 'Слушать', 'Изменить книгу', 'На полку…', 'Статистика книги']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    // «Удалить из библиотеки» — ниже всех остальных кнопок.
+    final delete = tester.getTopLeft(find.text('Удалить из библиотеки')).dy;
+    expect(delete, greaterThan(tester.getTopLeft(find.text('Статистика книги')).dy));
+
+    await tester.tap(find.text('Статистика книги'));
+    await tester.pumpAndSettle();
+    expect(find.text('35 мин'), findsWidgets); // всего и самый долгий заход
+    expect(find.text('25 мин'), findsOneWidget);
+    expect(find.text('10 мин'), findsOneWidget);
+    expect(find.text('Последние две недели'), findsOneWidget);
+    await tester.tap(find.byTooltip('Назад').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('Тихая ночь'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Удалить из библиотеки'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Удалить').last);
+    await tester.pumpAndSettle();
+    expect(await store.watchBooks().first, isEmpty);
   });
 }

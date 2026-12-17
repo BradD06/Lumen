@@ -135,6 +135,35 @@ void main() {
     expect((await mac.store.readingDays()).secondsOn(day), 960);
   });
 
+  test('время с каждой книгой складывается со всех устройств', () async {
+    await mac.store.save(_book('b1', 'Книга'));
+    await mac.sync();
+    now += 1000;
+    await phone.sync();
+
+    final day = DateTime(2026, 12, 17, 10);
+    await mac.store.addReadingTime(day, 600, bookId: 'b1');
+    await phone.store.addReadingTime(day, 300, bookId: 'b1', listening: true);
+    now += 1000;
+    await mac.sync();
+    now += 1000;
+    await phone.sync();
+    now += 1000;
+    await mac.sync();
+    for (final device in [mac, phone]) {
+      final d = (await device.store.bookDays('b1')).values.single;
+      expect(d.read, 600, reason: device.name);
+      expect(d.listen, 300, reason: device.name);
+      expect(d.sessions, 2, reason: device.name);
+    }
+
+    // Ещё раз без изменений: ничего не задваивается.
+    now += 1000;
+    final again = await phone.sync();
+    expect(again.changesApplied, 0);
+    expect((await phone.store.bookDays('b1')).values.single.total, 900);
+  });
+
   test('полки с украшениями и удаление книги', () async {
     await mac.store.save(_book('b1', 'Мастер'));
     await mac.store.save(_book('b2', 'Идиот'));

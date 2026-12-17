@@ -2,11 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../library/book_editor.dart';
+import '../library/book_actions.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
-import '../reading/reader_controls.dart' show ReaderIcons, Segments;
-import '../screens/book_screen.dart' show BookMode;
+import '../reading/reader_controls.dart' show Segments;
 import '../screens/tab_page.dart';
 import '../shell/profile_button.dart';
 import '../theme/glass.dart';
@@ -64,9 +63,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
       from: rect,
       fromSpine: !thing.item.front,
       actions: [
-        ('read', 'Читать', ReaderIcons.book),
-        ('listen', 'Слушать', ReaderIcons.listen),
-        ('look', 'Изменить книгу', editIcon),
+        bookActionRead,
+        bookActionListen,
+        bookActionEdit,
         (
           'turn',
           thing.item.front ? 'Поставить корешком' : 'Повернуть обложкой',
@@ -74,26 +73,27 @@ class _ShelfScreenState extends State<ShelfScreen> {
         ),
         ('shelf', 'На другую полку…', Icons24.books),
         if (thing.item.group != null) ('ungroup', 'Убрать из группы', 'M7 7l10 10M17 7L7 17'),
-        if (shelf.rule == null) ('remove', 'Убрать с полки', Icons24.trash),
+        if (shelf.rule == null) ('remove', 'Убрать с полки', 'M5 12h14'),
+        bookActionStats,
       ],
+      bottom: const [bookActionDelete],
     );
     if (!mounted) return;
     setState(() => _lifted = null);
     switch (choice) {
-      case 'read':
-        openBookFrom(context, book, BookMode.read);
-      case 'listen':
-        openBookFrom(context, book, BookMode.listen);
       case 'turn':
         _turn(data, shelf, thing.index);
-      case 'look':
-        await showBookEditor(context, book);
-      case 'shelf':
-        await showToShelf(context, book);
       case 'ungroup':
         await _save(data.settled(shelf).outOfGroup(book.id));
       case 'remove':
         await _save(shelf.withoutBook(book.id));
+      default:
+        await runBookAction(
+          context,
+          book,
+          choice,
+          open: (mode) => openBookFrom(context, book, mode),
+        );
     }
   }
 

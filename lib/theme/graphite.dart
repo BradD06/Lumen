@@ -19,6 +19,9 @@ abstract final class Graphite {
   static const onAmber = Color(0xFF1A1408);
   static const amberSoft = Color(0x29F2C166);
 
+  /// Только для удаления (кнопка «Удалить из библиотеки»), Брэд, 17.12.2026.
+  static const danger = Color(0xFFFF7A70);
+
   /// Подсветка голоса в тексте: предложение — мягкий серый, слово — янтарь, текст остаётся
   /// белым; углы скруглены (`NarrationMarks`).
   static const sentenceMark = Color(0x29FFFFFF);

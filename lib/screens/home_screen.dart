@@ -5,17 +5,13 @@ import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_cover.dart';
-import '../library/book_editor.dart';
+import '../library/book_actions.dart';
 import '../library/book_infos.dart';
 import '../library/library_scope.dart';
-import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
-import '../reading/reader_controls.dart' show ReaderIcons;
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
-import '../shelves/book_stage.dart';
 import '../shelves/shelf_art.dart';
-import '../shelves/shelf_sheets.dart' show showToShelf;
 import '../shelves/shelves_data.dart';
 import '../theme/graphite.dart';
 import 'book_screen.dart' show BookMode;
@@ -150,31 +146,14 @@ void _openBook(BuildContext context, Book book, [int? chapter, BookMode? mode]) 
 }
 
 /// Книга с полки на главной: подлетает обложкой вперёд, под ней кнопки.
-Future<void> _bookStage(BuildContext context, Book book, Rect rect, {bool front = true}) async {
-  final choice = await showBookStage(
-    context,
-    book: book,
-    from: rect,
-    fromSpine: !front,
-    actions: [
-      ('read', 'Читать', ReaderIcons.book),
-      ('listen', 'Слушать', ReaderIcons.listen),
-      ('look', 'Изменить книгу', editIcon),
-      ('shelf', 'На полку…', Icons24.books),
-    ],
-  );
-  if (!context.mounted) return;
-  switch (choice) {
-    case 'read':
-      _openBook(context, book, null, BookMode.read);
-    case 'listen':
-      _openBook(context, book, null, BookMode.listen);
-    case 'look':
-      await showBookEditor(context, book);
-    case 'shelf':
-      await showToShelf(context, book);
-  }
-}
+Future<void> _bookStage(BuildContext context, Book book, Rect rect, {bool front = true}) =>
+    showBookActions(
+      context,
+      book: book,
+      from: rect,
+      fromSpine: !front,
+      open: (mode) => _openBook(context, book, null, mode),
+    );
 
 /// Сколько минут звука осталось в главе: ~15 знаков в секунду.
 int _minutesLeft(Chapter chapter, double done) =>
