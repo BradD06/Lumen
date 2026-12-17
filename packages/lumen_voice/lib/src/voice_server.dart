@@ -204,6 +204,21 @@ final class VoiceServer {
     }
   }
 
+  /// Сервер жив и его модель озвучки отвечает: `/health` без `"ready": false`.
+  /// Модель может запускаться заново (например, после голоса по описанию), а сам сервер
+  /// уже на связи: тогда к нему рано возвращаться.
+  Future<bool> isReady() async {
+    try {
+      final response = await _send(() => _client.get(link.health), requestTimeout);
+      return switch (_json(response)) {
+        {'ready': false} => false,
+        _ => true,
+      };
+    } on VoiceError {
+      return false;
+    }
+  }
+
   /// Имя файла в кеше: от сервера, голоса, языка и текста. Другой голос — другая озвучка.
   String cacheKey(String text, {required String voice, String? language}) {
     final code = VoiceLanguages.code(language) ?? '';

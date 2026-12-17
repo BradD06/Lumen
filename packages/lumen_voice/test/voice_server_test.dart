@@ -105,6 +105,25 @@ void main() {
     }
   });
 
+  test('сервер на связи, но модель запускается — к нему ещё рано (isReady)', () async {
+    Future<bool> ready(String body) => VoiceServer(
+      link,
+      isOnline: () async => true,
+      client: MockClient((_) async => http.Response(body, 200)),
+    ).isReady();
+
+    expect(await ready('{"ok": true, "ready": false}'), isFalse);
+    expect(await ready('{"ok": true, "ready": true}'), isTrue);
+    // Старый сервер без поля ready.
+    expect(await ready('{"ok": true}'), isTrue);
+    final down = VoiceServer(
+      link,
+      isOnline: () async => true,
+      client: MockClient((_) async => throw const SocketException('нет связи')),
+    );
+    expect(await down.isReady(), isFalse);
+  });
+
   test('фраза готовится дольше ожидания, а сервер на связи — «Фраза ещё готовится»', () async {
     Future<VoiceError> timedOut({required bool healthy}) async {
       final server = VoiceServer(
