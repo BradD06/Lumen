@@ -5,10 +5,12 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' hide TextRange;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
+import 'package:lumen_voice/lumen_voice.dart' show sentenceSpans;
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
 import '../library/chapter_content.dart';
 import '../library/library_scope.dart';
+import '../library/widgets.dart' show showNotice;
 import '../narration/narration_scope.dart';
 import '../screens/tab_page.dart';
 import '../theme/glass.dart';
@@ -292,6 +294,78 @@ class _PageReaderState extends State<PageReader> {
     return out;
   }
 
+  /// Предложение под пальцем — в цитаты книги (Брэд, 16.12.2026); можно взять весь абзац.
+  Future<void> _quote(LinesBlock block, Offset local) async {
+    HapticFeedback.mediumImpact();
+    final (:text, :at) = letterAt(block, local);
+    final spans = sentenceSpans(text);
+    final span = spans.firstWhere(
+      (s) => at >= s.start && at < s.end,
+      orElse: () => (start: 0, end: text.length),
+    );
+    final sentence = text.substring(span.start, span.end).trim();
+    if (sentence.isEmpty) return;
+    final picked = await showGlassDialog<String>(
+      context,
+      maxWidth: 480,
+      maxHeight: 520,
+      builder: (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            const Text('В цитаты', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Text(
+                  '«$sentence»',
+                  style: const TextStyle(fontFamily: 'Literata', fontSize: 17, height: 1.45),
+                ),
+              ),
+            ),
+            Row(
+              spacing: 10,
+              children: [
+                if (spans.length > 1)
+                  Expanded(
+                    child: QuietButton(
+                      label: 'Весь абзац',
+                      onPressed: () => Navigator.of(context).pop(text.trim()),
+                    ),
+                  ),
+                Expanded(
+                  child: AccentButton(
+                    label: 'Сохранить',
+                    onPressed: () => Navigator.of(context).pop(sentence),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    final info = (await _store.watchInfos().first)[widget.book.id] ?? BookInfo.none;
+    await _store.saveInfo(
+      widget.book.id,
+      info.copyWith(
+        quotes: [
+          Quote(
+            id: 'q${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
+            text: picked,
+            chapter: _chapter,
+            item: block.item,
+          ),
+          ...info.quotes,
+        ],
+      ),
+    );
+    if (mounted) showNotice(context, 'Цитата сохранена — она в «Изменить книгу» → «Цитаты»');
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = _look.theme;
@@ -324,7 +398,7 @@ class _PageReaderState extends State<PageReader> {
       return SizedBox(
         width: area.width,
         height: area.height,
-        child: _PageBody(page: page),
+        child: _PageBody(page: page, onQuote: _quote),
       );
     }
 
@@ -683,9 +757,12 @@ class _Status extends StatelessWidget {
 
 /// Страница: заголовок главы, куски абзацев и иллюстрации.
 class _PageBody extends StatelessWidget {
-  const _PageBody({required this.page});
+  const _PageBody({required this.page, this.onQuote});
 
   final ReaderPage page;
+
+  /// Долгое нажатие на текст — предложение в цитаты.
+  final void Function(LinesBlock block, Offset local)? onQuote;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -697,9 +774,12 @@ class _PageBody extends StatelessWidget {
             height: height,
             child: CustomPaint(painter: TitlePainter(painter)),
           ),
-          LinesBlock() => SizedBox(
-            height: b.height,
-            child: CustomPaint(painter: LinesPainter(b)),
+          LinesBlock() => GestureDetector(
+            onLongPressStart: onQuote == null ? null : (d) => onQuote!(b, d.localPosition),
+            child: SizedBox(
+              height: b.height,
+              child: CustomPaint(painter: LinesPainter(b)),
+            ),
           ),
           PictureBlock(:final image, :final height) => SizedBox(
             height: height,

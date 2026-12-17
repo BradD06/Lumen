@@ -46,6 +46,8 @@ final class SqliteBookStore implements BookStore {
   final _changes = StreamController<List<Book>>.broadcast();
   final _shelfChanges = StreamController<List<Shelf>>.broadcast();
   final _lookChanges = StreamController<Map<String, BookLook>>.broadcast();
+  final _infoChanges = StreamController<Map<String, BookInfo>>.broadcast();
+  final _worldChanges = StreamController<List<BookWorld>>.broadcast();
 
   static final _migrations = <void Function(Database)>[
     // v1: книги, главы, абзацы, реплики.
@@ -160,6 +162,19 @@ final class SqliteBookStore implements BookStore {
     (db) => db.execute('''
       ALTER TABLE shelf ADD COLUMN hangs TEXT;
       ALTER TABLE shelf ADD COLUMN crown INTEGER NOT NULL DEFAULT 1;
+    '''),
+    // v10: что пользователь пишет о книге сам (статус, оценка, цикл, цитаты… — JSON)
+    // и «Одни миры» (циклы и книги одного мира по порядку).
+    (db) => db.execute('''
+      CREATE TABLE book_info (
+        book_id TEXT PRIMARY KEY NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+        info TEXT NOT NULL
+      );
+      CREATE TABLE book_world (
+        id TEXT PRIMARY KEY NOT NULL,
+        world TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
     '''),
   ];
 
@@ -466,6 +481,7 @@ final class SqliteBookStore implements BookStore {
     if (images.existsSync()) images.deleteSync(recursive: true);
     _changes.add(_all());
     _shelfChanges.add(_shelves());
+    _infoChanges.add(_infos());
     _lookChanges.add(_looks());
   }
 
@@ -648,6 +664,59 @@ final class SqliteBookStore implements BookStore {
     _lookChanges.add(_looks());
   }
 
+  Map<String, BookInfo> _infos() => {
+    for (final row in _db.select('SELECT book_id, info FROM book_info'))
+      row['book_id'] as String: BookInfo.fromJson(jsonDecode(row['info'] as String) as Map),
+  };
+
+  @override
+  Stream<Map<String, BookInfo>> watchInfos() async* {
+    yield _infos();
+    yield* _infoChanges.stream;
+  }
+
+  @override
+  Future<void> saveInfo(String bookId, BookInfo info) async {
+    if (info.isDefault) {
+      _db.execute('DELETE FROM book_info WHERE book_id = ?', [bookId]);
+    } else {
+      _db.execute(
+        '''INSERT INTO book_info (book_id, info)
+           SELECT ?, ? WHERE EXISTS (SELECT 1 FROM book WHERE id = ?)
+           ON CONFLICT(book_id) DO UPDATE SET info = excluded.info''',
+        [bookId, jsonEncode(info.toJson()), bookId],
+      );
+    }
+    _infoChanges.add(_infos());
+  }
+
+  List<BookWorld> _worlds() => [
+    for (final row in _db.select('SELECT id, world FROM book_world ORDER BY created_at, id'))
+      BookWorld.fromJson(row['id'] as String, jsonDecode(row['world'] as String) as Map),
+  ];
+
+  @override
+  Stream<List<BookWorld>> watchWorlds() async* {
+    yield _worlds();
+    yield* _worldChanges.stream;
+  }
+
+  @override
+  Future<void> saveWorld(BookWorld world) async {
+    _db.execute(
+      '''INSERT INTO book_world (id, world, created_at) VALUES (?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET world = excluded.world''',
+      [world.id, jsonEncode(world.toJson()), DateTime.now().millisecondsSinceEpoch],
+    );
+    _worldChanges.add(_worlds());
+  }
+
+  @override
+  Future<void> deleteWorld(String id) async {
+    _db.execute('DELETE FROM book_world WHERE id = ?', [id]);
+    _worldChanges.add(_worlds());
+  }
+
   /// Папка своих картинок обложек и корешков: рядом с папкой обложек.
   Directory get _pictureDir =>
       Directory('${_coverDir.parent.path}${Platform.pathSeparator}pictures');
@@ -678,6 +747,8 @@ final class SqliteBookStore implements BookStore {
     _changes.close();
     _shelfChanges.close();
     _lookChanges.close();
+    _infoChanges.close();
+    _worldChanges.close();
     _db.close();
   }
 }

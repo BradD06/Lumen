@@ -63,6 +63,19 @@ abstract interface class BookStore {
   String? picturePath(String name);
 
   Future<List<int>?> readPicture(String name);
+
+  /// Что пользователь написал о книгах сам (id книги → сведения).
+  Stream<Map<String, BookInfo>> watchInfos();
+
+  /// Сохранить сведения о книге; `BookInfo.none` — убрать.
+  Future<void> saveInfo(String bookId, BookInfo info);
+
+  /// «Одни миры» по порядку создания.
+  Stream<List<BookWorld>> watchWorlds();
+
+  Future<void> saveWorld(BookWorld world);
+
+  Future<void> deleteWorld(String id);
 }
 
 /// Имя картинки по её байтам (два 32-битных FNV-1a): одинаковые картинки — один файл.
@@ -91,6 +104,43 @@ final class MemoryBookStore implements BookStore {
   final _looks = <String, BookLook>{};
   final _lookChanges = StreamController<Map<String, BookLook>>.broadcast();
   final _pictures = <String, List<int>>{};
+  final _infos = <String, BookInfo>{};
+  final _infoChanges = StreamController<Map<String, BookInfo>>.broadcast();
+  final _worlds = <String, BookWorld>{};
+  final _worldChanges = StreamController<List<BookWorld>>.broadcast();
+
+  @override
+  Stream<Map<String, BookInfo>> watchInfos() async* {
+    yield {..._infos};
+    yield* _infoChanges.stream;
+  }
+
+  @override
+  Future<void> saveInfo(String bookId, BookInfo info) async {
+    if (info.isDefault) {
+      _infos.remove(bookId);
+    } else if (_books.containsKey(bookId)) {
+      _infos[bookId] = info;
+    }
+    _infoChanges.add({..._infos});
+  }
+
+  @override
+  Stream<List<BookWorld>> watchWorlds() async* {
+    yield [..._worlds.values];
+    yield* _worldChanges.stream;
+  }
+
+  @override
+  Future<void> saveWorld(BookWorld world) async {
+    _worlds[world.id] = world;
+    _worldChanges.add([..._worlds.values]);
+  }
+
+  @override
+  Future<void> deleteWorld(String id) async {
+    if (_worlds.remove(id) != null) _worldChanges.add([..._worlds.values]);
+  }
 
   @override
   Stream<Map<String, BookLook>> watchLooks() async* {
@@ -165,6 +215,7 @@ final class MemoryBookStore implements BookStore {
   Future<void> delete(String id) async {
     _progress.remove(id);
     if (_looks.remove(id) != null) _lookChanges.add({..._looks});
+    if (_infos.remove(id) != null) _infoChanges.add({..._infos});
     if (_books.remove(id) != null) _changes.add(_all);
     var changed = false;
     for (final shelf in [..._shelves.values]) {

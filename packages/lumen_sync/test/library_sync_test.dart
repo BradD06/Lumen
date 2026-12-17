@@ -246,4 +246,34 @@ void main() {
     await mac.sync();
     expect(await mac.store.watchLooks().first, isEmpty);
   });
+
+  test('сведения о книге с артами и «Один мир» переезжают на другое устройство', () async {
+    await mac.store.save(_book('b1', 'Ветер'));
+    final art = await mac.store.savePicture([3, 1, 4], extension: 'png');
+    final info = BookInfo(
+      status: ReadStatus.paused,
+      rating: 7.5,
+      series: 'Гавань',
+      seriesNumber: 2,
+      quotes: const [Quote(id: 'q', text: 'Карта — обещание', chapter: 0, item: 1)],
+      arts: [BookArt(picture: art, title: 'Маяк')],
+    );
+    await mac.store.saveInfo('b1', info);
+    const world = BookWorld(id: 'w', title: 'Мир', parts: [WorldPart.series('Гавань')]);
+    await mac.store.saveWorld(world);
+    await mac.sync();
+
+    now += 1000;
+    await phone.sync();
+    expect(await phone.store.watchInfos().first, {'b1': info});
+    expect(await phone.store.readPicture(art), [3, 1, 4]);
+    expect(await phone.store.watchWorlds().first, [world]);
+
+    now += 1000;
+    await phone.store.deleteWorld('w');
+    await phone.sync();
+    now += 1000;
+    await mac.sync();
+    expect(await mac.store.watchWorlds().first, isEmpty);
+  });
 }

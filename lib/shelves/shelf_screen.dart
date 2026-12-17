@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../library/book_look_sheet.dart';
+import '../library/book_editor.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../reading/reader_controls.dart' show ReaderIcons, Segments;
@@ -63,7 +63,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
       actions: [
         ('read', 'Читать', ReaderIcons.book),
         ('listen', 'Слушать', ReaderIcons.listen),
-        ('look', 'Изменить вид', lookIcon),
+        ('look', 'Изменить книгу', editIcon),
         (
           'turn',
           thing.item.front ? 'Поставить корешком' : 'Повернуть обложкой',
@@ -84,7 +84,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
       case 'turn':
         _turn(data, shelf, thing.index);
       case 'look':
-        await showBookLook(context, book);
+        await showBookEditor(context, book);
       case 'shelf':
         await showToShelf(context, book);
       case 'ungroup':

@@ -107,6 +107,8 @@ final class LibrarySync {
     for (final MapEntry(:key, :value) in local.alive) {
       final pictures = key.startsWith('look/')
           ? BookLook.fromJson(value.value! as Map).pictures
+          : key.startsWith('info/')
+          ? BookInfo.fromJson(value.value! as Map).pictures
           : key.startsWith('shelf/')
           ? shelfFromJson(key.substring(6), value.value! as Map).pictures
           : const <String>{};
@@ -166,6 +168,12 @@ final class LibrarySync {
     }
     for (final MapEntry(key: id, value: look) in (await store.watchLooks().first).entries) {
       out['look/$id'] = look.toJson();
+    }
+    for (final MapEntry(key: id, value: info) in (await store.watchInfos().first).entries) {
+      out['info/$id'] = info.toJson();
+    }
+    for (final world in await store.watchWorlds().first) {
+      out['world/${world.id}'] = world.toJson();
     }
     final days = await store.readingDays();
     final others = _otherDays(base);
@@ -256,6 +264,39 @@ final class LibrarySync {
           if (bytes != null) await store.savePicture(bytes, extension: pic.split('.').last);
         }
         await store.saveLook(id, look);
+        changes++;
+      }
+    }
+
+    // Что пользователь написал о книгах: сначала картинки (арты, персонажи), потом сами сведения.
+    for (final MapEntry(:key, :value) in merged.records.entries) {
+      if (!key.startsWith('info/')) continue;
+      final id = key.substring(5);
+      if (gone(key)) {
+        await store.saveInfo(id, BookInfo.none);
+        changes++;
+      } else if (changed(key)) {
+        final info = BookInfo.fromJson(value.value! as Map);
+        for (final pic in info.pictures) {
+          if (!isPictureName(pic) || store.picturePath(pic) != null) continue;
+          if (!files.contains(pictureFile(pic))) continue;
+          final bytes = await remote.read(pictureFile(pic));
+          if (bytes != null) await store.savePicture(bytes, extension: pic.split('.').last);
+        }
+        await store.saveInfo(id, info);
+        changes++;
+      }
+    }
+
+    // «Одни миры».
+    for (final MapEntry(:key, :value) in merged.records.entries) {
+      if (!key.startsWith('world/')) continue;
+      final id = key.substring(6);
+      if (gone(key)) {
+        await store.deleteWorld(id);
+        changes++;
+      } else if (changed(key)) {
+        await store.saveWorld(BookWorld.fromJson(id, value.value! as Map));
         changes++;
       }
     }

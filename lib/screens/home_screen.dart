@@ -5,18 +5,19 @@ import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_cover.dart';
-import '../library/book_look_sheet.dart';
+import '../library/book_editor.dart';
+import '../library/book_infos.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
 import '../reading/reader_controls.dart' show ReaderIcons;
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
-import '../theme/graphite.dart';
 import '../shelves/book_stage.dart';
 import '../shelves/shelf_art.dart';
 import '../shelves/shelf_sheets.dart' show showToShelf;
 import '../shelves/shelves_data.dart';
+import '../theme/graphite.dart';
 import 'book_screen.dart' show BookMode;
 import 'library_screen.dart' show openBookInLibrary, openShelfInLibrary;
 import 'tab_page.dart';
@@ -97,10 +98,22 @@ class _StartedShelf extends StatefulWidget {
 class _StartedShelfState extends State<_StartedShelf> {
   Future<List<Book>>? _started;
   List<Book>? _for;
+  Map<String, BookInfo>? _infosFor;
 
-  Future<List<Book>> _find(List<Book> books) async {
+  /// Начатые книги; свой статус главнее места чтения (Брэд, 16.12.2026): «Читаю»
+  /// и «Перечитываю» — на полке, «Хочу прочитать», «Дочитана», «Отложена», «Брошена» — нет.
+  Future<List<Book>> _find(List<Book> books, Map<String, BookInfo> infos) async {
     final started = <Book>[];
     for (final book in books) {
+      switch (infos[book.id]?.status) {
+        case ReadStatus.reading || ReadStatus.rereading:
+          started.add(book);
+          continue;
+        case null:
+          break;
+        default:
+          continue;
+      }
       final p = await widget.store.progress(book.id);
       final current = p.current;
       if (current == null) continue;
@@ -113,9 +126,11 @@ class _StartedShelfState extends State<_StartedShelf> {
 
   @override
   Widget build(BuildContext context) {
-    if (!identical(_for, widget.books)) {
+    final infos = BookInfosScope.maybeOf(context)?.all ?? const <String, BookInfo>{};
+    if (!identical(_for, widget.books) || !identical(_infosFor, infos)) {
       _for = widget.books;
-      _started = _find(widget.books);
+      _infosFor = infos;
+      _started = _find(widget.books, infos);
     }
     return FutureBuilder<List<Book>>(
       future: _started,
@@ -144,7 +159,7 @@ Future<void> _bookStage(BuildContext context, Book book, Rect rect, {bool front 
     actions: [
       ('read', 'Читать', ReaderIcons.book),
       ('listen', 'Слушать', ReaderIcons.listen),
-      ('look', 'Изменить вид', lookIcon),
+      ('look', 'Изменить книгу', editIcon),
       ('shelf', 'На полку…', Icons24.books),
     ],
   );
@@ -155,7 +170,7 @@ Future<void> _bookStage(BuildContext context, Book book, Rect rect, {bool front 
     case 'listen':
       _openBook(context, book, null, BookMode.listen);
     case 'look':
-      await showBookLook(context, book);
+      await showBookEditor(context, book);
     case 'shelf':
       await showToShelf(context, book);
   }

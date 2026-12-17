@@ -9,6 +9,7 @@ import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'book_infos.dart';
 import 'book_look_art.dart';
 import 'pdf_import.dart';
 
@@ -42,17 +43,22 @@ class LibraryScope extends StatefulWidget {
 class _LibraryScopeState extends State<LibraryScope> {
   late final Library _library = Library(widget.store ?? MemoryBookStore());
   late final BookLooks _looks = BookLooks(_library.store);
+  late final BookInfos _infos = BookInfos(_library.store);
 
   @override
   void dispose() {
     _looks.dispose();
+    _infos.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => _LibraryInherited(
     library: _library,
-    child: BookLooksScope(looks: _looks, child: widget.child),
+    child: BookLooksScope(
+      looks: _looks,
+      child: BookInfosScope(infos: _infos, child: widget.child),
+    ),
   );
 }
 

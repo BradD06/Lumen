@@ -276,4 +276,33 @@ void main() {
     expect(await store.watchLooks().first, isEmpty);
     store.close();
   });
+
+  test('сведения о книге и миры переживают перезапуск и уходят с книгой', () async {
+    var store = SqliteBookStore.open(dir.path);
+    await store.save(sample('b1'));
+    const info = BookInfo(
+      status: ReadStatus.want,
+      rating: 9,
+      series: 'Гавань',
+      seriesNumber: 1,
+      started: LooseDate(2026, 12),
+    );
+    await store.saveInfo('b1', info);
+    await store.saveInfo('нет такой', info);
+    const world = BookWorld(id: 'w', title: 'Мир', parts: [WorldPart.series('Гавань')]);
+    await store.saveWorld(world);
+    store.close();
+
+    store = SqliteBookStore.open(dir.path);
+    expect(await store.watchInfos().first, {'b1': info});
+    expect(await store.watchWorlds().first, [world]);
+    await store.saveInfo('b1', BookInfo.none);
+    expect(await store.watchInfos().first, isEmpty);
+    await store.saveInfo('b1', info);
+    await store.delete('b1');
+    expect(await store.watchInfos().first, isEmpty);
+    await store.deleteWorld('w');
+    expect(await store.watchWorlds().first, isEmpty);
+    store.close();
+  });
 }

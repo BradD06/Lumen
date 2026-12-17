@@ -5,6 +5,7 @@ export 'src/language.dart' show VoiceLanguages, detectLanguage;
 export 'src/narration.dart';
 export 'src/phrase_cache.dart';
 export 'src/phrase_queue.dart';
+export 'src/sentences.dart' show Span, sentenceSpans;
 export 'src/server_link.dart';
 export 'src/server_settings.dart';
 export 'src/server_state.dart';
