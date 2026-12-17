@@ -39,6 +39,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
   /// Украшение на краю доски, которое сейчас настраивают.
   String? _hang;
 
+  /// Украшение, которое сейчас тащат пальцем (сохраняется, когда отпустили).
+  ShelfHang? _moving;
+
   /// Сколько рядов книг на полке сейчас (на какую доску можно повесить украшение).
   var _rows = 1;
   String? _lifted;
@@ -148,6 +151,12 @@ class _ShelfScreenState extends State<ShelfScreen> {
     final hang = ShelfHang.create(newBookId(), kind, row: shelf.crown ? -1 : 0);
     setState(() => _hang = hang.id);
     _save(shelf.withHang(hang));
+  }
+
+  Future<void> _dropHang(Shelf shelf, ShelfHang hang) async {
+    setState(() => _moving = hang);
+    await _save(shelf.withHang(hang));
+    if (mounted) setState(() => _moving = null);
   }
 
   void _openHang(String id) {
@@ -262,8 +271,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
   @override
   Widget build(BuildContext context) => ShelvesBuilder(
     builder: (context, data) {
-      final shelf = data.byId(widget.shelfId);
-      if (shelf == null) return const ColoredBox(color: Graphite.background);
+      final saved = data.byId(widget.shelfId);
+      if (saved == null) return const ColoredBox(color: Graphite.background);
+      final shelf = _moving == null ? saved : saved.withHang(_moving!);
       final things = data.thingsOf(shelf);
       final media = MediaQuery.of(context);
       final top = media.padding.top + TabPage.windowBar + ProfileButton.top;
@@ -365,6 +375,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
                           showCrown: true,
                           onHang: _openHang,
                           selectedHang: _decorating ? _hang : null,
+                          onHangMove: (h) => setState(() => _moving = h),
+                          onHangDrop: (h) => _dropHang(saved, h),
                           onRows: (n) {
                             if (n != _rows && mounted) setState(() => _rows = n);
                           },

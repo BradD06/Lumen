@@ -246,7 +246,7 @@ void main() {
     // Нажатие на гирлянду открывает её настройку.
     await tester.tap(find.bySemanticsLabel('Гирлянда: настроить'));
     await tester.pumpAndSettle();
-    expect(find.text('Где на полке'), findsOneWidget);
+    expect(find.textContaining('Двигайте пальцем'), findsOneWidget);
     await tester.ensureVisible(find.bySemanticsLabel('Цвет 3'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Цвет 3'));
@@ -260,7 +260,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Разноцветная'));
     await tester.pumpAndSettle();
-    expect(find.text('Где на полке'), findsOneWidget);
+    expect(find.textContaining('Двигайте пальцем'), findsOneWidget);
     var shelf = (await store.watchShelves().first).single;
     expect([for (final h in shelf.hangs) h.kind], [HangKind.lights, HangKind.rainbow]);
     expect(shelf.hangs.last.row, -1);
@@ -270,6 +270,64 @@ void main() {
     await tester.pumpAndSettle();
     shelf = (await store.watchShelves().first).single;
     expect(shelf.hangs.single.kind, HangKind.lights);
+
+    // Пальцем, без ползунков: выбранная гирлянда едет по полке…
+    await tester.tap(find.bySemanticsLabel(RegExp('^Гирлянда: настроить')));
+    await tester.pumpAndSettle();
+    final before = shelf.hangs.single;
+    await tester.drag(find.bySemanticsLabel(RegExp('^Гирлянда: настроить')), const Offset(-30, 0));
+    await tester.pumpAndSettle();
+    var moved = (await store.watchShelves().first).single.hangs.single;
+    expect(moved.x, lessThan(before.x));
+    expect(moved.length, before.length);
+    // …кружок на правом конце её укорачивает…
+    await tester.drag(find.bySemanticsLabel('Правый край'), const Offset(-80, 0));
+    await tester.pumpAndSettle();
+    final shorter = (await store.watchShelves().first).single.hangs.single;
+    expect(shorter.length, lessThan(moved.length));
+    expect(shorter.x, closeTo(moved.x, .001));
+    // …а вниз — на доску под книгами.
+    expect(shorter.row, -1);
+    await tester.drag(find.bySemanticsLabel(RegExp('^Гирлянда: настроить')), const Offset(0, 160));
+    await tester.pumpAndSettle();
+    moved = (await store.watchShelves().first).single.hangs.single;
+    expect(moved.row, 0);
+  });
+
+  testWidgets('невыбранное украшение тащится вдоль полки и становится выбранным', (tester) async {
+    String? selected;
+    ShelfHang? dropped;
+    const shelf = Shelf(
+      id: 's1',
+      name: 'Сад',
+      items: [ShelfItem.book('b1')],
+      hangs: [ShelfHang(id: 'p', kind: HangKind.pot, row: 0, x: .3, length: .4)],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(40),
+            child: ShelfArt(
+              shelf: shelf,
+              things: [
+                for (final (i, item) in shelf.items.indexed) ShelfThing(index: i, item: item),
+              ],
+              editing: true,
+              onHang: (id) => selected = id,
+              onHangMove: (_) {},
+              onHangDrop: (h) => dropped = h,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(HangArt), const Offset(100, 0));
+    await tester.pumpAndSettle();
+    expect(dropped!.x, greaterThan(.3));
+    expect(dropped!.row, 0);
+    expect(selected, 'p');
   });
 
   test('картинка фигурки с прозрачным фоном: PNG без пустых краёв', () async {
