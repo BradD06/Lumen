@@ -32,6 +32,9 @@ Future<void> _openChapter(WidgetTester tester, String chapter) async {
   // через «Главы» в плеере.
   await tester.tap(find.bySemanticsLabel('Тихая ночь'));
   await tester.pumpAndSettle();
+  // Книга вылетает с кнопками (как на полке); «Слушать» — текст под голосом.
+  await tester.tap(find.text('Слушать').last);
+  await tester.pumpAndSettle();
   if (chapter != 'Глава 1') {
     await _openSheet(tester);
     await tester.tap(find.text('Главы'));
@@ -178,6 +181,9 @@ void main() {
     await tester.tap(find.byTooltip('Назад').last);
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Тихая ночь'));
+    await tester.pumpAndSettle();
+    // Книга вылетает с кнопками (как на полке); «Слушать» — текст под голосом.
+    await tester.tap(find.text('Слушать').last);
     await tester.pumpAndSettle();
     expect(find.text('Глава 2'), findsOneWidget);
     final b = await _percent(tester);
@@ -332,6 +338,8 @@ void main() {
       await tester.tap(find.bySemanticsLabel(AppTab.library.label));
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Тихая ночь'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Слушать').last);
       await tester.pump();
       // Пока обложка летит, текст не виден.
       expect(find.textContaining('Раз.').hitTestable(), findsNothing);

@@ -1,14 +1,10 @@
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../reading/reader_controls.dart' show ReaderIcons;
-import '../screens/book_screen.dart' show BookMode;
-import '../shelves/book_stage.dart';
 import '../shelves/shelf_art.dart';
-import '../shelves/shelf_sheets.dart';
 import '../shelves/shelves_data.dart';
 import '../theme/graphite.dart';
-import 'book_editor.dart';
+import 'book_actions.dart';
 import 'widgets.dart';
 
 /// Как показывать библиотеку (кнопка справа от заголовка; Брэд, 14.12.2026).
@@ -75,30 +71,16 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
 
   Future<void> _book(Book book, Rect rect, bool front) async {
     setState(() => _lifted = book.id);
-    final choice = await showBookStage(
+    await showBookActions(
       context,
       book: book,
       from: rect,
       fromSpine: !front,
-      actions: [
-        ('read', 'Читать', ReaderIcons.book),
-        ('listen', 'Слушать', ReaderIcons.listen),
-        ('look', 'Изменить книгу', editIcon),
-        ('shelf', 'На полку…', Icons24.books),
-      ],
+      open: (mode) => openBookFrom(context, book, mode),
+      onClosed: () {
+        if (mounted) setState(() => _lifted = null);
+      },
     );
-    if (!mounted) return;
-    setState(() => _lifted = null);
-    switch (choice) {
-      case 'read':
-        openBookFrom(context, book, BookMode.read);
-      case 'listen':
-        openBookFrom(context, book, BookMode.listen);
-      case 'look':
-        await showBookEditor(context, book);
-      case 'shelf':
-        await showToShelf(context, book);
-    }
   }
 
   Widget _shelf(ShelvesData data, Shelf shelf, {required bool real}) {

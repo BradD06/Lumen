@@ -40,8 +40,18 @@ abstract interface class BookStore {
 
   Future<void> deleteShelf(String id);
 
-  /// Добавить [seconds] чтения или слушания ко дню [day].
-  Future<void> addReadingTime(DateTime day, int seconds);
+  /// Добавить [seconds] чтения или слушания ко дню [day]; с [bookId] — ещё и
+  /// во время этой книги ([listening] — слушали, а не читали глазами).
+  Future<void> addReadingTime(DateTime day, int seconds, {String? bookId, bool listening = false});
+
+  /// Время с книгой по дням (`ГГГГ-ММ-ДД` → день).
+  Future<Map<String, BookDay>> bookDays(String bookId);
+
+  /// Время со всеми книгами: id книги → дни (для синхронизации).
+  Future<Map<String, Map<String, BookDay>>> allBookDays();
+
+  /// Записать итог дня книги со всех устройств; текущий заход остаётся свой.
+  Future<void> setBookDay(String bookId, String day, BookDay totals);
 
   /// Минуты чтения по дням.
   Future<ReadingDays> readingDays();
@@ -108,6 +118,22 @@ final class MemoryBookStore implements BookStore {
   final _infoChanges = StreamController<Map<String, BookInfo>>.broadcast();
   final _worlds = <String, BookWorld>{};
   final _worldChanges = StreamController<List<BookWorld>>.broadcast();
+  final _bookDays = <String, Map<String, BookDay>>{};
+
+  @override
+  Future<Map<String, BookDay>> bookDays(String bookId) async => {...?_bookDays[bookId]};
+
+  @override
+  Future<Map<String, Map<String, BookDay>>> allBookDays() async => {
+    for (final MapEntry(:key, :value) in _bookDays.entries) key: {...value},
+  };
+
+  @override
+  Future<void> setBookDay(String bookId, String day, BookDay totals) async {
+    if (!_books.containsKey(bookId)) return;
+    final days = _bookDays.putIfAbsent(bookId, () => {});
+    days[day] = (days[day] ?? BookDay.empty).withTotals(totals);
+  }
 
   @override
   Stream<Map<String, BookInfo>> watchInfos() async* {
@@ -214,6 +240,7 @@ final class MemoryBookStore implements BookStore {
   @override
   Future<void> delete(String id) async {
     _progress.remove(id);
+    _bookDays.remove(id);
     if (_looks.remove(id) != null) _lookChanges.add({..._looks});
     if (_infos.remove(id) != null) _infoChanges.add({..._infos});
     if (_books.remove(id) != null) _changes.add(_all);
@@ -262,9 +289,18 @@ final class MemoryBookStore implements BookStore {
   }
 
   @override
-  Future<void> addReadingTime(DateTime day, int seconds) async {
+  Future<void> addReadingTime(
+    DateTime day,
+    int seconds, {
+    String? bookId,
+    bool listening = false,
+  }) async {
     if (seconds <= 0) return;
     _days.update(ReadingDays.key(day), (s) => s + seconds, ifAbsent: () => seconds);
+    if (bookId == null || !_books.containsKey(bookId)) return;
+    final days = _bookDays.putIfAbsent(bookId, () => {});
+    final key = ReadingDays.key(day);
+    days[key] = (days[key] ?? BookDay.empty).add(day, seconds, listening: listening);
   }
 
   @override

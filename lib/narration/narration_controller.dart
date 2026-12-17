@@ -660,7 +660,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     if (!playing || seconds >= 30) {
       _listeningFrom = playing ? now : null;
       // Больше пяти минут без единого события — скорее сон устройства, чем слушание.
-      if (seconds > 0 && seconds <= 300) unawaited(_store?.addReadingTime(now, seconds));
+      if (seconds > 0 && seconds <= 300) {
+        unawaited(_store?.addReadingTime(now, seconds, bookId: _book?.id, listening: true));
+      }
     }
   }
 

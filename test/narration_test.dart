@@ -29,6 +29,9 @@ Future<void> _openChapter(WidgetTester tester) async {
   // Книга сразу открывается текстом первой главы.
   await tester.tap(find.bySemanticsLabel('Тихая ночь'));
   await tester.pumpAndSettle();
+  // Книга вылетает с кнопками (как на полке); «Слушать» — текст под голосом.
+  await tester.tap(find.text('Слушать').last);
+  await tester.pumpAndSettle();
 }
 
 /// Есть ли в тексте подсветка голоса.
