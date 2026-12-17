@@ -7,7 +7,6 @@ import 'package:lumen_storage/lumen_storage.dart';
 import 'package:lumen_voice/lumen_voice.dart' show SpeechBlock, SpeechPart, SpeechText;
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
-import '../library/book_cover.dart';
 import '../library/book_transitions.dart';
 import '../library/chapter_content.dart';
 import '../library/library_scope.dart';
@@ -16,6 +15,7 @@ import '../narration/music.dart';
 import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
 import '../narration/narration_sheets.dart';
+import '../reader/chapter_header.dart';
 import '../reader/full_player.dart';
 import '../reader/narration_controls.dart';
 import '../reader/player_sheet.dart';
@@ -23,18 +23,11 @@ import '../reading/page_reader.dart';
 import '../reading/book_text.dart';
 import '../reading/reader_controls.dart' show PageLight, ReaderIcons;
 import '../reading/reader_look.dart';
-import '../shell/profile_button.dart';
 import '../shell/tabs.dart';
 import '../shell/app_shell.dart' show TabSwitcher;
 import '../theme/fading_glass.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
-import 'tab_page.dart';
-
-/// Верх экрана: кнопки стоят на одной высоте с кружком профиля
-/// (на Mac под полосой с кнопками окна).
-double _top(BuildContext context) =>
-    MediaQuery.paddingOf(context).top + TabPage.windowBar + ProfileButton.top;
 
 /// Открытая книга (Брэд, 27.11.2026): сразу текст — с места, где читатель
 /// остановился, или с начала книги. Отдельной страницы со списком глав нет,
@@ -779,7 +772,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     final chapter = _chapters[_index];
     final theme = _look.theme;
     final style = _look.textStyle;
-    _topInset = _ChapterHeader.heightOf(context) + _ChapterHeader._fade - 2 + _look.marginTop;
+    _topInset = ChapterHeader.heightOf(context) + ChapterHeader.fade - 2 + _look.marginTop;
     // Абзацы и иллюстрации по порядку; считаем один раз на главу.
     final items = _itemsOf(chapter);
     // Плеер — панель у низа окна (остров в книге спрятан).
@@ -888,18 +881,21 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
                   left: 0,
                   right: 0,
                   top: 0,
-                  child: _ChapterHeader(
+                  child: ChapterHeader(
                     book: widget.book,
                     chapterTitle: chapter.title,
-                    // На широком «Назад» стоит по началу текста, в узком — на месте профиля.
-                    column: side >= 60 ? column : screen - 40,
                     onMore: _openSheet,
-                    onRead: widget.onRead == null
-                        ? null
-                        : () {
+                    actions: [
+                      if (widget.onRead != null)
+                        HeaderAction(
+                          label: 'Читать страницами',
+                          icon: ReaderIcons.book,
+                          onPressed: () {
                             _save();
                             widget.onRead!();
                           },
+                        ),
+                    ],
                   ),
                 ),
                 // Текст, уходящий под панель плеера, размывается и тает.
@@ -907,8 +903,8 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  height: panelBottom + TextPlayerPanel.height + _ChapterHeader._fade,
-                  child: const FadingGlass(fadeEdge: AxisDirection.up, fade: _ChapterHeader._fade),
+                  height: panelBottom + TextPlayerPanel.height + ChapterHeader.fade,
+                  child: const FadingGlass(fadeEdge: AxisDirection.up, fade: ChapterHeader.fade),
                 ),
                 Positioned(
                   left: 0,
@@ -1120,194 +1116,6 @@ class _ItemSlotState extends State<_ItemSlot> {
 
   @override
   Widget build(BuildContext context) => widget.child;
-}
-
-/// Шапка главы, закреплённая сверху: «Назад» в тонком стеклянном кружке на месте
-/// профиля, справа такой же кружок «⋯» — шторка плеера. Между ними обложка, глава
-/// и книга, как над словами песни в Apple Music (нажатие — шторка плеера), а под
-/// шапкой жидкое стекло: уходящий под неё текст размывается.
-class _ChapterHeader extends StatelessWidget {
-  const _ChapterHeader({
-    required this.book,
-    required this.chapterTitle,
-    required this.column,
-    required this.onMore,
-    this.onRead,
-  });
-
-  final Book book;
-  final String chapterTitle;
-
-  /// «Читать страницами»: кружок с книгой рядом с «⋯».
-  final VoidCallback? onRead;
-
-  /// Ширина колонки текста: кнопки стоят по её краям, когда окно широкое.
-  final double column;
-  final VoidCallback onMore;
-
-  /// Высота строки кнопок вместе с отступом сверху (под ней начинается текст).
-  static double heightOf(BuildContext context) => _top(context) + _bar + _gap;
-
-  static const _bar = 44.0;
-  static const _gap = 12.0;
-
-  /// Полоса, где стекло сходит на нет.
-  static const _fade = 30.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final height = heightOf(context);
-    // «Назад» на месте кружка профиля (профиль в книге скрыт), а в широком
-    // окне — по краю колонки текста; «⋯» — у правого края так же.
-    final edge = 20 + ((width - 40 - column).clamp(0, double.infinity) / 2);
-    final side = edge + _bar + 12;
-    final right = onRead == null ? side : side + _bar + 8;
-    return SizedBox(
-      height: height + _fade,
-      child: Stack(
-        children: [
-          const Positioned.fill(
-            child: FadingGlass(fadeEdge: AxisDirection.down, fade: _fade),
-          ),
-          Positioned(
-            left: edge,
-            top: _top(context),
-            child: _CircleButton(
-              label: 'Назад',
-              icon: PlayerPaths.back,
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ),
-          Positioned(
-            left: side,
-            right: right,
-            top: _top(context),
-            height: _bar,
-            child: _NowReading(book: book, chapter: chapterTitle, onTap: onMore),
-          ),
-          if (onRead != null)
-            Positioned(
-              right: edge + _bar + 8,
-              top: _top(context),
-              child: _CircleButton(
-                label: 'Читать страницами',
-                icon: ReaderIcons.book,
-                onPressed: onRead!,
-              ),
-            ),
-          Positioned(
-            right: edge,
-            top: _top(context),
-            child: _CircleButton(
-              label: 'Плеер и настройки',
-              icon: PlayerPaths.more,
-              filled: true,
-              onPressed: onMore,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Обложка, глава и книга в шапке текста; нажатие — плеер с пластинкой.
-class _NowReading extends StatelessWidget {
-  const _NowReading({required this.book, required this.chapter, required this.onTap});
-
-  final Book book;
-  final String chapter;
-  final VoidCallback onTap;
-
-  /// Две строки по 15 и 13 pt с высотой строки 1,2 — 34 pt в полосе 44 pt.
-  /// Высота задана явно: без неё строку меряют по шрифту системы, и на Windows
-  /// (Segoe UI, кириллица) она выше, чем на Mac, — подпись вылезала за полосу.
-  /// Крупный системный шрифт растит строки не больше чем в 1,25 раза: 42 pt.
-  static const _line = 1.2;
-  static const _maxScale = 1.25;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: 'Плеер: $chapter',
-    excludeSemantics: true,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Row(
-        spacing: 10,
-        children: [
-          SizedBox(width: 30, height: 42, child: BookCover(book: book, radius: 5, titleSize: 5)),
-          Expanded(
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: _maxScale,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    chapter,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      height: _line,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    book.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, height: _line, color: Graphite.textMuted),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-/// Кнопка шапки: иконка в тонком стеклянном кружке 44 pt.
-class _CircleButton extends StatelessWidget {
-  const _CircleButton({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-    this.filled = false,
-  });
-
-  final String label;
-  final String icon;
-  final VoidCallback onPressed;
-  final bool filled;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: label,
-    child: Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      child: HairlineGlass(
-        radius: 22,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          child: SizedBox.square(
-            dimension: 44,
-            child: Center(
-              child: PlayerIcon(icon, size: 20, filled: filled, color: Graphite.textMuted),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// Стеклянная плашка «подпись / значение» (Формат, Глав, Звука).

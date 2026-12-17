@@ -41,7 +41,7 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 - When the server can't be reached, Lumen says plainly which it is (server not responding, no internet, wrong key), keeps waiting for about a minute, then reads with the device's own voice until the server is back.
 
 ### 📖 Reading and shelves
-- **Read page by page.** Nothing on screen but the text and a faint chapter and page line. Tap the edges (or use the arrow keys and Space) to turn pages. A tap in the middle brings up one glass row: close, chapters, font and size, theme, margins (side and top/bottom), search and «listen from here». Each setting opens a small card with its own reset: Literata, PT Serif or Onest, size, lines per page, justified or left; themes Paper · Dusk · Graphite · Ink with a warmer / dimmer light. On a wide screen it is a two-page spread. Reading and listening share one place in the book and one look: the text under the voice uses the same font, theme, column and margins as the pages, and can be adjusted from the player's Text tab. Each book reopens the way you last used it.
+- **Read page by page.** Nothing on screen but the text and a faint chapter and page line. Tap the edges (or use the arrow keys and Space) to turn pages. A tap in the middle brings up the same header and player panel as when listening (another tap hides them); the read / listen switch always sits top right. Text settings live in the player's Text tab, each card with its own reset: Literata, PT Serif or Onest, size, lines per page, justified or left; themes Paper · Dusk · Graphite · Ink with a warmer / dimmer light. On a wide screen it is a two-page spread. Reading and listening share one place in the book and one look: the text under the voice uses the same font, theme, column and margins as the pages, and can be adjusted from the player's Text tab. Each book reopens the way you last used it.
 - **Your own shelves.** In the library, Shelves · Books. A shelf is drawn like a real one: spines in the cover's color with the title running up, books you can turn cover-out, a wooden plank under each row. Make a shelf with a name and wood, pick books, or let it fill itself with finished books. A book can stand on several shelves.
 <<<<<<< HEAD
 - **Decorate them**: a plant, lamp, candle, bookend, cat, globe, picture, hourglass, and a garland in winter. Drag things into place, pick the wood (walnut, oak, graphite, glass), the wall color and a warm light. New items unlock as you keep reading day after day.
@@ -52,7 +52,7 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 - **Daily goal** on Home: an amber ring with today's minutes out of 30, your streak and the week as dots, plus your favourite shelf. Minutes count both while you read pages and while the voice reads.
 
 <p align="center">
-  <img src="docs/screenshots/phone-pages.png" width="250" alt="Reading page by page with the glass settings row at the bottom">
+  <img src="docs/screenshots/phone-pages.png" width="250" alt="Reading page by page with the same header and player panel as listening">
   &nbsp;
   <img src="docs/screenshots/phone-shelf.png" width="250" alt="A decorated shelf: books, a plant, a cat, a lamp and a garland on a walnut plank">
   &nbsp;
@@ -90,7 +90,7 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 - Details: [docs/DESIGN.md](docs/DESIGN.md) (in Russian).
 
 <p align="center">
-  <img src="docs/screenshots/desktop-pages.png" width="820" alt="Reading on a wide screen: a two-page spread with the glass settings row">
+  <img src="docs/screenshots/desktop-pages.png" width="820" alt="Reading on a wide screen: a two-page spread with the same header and player panel as listening">
 </p>
 <p align="center">
   <img src="docs/screenshots/desktop-home.png" width="820" alt="Home on a wide screen: what is playing, the daily goal, your shelf and the mini-player above the island">

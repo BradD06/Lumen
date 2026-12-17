@@ -5,14 +5,24 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' hide TextRange;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
-import 'package:lumen_voice/lumen_voice.dart' show sentenceSpans;
+import 'package:lumen_voice/lumen_voice.dart' show SpeechBlock, SpeechText, sentenceSpans;
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
 import '../library/chapter_content.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart' show showNotice;
+import '../narration/music.dart';
+import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
+import '../narration/narration_sheets.dart';
+import '../reader/chapter_header.dart';
+import '../reader/full_player.dart';
+import '../reader/narration_controls.dart';
+import '../reader/player_sheet.dart';
 import '../screens/tab_page.dart';
+import '../shell/app_shell.dart' show TabSwitcher;
+import '../shell/tabs.dart';
+import '../theme/fading_glass.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'pages.dart';
@@ -21,8 +31,8 @@ import 'reader_look.dart';
 
 /// Просто читать (Брэд, 14.12.2026, как в Berry): на экране только текст страницами,
 /// внизу едва заметно глава и номер страницы. Края экрана листают, касание посередине
-/// показывает одну стеклянную строку внизу; настройка открывается карточкой над ней.
-/// На широком окне — разворот из двух страниц.
+/// показывает ту же шапку и панель плеера, что и под голосом (Брэд, 17.12.2026),
+/// ещё одно касание прячет их. На широком окне — разворот из двух страниц.
 class PageReader extends StatefulWidget {
   const PageReader({
     super.key,
@@ -61,12 +71,20 @@ class _PageReaderState extends State<PageReader> {
   bool _toLastPage = false;
 
   PageController? _controller;
+
+  /// Шапка и панель плеера на виду.
   var _bar = false;
-  ReaderCard? _card;
+
+  /// Над панелью открыт поиск по книге.
+  var _searching = false;
+
+  late NarrationController _narration;
+
+  /// Сколько главы пролистано, 0…1: полоса панели.
+  final _progress = ValueNotifier<double>(0);
 
   /// Чтение идёт, пока листают страницы (как в Berry): с прошлого листания, не больше 2 мин.
   var _lastTurn = DateTime.now();
-  var _todaySeconds = 0;
   Timer? _saveTimer;
 
   final _search = TextEditingController();
@@ -90,17 +108,13 @@ class _PageReaderState extends State<PageReader> {
     if (_started) return;
     _started = true;
     _store = LibraryScope.of(context).store;
-    _look = ReaderLook.of(NarrationScope.read(context).prefs)..addListener(_onLook);
+    _narration = NarrationScope.read(context);
+    _look = ReaderLook.of(_narration.prefs)..addListener(_onLook);
     _keep = _places.places[_chapter];
     if (_keep == null) {
       final f = _places.of(_chapter);
       if (f > 0 && f < .99) _keepFraction = f;
     }
-    unawaited(
-      _store.readingDays().then((d) {
-        if (mounted) setState(() => _todaySeconds = d.secondsOn(DateTime.now()));
-      }),
-    );
   }
 
   /// Старое место без точной позиции: доля главы.
@@ -112,6 +126,7 @@ class _PageReaderState extends State<PageReader> {
     _save();
     _look.removeListener(_onLook);
     _controller?.dispose();
+    _progress.dispose();
     _search.dispose();
     _focus.dispose();
     super.dispose();
@@ -129,7 +144,6 @@ class _PageReaderState extends State<PageReader> {
     final seconds = math.min(now.difference(_lastTurn).inSeconds, 120);
     _lastTurn = now;
     if (seconds <= 0) return;
-    _todaySeconds += seconds;
     unawaited(_store.addReadingTime(now, seconds));
   }
 
@@ -178,6 +192,7 @@ class _PageReaderState extends State<PageReader> {
     }
     _countTime();
     setState(() => _page = spread * _perView);
+    _showProgress();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 400), _save);
   }
@@ -198,9 +213,15 @@ class _PageReaderState extends State<PageReader> {
 
   int? _keepOffset;
 
+  /// Полоса панели — сколько главы пролистано.
+  void _showProgress() {
+    final last = _page + _perView >= _pages.length;
+    _progress.value = last ? 1.0 : _page / math.max(1, _pages.length - 1);
+  }
+
   void _toggleBar() => setState(() {
-    if (_card != null) {
-      _card = null;
+    if (_searching) {
+      _searching = false;
     } else {
       _bar = !_bar;
     }
@@ -210,10 +231,10 @@ class _PageReaderState extends State<PageReader> {
     final x = d.localPosition.dx;
     // Поля по краям одинаковые (как в Berry): назад и вперёд.
     if (x < width * .28) {
-      if (_card != null || _bar) return _toggleBar();
+      if (_searching || _bar) return _toggleBar();
       _turn(-1);
     } else if (x > width * .72) {
-      if (_card != null || _bar) return _toggleBar();
+      if (_searching || _bar) return _toggleBar();
       _turn(1);
     } else {
       _toggleBar();
@@ -264,7 +285,11 @@ class _PageReaderState extends State<PageReader> {
     _page = (page ~/ perView) * perView;
     _controller?.dispose();
     _controller = PageController(initialPage: _lead + _page ~/ perView);
-    if (!first) WidgetsBinding.instance.addPostFrameCallback((_) => _save());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _showProgress();
+      if (!first) _save();
+    });
   }
 
   // ——— Поиск ———
@@ -439,9 +464,9 @@ class _PageReaderState extends State<PageReader> {
           const SingleActivator(LogicalKeyboardKey.pageUp): () => _turn(-1),
           const SingleActivator(LogicalKeyboardKey.space): () => _turn(1),
           const SingleActivator(LogicalKeyboardKey.escape): () {
-            if (_card != null || _bar) {
+            if (_searching || _bar) {
               setState(() {
-                _card = null;
+                _searching = false;
                 _bar = false;
               });
             } else {
@@ -508,7 +533,7 @@ class _PageReaderState extends State<PageReader> {
                     ),
                   ),
                   Positioned.fill(child: PageLight(light: _look.light)),
-                  _controls(context, media),
+                  ..._chrome(context, media),
                 ],
               ),
             ),
@@ -518,237 +543,240 @@ class _PageReaderState extends State<PageReader> {
     );
   }
 
-  Widget _controls(BuildContext context, MediaQueryData media) {
-    final bottom = math.max(media.padding.bottom, 8.0) + 12;
-    final book = ReadingProgress(
-      chapters: _places.chapters,
-      current: _chapter,
-    ).ofBook([for (final c in _chapters) math.max(1, c.text.length)]);
-    final minutes = _todaySeconds ~/ 60;
-    return Positioned(
-      left: 12,
-      right: 12,
-      bottom: bottom,
-      child: IgnorePointer(
-        ignoring: !_bar,
-        child: AnimatedOpacity(
-          opacity: _bar ? 1 : 0,
-          duration: const Duration(milliseconds: 200),
-          child: AnimatedSlide(
-            offset: _bar ? Offset.zero : const Offset(0, .1),
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 10,
-              children: [
-                if (_card != null) _cardOf(_card!, media),
-                if (_card == null)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
-                    child: _Status(
-                      left: '${_chapters[_chapter].title} · стр. ${_page + 1} из ${_pages.length}',
-                      right: minutes > 0 ? '$minutes мин сегодня' : 'сегодня ещё не читали',
-                      progress: book,
-                      color: Graphite.textMuted,
-                    ),
-                  ),
-                ReaderBar(
-                  open: _card,
-                  onCard: (c) => setState(() {
-                    _card = _card == c ? null : c;
-                    if (_card == ReaderCard.search) _focus.requestFocus();
-                  }),
-                  onClose: () => Navigator.of(context).maybePop(),
-                  onListen: widget.onListen == null ? null : _listen,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  // ——— Шапка и панель плеера, как под голосом ———
+
+  NarrationView _viewNow() {
+    final n = _narration;
+    return NarrationView(
+      speed: n.speed,
+      voiceName: n.voiceName,
+      musicOn: n.mix.musicOn,
+      musicVolume: n.mix.musicVolume,
+      voiceVolume: n.voiceVolume,
+      musicTrack: n.track.index,
+      sleepTimer: n.sleep.remaining ?? (n.sleep.endOfChapter ? Duration.zero : null),
     );
   }
 
-  Widget _cardOf(ReaderCard card, MediaQueryData media) => ReaderCardPanel(
-    child: switch (card) {
-      ReaderCard.type => TypeCard(look: _look),
-      ReaderCard.theme => ThemeCard(look: _look),
-      ReaderCard.width => WidthCard(look: _look),
-      ReaderCard.chapters => ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: media.size.height * .5),
-        child: ListView.builder(
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          itemCount: _chapters.length,
-          // Открытая глава сразу видна.
-          controller: ScrollController(initialScrollOffset: math.max(0.0, (_chapter - 3) * 44.0)),
-          itemExtent: 44,
-          itemBuilder: (context, i) => InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () {
-              setState(() => _card = null);
-              _goChapter(i);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(
-                spacing: 10,
-                children: [
-                  Expanded(
-                    child: Text(
-                      _chapters[i].title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: i == _chapter ? FontWeight.w700 : FontWeight.w400,
-                        color: i == _chapter ? Graphite.text : Graphite.textMuted,
-                      ),
-                    ),
-                  ),
-                  if (_places.finished(i))
-                    const Text('✓', style: TextStyle(color: Graphite.textMuted)),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-      ReaderCard.search => ListenableBuilder(
-        listenable: _search,
-        builder: (context, _) {
-          if (_search.text != _foundFor) {
-            _foundFor = _search.text;
-            _found = _searchBook(_foundFor);
-          }
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 8,
-            children: [
-              TextField(
-                controller: _search,
-                focusNode: _focus,
-                style: const TextStyle(fontSize: 15),
-                cursorColor: Graphite.text,
-                decoration: InputDecoration(
-                  hintText: 'Слово или фраза в книге',
-                  hintStyle: const TextStyle(color: Graphite.textMuted),
-                  filled: true,
-                  fillColor: Graphite.glassFillStrong,
-                  isDense: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              if (_found.isEmpty && _foundFor.trim().length >= 2)
-                const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text('Ничего не нашлось', style: TextStyle(color: Graphite.textMuted)),
-                ),
-              if (_found.isNotEmpty)
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: media.size.height * .38),
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.zero,
-                    itemCount: _found.length,
-                    itemBuilder: (context, i) {
-                      final (chapter, offset, snippet) = _found[i];
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () {
-                          setState(() {
-                            _card = null;
-                            _bar = false;
-                          });
-                          if (chapter == _chapter) {
-                            final page = pageOfOffset(_chapters[chapter], _pages, offset);
-                            _controller?.jumpToPage(_lead + page ~/ _perView);
-                          } else {
-                            _goChapter(chapter, offset: offset);
-                          }
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 2,
-                            children: [
-                              Text(
-                                _chapters[chapter].title,
-                                style: const TextStyle(fontSize: 12, color: Graphite.textMuted),
-                              ),
-                              Text(
-                                snippet,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 14),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    },
+  /// Голос здесь не играет: «Слушать» включает его с этой страницы, перемотка
+  /// по фразам серая — как под голосом, пока он молчит.
+  NarrationActions get _actions {
+    final n = _narration;
+    return NarrationActions(
+      playPause: widget.onListen == null ? null : _listen,
+      speed: n.setSpeed,
+      sleep: n.setSleep,
+      voice: () => showVoicePicker(context, n, openServer: _openServer),
+      music: n.setMusic,
+      musicVolume: n.setMusicVolume,
+      voiceVolume: n.setVoiceVolume,
+      musicTrack: (i) => n.setTrack(MusicTrack.values[i]),
+    );
+  }
+
+  void _openServer() {
+    Navigator.of(context, rootNavigator: true).popUntil((route) => route is! RawDialogRoute);
+    TabSwitcher.of(context)(AppTab.voices);
+  }
+
+  /// Шторка плеера — та же, что под голосом.
+  void _openSheet([PlayerTab? tab]) => showPlayerSheet(
+    context,
+    tab: tab,
+    changes: Listenable.merge([_narration, _progress, _look]),
+    data: () => PlayerSheetData(
+      view: _viewNow(),
+      actions: _actions,
+      chapters: [for (final c in _chapters) c.title],
+      chapter: _chapter,
+      progress: _progress.value,
+      onSeek: _seek,
+      onChapter: (i) {
+        if (i != _chapter) _goChapter(i);
+      },
+      look: _look,
+    ),
   );
-}
 
-/// Страница, прогресс книги и минуты чтения сегодня — над строкой.
-class _Status extends StatelessWidget {
-  const _Status({
-    required this.left,
-    required this.right,
-    required this.progress,
-    required this.color,
-  });
+  /// Перейти на долю главы: на страницу.
+  void _seek(double fraction) {
+    if (_pages.isEmpty) return;
+    final page = (fraction.clamp(0.0, 1.0) * (_pages.length - 1)).round();
+    _controller?.jumpToPage(_lead + page ~/ _perView);
+  }
 
-  final String left;
-  final String right;
-  final double progress;
-  final Color color;
+  Chapter? _secondsChapter;
+  double _secondsBase = 0;
 
-  @override
-  // На стекле, как строка под ним: иначе подпись ложится прямо на текст страницы.
-  Widget build(BuildContext context) => GlassPanel(
-    radius: 16,
-    padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
-    child: Column(
-      spacing: 6,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                left,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: color),
+  /// Сколько глава звучала бы при скорости 1: время на полосе панели.
+  double get _chapterSeconds {
+    final chapter = _chapters[_chapter];
+    if (!identical(chapter, _secondsChapter)) {
+      _secondsChapter = chapter;
+      _secondsBase = SpeechText.estimatedSeconds(
+        SpeechText.parts(SpeechBlock.paragraphs(chapter.text, chapter.paragraphs)),
+      );
+    }
+    return _secondsBase / (_narration.speed < .1 ? .1 : _narration.speed);
+  }
+
+  List<Widget> _chrome(BuildContext context, MediaQueryData media) {
+    final panelBottom = (media.padding.bottom > 0 ? media.padding.bottom : 0) + 10.0;
+    Widget fade(Widget child) => IgnorePointer(
+      ignoring: !_bar,
+      child: AnimatedOpacity(
+        opacity: _bar ? 1 : 0,
+        duration: const Duration(milliseconds: 200),
+        child: child,
+      ),
+    );
+    return [
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        child: fade(
+          ChapterHeader(
+            book: widget.book,
+            chapterTitle: _chapters[_chapter].title,
+            onMore: _openSheet,
+            // Переключатель режима — там же, где «Читать страницами» под голосом.
+            actions: [
+              if (widget.onListen != null)
+                HeaderAction(label: 'Слушать отсюда', icon: ReaderIcons.listen, onPressed: _listen),
+              HeaderAction(
+                label: 'Поиск',
+                icon: ReaderIcons.search,
+                onPressed: () => setState(() {
+                  _searching = !_searching;
+                  if (_searching) _focus.requestFocus();
+                }),
               ),
-            ),
-            const SizedBox(width: 10),
-            Text(right, style: TextStyle(fontSize: 12, color: color)),
-          ],
-        ),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(1),
-          child: LinearProgressIndicator(
-            value: progress.clamp(0.0, 1.0),
-            minHeight: 2,
-            color: Graphite.amber,
-            backgroundColor: color.withValues(alpha: .25),
+            ],
           ),
         ),
-      ],
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: panelBottom + TextPlayerPanel.height + ChapterHeader.fade,
+        child: fade(const FadingGlass(fadeEdge: AxisDirection.up, fade: ChapterHeader.fade)),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: panelBottom,
+        child: fade(
+          Center(
+            child: ListenableBuilder(
+              listenable: _narration,
+              builder: (context, _) => TextPlayerPanel(
+                view: _viewNow(),
+                actions: _actions,
+                progress: _progress,
+                seconds: _chapterSeconds,
+                onSeek: _seek,
+                onTab: _openSheet,
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (_bar && _searching)
+        Positioned(
+          left: 12,
+          right: 12,
+          bottom: panelBottom + TextPlayerPanel.height + 8,
+          child: Center(child: _searchCard(media)),
+        ),
+    ];
+  }
+
+  Widget _searchCard(MediaQueryData media) => ReaderCardPanel(
+    child: ListenableBuilder(
+      listenable: _search,
+      builder: (context, _) {
+        if (_search.text != _foundFor) {
+          _foundFor = _search.text;
+          _found = _searchBook(_foundFor);
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            TextField(
+              controller: _search,
+              focusNode: _focus,
+              style: const TextStyle(fontSize: 15),
+              cursorColor: Graphite.text,
+              decoration: InputDecoration(
+                hintText: 'Слово или фраза в книге',
+                hintStyle: const TextStyle(color: Graphite.textMuted),
+                filled: true,
+                fillColor: Graphite.glassFillStrong,
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            if (_found.isEmpty && _foundFor.trim().length >= 2)
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: Text('Ничего не нашлось', style: TextStyle(color: Graphite.textMuted)),
+              ),
+            if (_found.isNotEmpty)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: media.size.height * .38),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: _found.length,
+                  itemBuilder: (context, i) {
+                    final (chapter, offset, snippet) = _found[i];
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () {
+                        setState(() {
+                          _searching = false;
+                          _bar = false;
+                        });
+                        if (chapter == _chapter) {
+                          final page = pageOfOffset(_chapters[chapter], _pages, offset);
+                          _controller?.jumpToPage(_lead + page ~/ _perView);
+                        } else {
+                          _goChapter(chapter, offset: offset);
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: [
+                            Text(
+                              _chapters[chapter].title,
+                              style: const TextStyle(fontSize: 12, color: Graphite.textMuted),
+                            ),
+                            Text(
+                              snippet,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        );
+      },
     ),
   );
 }

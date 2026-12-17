@@ -7,10 +7,6 @@ import 'reader_look.dart';
 
 /// Значки строки читалки (контуры 24×24).
 abstract final class ReaderIcons {
-  static const close = 'M6 6l12 12M18 6L6 18';
-  static const chapters = 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01';
-  static const theme = 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5M12 12h7M12 16h5';
-  static const width = 'M4 6v12M20 6v12M8 12h8M10 9l-2 3 2 3M14 9l2 3-2 3';
   static const search = 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4';
   static const listen =
       'M4 15v-3a8 8 0 0 1 16 0v3M3 14h5v7H5a2 2 0 0 1-2-2zM21 14h-5v7h3a2 2 0 0 0 2-2z';
@@ -18,95 +14,8 @@ abstract final class ReaderIcons {
       'M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5zM12 6v14.5';
 }
 
-/// Что открыто над строкой читалки.
-enum ReaderCard { chapters, type, theme, width, search }
-
-/// Одна строка внизу страницы (как в Berry): закрыть, главы, «Аа», тема, ширина,
-/// поиск и «Слушать отсюда». Открытая настройка — белый кружок.
-class ReaderBar extends StatelessWidget {
-  const ReaderBar({
-    super.key,
-    required this.open,
-    required this.onCard,
-    required this.onClose,
-    required this.onListen,
-  });
-
-  final ReaderCard? open;
-  final ValueChanged<ReaderCard> onCard;
-  final VoidCallback onClose;
-  final VoidCallback? onListen;
-
-  static const height = 58.0;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget button(
-      String label,
-      VoidCallback? onTap, {
-      String? icon,
-      String? text,
-      bool on = false,
-    }) => Tooltip(
-      message: label,
-      child: Semantics(
-        button: true,
-        selected: on,
-        label: label,
-        excludeSemantics: true,
-        child: Material(
-          color: on ? Graphite.accent : Colors.transparent,
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox.square(
-              dimension: 44,
-              child: Center(
-                child: text != null
-                    ? Text(
-                        text,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: on ? Graphite.onAccent : Graphite.text,
-                        ),
-                      )
-                    : LineIcon(icon!, size: 20, color: on ? Graphite.onAccent : Graphite.text),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    Widget card(ReaderCard c, String label, {String? icon, String? text}) =>
-        button(label, () => onCard(c), icon: icon, text: text, on: open == c);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 460),
-      child: GlassPanel(
-        radius: height / 2,
-        child: SizedBox(
-          height: height,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                button('Закрыть книгу', onClose, icon: ReaderIcons.close),
-                card(ReaderCard.chapters, 'Главы', icon: ReaderIcons.chapters),
-                card(ReaderCard.type, 'Шрифт и размер', text: 'Аа'),
-                card(ReaderCard.theme, 'Тема и свет', icon: ReaderIcons.theme),
-                card(ReaderCard.width, 'Поля страницы', icon: ReaderIcons.width),
-                card(ReaderCard.search, 'Поиск', icon: ReaderIcons.search),
-                button('Слушать отсюда', onListen, icon: ReaderIcons.listen),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+/// Карточки вида текста (вкладка «Текст» шторки плеера).
+enum ReaderCard { type, theme, width }
 
 /// Карточка над строкой: настройка и её «Сбросить».
 class ReaderCardPanel extends StatelessWidget {

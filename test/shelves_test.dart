@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/app.dart';
+import 'package:lumen/reader/full_player.dart';
 import 'package:lumen/library/bookcase.dart';
 import 'package:image/image.dart' as img;
 import 'package:lumen/library/book_cover.dart';
@@ -116,7 +117,7 @@ void main() {
     expect(find.text('Украсить'), findsOneWidget);
   });
 
-  testWidgets('«Читать» открывает книгу страницами; касание посередине — строка настроек', (
+  testWidgets('«Читать» открывает книгу страницами; касание посередине — панель как под голосом', (
     tester,
   ) async {
     final store = await phone(tester);
@@ -130,15 +131,32 @@ void main() {
     await tester.pumpAndSettle();
     // Ничего лишнего: внизу только глава и номер страницы.
     expect(find.text('1 из 1'), findsOneWidget);
-    expect(find.byTooltip('Шрифт и размер').hitTestable(), findsNothing);
+    expect(find.byTooltip('Плеер и настройки').hitTestable(), findsNothing);
 
+    // Касание посередине — шапка и панель плеера, как под голосом.
     await tester.tapAt(tester.view.physicalSize.center(Offset.zero) / 3);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Шрифт и размер').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Плеер и настройки').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Слушать отсюда').hitTestable(), findsOneWidget);
+    expect(find.byType(TextPlayerPanel).hitTestable(), findsOneWidget);
+    // Переключатель режима стоит там же, где «Читать страницами» под голосом: слева от «⋯».
+    final more = tester.getRect(find.byTooltip('Плеер и настройки'));
+    final listen = tester.getRect(find.byTooltip('Слушать отсюда'));
+    expect(listen.right, lessThan(more.left));
+    expect(more.left - listen.right, lessThan(12));
 
-    await tester.tap(find.byTooltip('Шрифт и размер'));
+    // «Текст» в панели — шторка с видом текста.
+    await tester.tap(find.byTooltip('Текст'));
     await tester.pumpAndSettle();
+    expect(find.text('Шрифт'), findsOneWidget);
     expect(find.text('Сбросить'), findsOneWidget);
+    await tester.tap(find.byTooltip('Закрыть').last);
+    await tester.pumpAndSettle();
+
+    // Ещё касание посередине — панель прячется, остаётся только текст.
+    await tester.tapAt(tester.view.physicalSize.center(Offset.zero) / 3);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Плеер и настройки').hitTestable(), findsNothing);
   });
 
   test('«Слушаю» и «Читаю» считают минуты в один день', () async {
