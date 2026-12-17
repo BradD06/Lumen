@@ -447,10 +447,6 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   // ——— Вид читалки ———
 
-  /// Книга открыта пластинкой, а не текстом (Брэд, 01.12.2026); у каждой книги свой выбор.
-  bool vinylView(String bookId) => _prefs.getBool('reader.vinyl.$bookId') ?? false;
-  void setVinylView(String bookId, bool on) => _prefs.setBool('reader.vinyl.$bookId', on);
-
   /// Перечитать настройки: пришли с другого устройства (синхронизация).
   void reloadPrefs() {
     final speed = _prefs.getDouble(_speedKey) ?? 1;
