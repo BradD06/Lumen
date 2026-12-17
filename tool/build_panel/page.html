@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Сборка Lumen</title>
+<style>
+:root { color-scheme: dark; --bg: #1f1f25; --text: #f2f2f5; --muted: #a5a5b0; --faint: #8a8a96; --amber: #f2c166;
+  --glass: rgba(255,255,255,.075); --glass-strong: rgba(255,255,255,.11); --border: rgba(255,255,255,.14);
+  --bad: #ff7a70; --ok: #8fd19e; --on: #0e0e14; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+.wrap { max-width: 880px; margin: 0 auto; padding: 32px 20px 60px; display: flex; flex-direction: column; gap: 22px; }
+h1 { font-size: 34px; font-weight: 800; letter-spacing: -.02em; margin: 0; }
+.lead { color: var(--muted); margin: 4px 0 0; }
+.glass { background: var(--glass); border: 1px solid var(--border); border-radius: 22px; backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(4, minmax(0,1fr)); }
+@media (max-width: 760px) { .grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+.card { padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card .name { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.card svg { width: 22px; height: 22px; flex: none; }
+.card .s { color: var(--muted); font-size: 13px; min-height: 38px; }
+.card.off { opacity: .45; }
+.btn { border: 0; border-radius: 14px; padding: 11px 16px; font: inherit; font-weight: 600; cursor: pointer; background: var(--text); color: var(--on); }
+.btn:disabled { cursor: default; background: var(--glass-strong); color: var(--faint); }
+.btn.quiet { background: var(--glass-strong); color: var(--text); }
+.bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 35%; background: var(--amber); border-radius: inherit; animation: run 1.4s ease-in-out infinite; }
+@keyframes run { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .bar i { animation: none; width: 100%; opacity: .6; } }
+.state { font-size: 12.5px; font-weight: 600; }
+.state.ok { color: var(--ok); } .state.bad { color: var(--bad); } .state.run { color: var(--amber); }
+.panel { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.row .grow { flex: 1; min-width: 0; }
+.t { font-weight: 700; }
+.error { color: var(--bad); }
+pre { margin: 0; font: 12.5px/1.5 ui-monospace, "SF Mono", Consolas, monospace; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 52vh; overflow: auto; }
+pre b { color: var(--text); }
+pre em { color: var(--bad); font-style: normal; }
+.small { font-size: 13px; color: var(--faint); }
+code { font: 12.5px ui-monospace, "SF Mono", Consolas, monospace; background: rgba(0,0,0,.3); padding: 2px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Сборка Lumen</h1>
+    <p class="lead" id="lead">Свежая версия из GitHub, собранная и установленная одной кнопкой.</p>
+  </div>
+  <div class="grid" id="targets"></div>
+  <div class="glass panel" id="now" hidden></div>
+  <div class="small" id="folder"></div>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ICONS = {
+  macos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  ios: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
+  windows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1"/></svg>',
+  android: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 11a7 7 0 0 1 14 0v7H5z"/><path d="M8 4l1.5 2.5M16 4l-1.5 2.5"/><circle cx="9.5" cy="12" r=".6" fill="currentColor"/><circle cx="14.5" cy="12" r=".6" fill="currentColor"/></svg>',
+};
+const HINT = {
+  macos: "Соберёт и откроет Lumen, он появится в Программах.",
+  ios: "Подключите iPhone кабелем и разблокируйте.",
+  windows: "Соберёт и откроет Lumen на этом компьютере.",
+  android: "Телефон подключён кабелем: поставит на него. Нет: сделает файл APK.",
+};
+let S = null, follow = true;
+
+function ago(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return "только что";
+  if (m < 60) return m + " мин назад";
+  const h = Math.round(m / 60);
+  return h < 24 ? h + " ч назад" : new Date(ms).toLocaleDateString("ru");
+}
+function took(s) { return s >= 60 ? Math.floor(s / 60) + " мин " + (s % 60) + " с" : s + " с"; }
+
+function lastLine(t) {
+  const l = t.last;
+  if (!t.can) return `<span class="state">${esc(t.why)}</span>`;
+  if (!l) return `<span class="state">Ещё не собирали</span>`;
+  if (l.state === "running") return `<span class="state run">Собирается…</span>`;
+  if (l.state === "ok") return `<span class="state ok">Готово ${ago(l.started + l.seconds * 1000)} · ${took(l.seconds)}</span>`;
+  if (l.state === "cancelled") return `<span class="state">Остановлено</span>`;
+  return `<span class="state bad">Не получилось</span>`;
+}
+
+function render() {
+  if (!S) return;
+  $("lead").textContent = `Этот компьютер: ${S.machine}. Кнопка берёт свежую версию из GitHub, собирает и сразу ставит.`;
+  $("folder").innerHTML = `Папка проекта: <code>${esc(S.folder)}</code>`;
+  $("targets").innerHTML = S.targets.map(t => `
+    <div class="glass card ${t.can ? "" : "off"}">
+      <div class="name">${ICONS[t.id]}${esc(t.title)}</div>
+      <div class="s">${t.can ? esc(HINT[t.id]) : ""}</div>
+      ${lastLine(t)}
+      <button class="btn" data-build="${t.id}" ${!t.can || S.running ? "disabled" : ""}>${S.running === t.id ? "Собирается…" : "Собрать"}</button>
+    </div>`).join("");
+  const id = S.running || S.targets.find(t => t.last && t.last.started === Math.max(...S.targets.map(x => x.last?.started || 0)))?.id;
+  const box = $("now");
+  if (!id || !S.log.length) { box.hidden = true; return; }
+  const t = S.targets.find(x => x.id === id), l = t.last || {};
+  box.hidden = false;
+  const old = box.querySelector("pre");
+  const scroll = old ? old.scrollTop : 0;
+  follow = !old || old.scrollTop + old.clientHeight >= old.scrollHeight - 30;
+  box.innerHTML = `
+    <div class="row"><div class="grow"><div class="t">${esc(t.title)}${l.commit ? " · " + esc(l.commit) : ""}</div>
+      ${l.state === "failed" ? `<div class="error">${esc(l.error)}</div>` : ""}</div>
+      ${S.running ? `<button class="btn quiet" id="cancel">Остановить</button>` : ""}</div>
+    ${S.running ? `<div class="bar"><i></i></div>` : ""}
+    <pre>${S.log.map(x => x.startsWith("== ") ? `<b>${esc(x.slice(3))}</b>` : x.startsWith("!! ") ? `<em>${esc(x.slice(3))}</em>` : esc(x)).join("\n")}</pre>`;
+  const pre = box.querySelector("pre");
+  pre.scrollTop = follow ? pre.scrollHeight : scroll;
+  const c = $("cancel");
+  if (c) c.onclick = () => post("/cancel");
+}
+
+async function load() {
+  try { S = await (await fetch("/status")).json(); render(); } catch {}
+}
+async function post(path) {
+  try {
+    const r = await fetch(path, { method: "POST" });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "Ошибка");
+    S = d; render();
+  } catch (e) { alert(e.message); }
+}
+$("targets").addEventListener("click", e => { const b = e.target.closest("[data-build]"); if (b) post("/build/" + b.dataset.build); });
+
+(async () => {
+  await load();
+  // Кнопки панели сервера открывают эту страницу с ?build=ios и т.п.: сразу начинаем.
+  const want = new URLSearchParams(location.search).get("build");
+  history.replaceState(null, "", "/");
+  if (want && S) {
+    const t = S.targets.find(x => x.id === want);
+    if (t && t.can && !S.running) await post("/build/" + want);
+    else if (t && !t.can) $("lead").innerHTML = `<span class="error">${esc(t.title)}: ${esc(t.why.toLowerCase())}. Откройте панель на нужном компьютере.</span>`;
+  }
+  setInterval(() => { if (!document.hidden) load(); }, 1000);
+})();
+</script>
+</body>
+</html>
