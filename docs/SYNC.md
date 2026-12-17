@@ -16,7 +16,7 @@
 
 1. Открыть <https://console.cloud.google.com>, войти своим Google, вверху «Select a project» → «New project», имя `Lumen` → «Create».
 2. Меню ☰ → «APIs & Services» → «Library» → найти **Google Drive API** → «Enable».
-3. Меню ☰ → «Google Auth Platform» (или «OAuth consent screen») → «Get started»: App name `Lumen`, почта поддержки — своя; Audience — **External**; контактная почта — своя → «Create». В «Branding» логотип **не загружать**: он включает проверку бренда Google, и пока она идёт, у других людей вход с предупреждениями.
+3. Меню ☰ → «Google Auth Platform» (или «OAuth consent screen») → «Get started»: App name `Lumen`, почта поддержки — своя; Audience — **External**; контактная почта — своя → «Create». В «Branding» заполнить Application home page `https://github.com/BradD06/Lumen`, Privacy policy link `https://github.com/BradD06/Lumen/blob/main/docs/PRIVACY.md`, Authorized domains `github.com` (без них «Publish app» серая); логотип **не загружать**: он включает проверку бренда Google, и пока она идёт, у других людей вход с предупреждениями.
 4. Там же «Data access» → «Add or remove scopes» → отметить `.../auth/drive.appdata` (и `openid`, `email`, `profile`) → «Update» → «Save».
 5. «Audience» → «Publish app» → «Confirm». Право `drive.appdata` Google считает обычным, проверка не нужна; без этого шага вход слетает каждые 7 дней.
 6. «Clients» → «Create client» четыре раза:
