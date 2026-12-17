@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import 'book_cast.dart';
 import 'language.dart';
 import 'server_link.dart';
 import 'voice_design.dart';
@@ -176,11 +177,18 @@ final class VoiceServer {
     }
   }
 
-  /// Звук одной фразы (mp3 или wav).
-  Future<Uint8List> speak(String text, {required String voice, String? language}) async {
+  /// Звук одной фразы (mp3 или wav). [book] — книга, с героями которой сервер знаком
+  /// ([startCast]): реплики героев звучат их голосами.
+  Future<Uint8List> speak(
+    String text, {
+    required String voice,
+    String? language,
+    String? book,
+  }) async {
     final body = <String, String>{'text': text, 'voice': voice};
     final code = VoiceLanguages.code(language);
     if (code != null) body['language'] = code;
+    if (book != null && book.isNotEmpty) body['book'] = book;
     final response = await _send(
       () => _client.post(
         link.speak,
@@ -192,6 +200,49 @@ final class VoiceServer {
     );
     if (response.bodyBytes.isEmpty) throw const VoiceError(VoiceErrorKind.noSound);
     return response.bodyBytes;
+  }
+
+  // ——— Герои книги ———
+
+  /// Что сервер знает о героях книги; `null` — с книгой ещё не знакомился (или сервер старый).
+  Future<BookCast?> bookCast(String book) async {
+    try {
+      final response = await _send(
+        () => _client.get(link.cast(book), headers: _headers),
+        requestTimeout,
+      );
+      return BookCast.fromJson(_json(response));
+    } on VoiceError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Отправить текст книги, чтобы сервер познакомился с героями. [again] — заново, даже
+  /// если уже знаком.
+  Future<BookCast> startCast(
+    String book, {
+    required String title,
+    required List<String> chapters,
+    bool again = false,
+  }) async {
+    final response = await _send(
+      () => _client.post(
+        link.cast(book),
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'title': title,
+          'chapters': [
+            for (final text in chapters) {'text': text},
+          ],
+          'again': again,
+        }),
+      ),
+      // Текст целой книги — мегабайты: отправка дольше обычного запроса.
+      variantTimeout,
+    );
+    return BookCast.fromJson(_json(response)) ??
+        (throw const VoiceError(VoiceErrorKind.server, detail: 'сервер не принял книгу'));
   }
 
   /// Сервер жив (`/health` без ключа).
@@ -220,12 +271,22 @@ final class VoiceServer {
   }
 
   /// Имя файла в кеше: от сервера, голоса, языка и текста. Другой голос — другая озвучка.
-  String cacheKey(String text, {required String voice, String? language}) {
+  /// Ключ кеша фразы. [book] и [cast] (`BookCast.version`) — только когда у героев книги
+  /// есть голоса: появился новый голос героя — фразы дальше озвучиваются заново, а кеш без
+  /// героев остаётся прежним.
+  String cacheKey(
+    String text, {
+    required String voice,
+    String? language,
+    String? book,
+    String cast = '',
+  }) {
     final code = VoiceLanguages.code(language) ?? '';
     final host = link.baseUrl.hasPort
         ? '${link.baseUrl.host}:${link.baseUrl.port}'
         : link.baseUrl.host;
-    return sha256.convert(utf8.encode('lumen|$host|$voice|$code|$text')).toString();
+    final heroes = book != null && cast.isNotEmpty ? '|cast:$book:$cast' : '';
+    return sha256.convert(utf8.encode('lumen|$host|$voice|$code|$text$heroes')).toString();
   }
 
   void close() => _client.close();

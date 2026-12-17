@@ -117,6 +117,13 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   String? _voiceName;
   late bool _systemOnly = _prefs.getBool(_systemKey) ?? false;
 
+  // Герои книги: сервер знакомится с ними по тексту и делает главным свои голоса.
+  CastWatch? _castWatch;
+  BookCast? _cast;
+
+  /// Что сервер знает о героях открытой книги; `null` — пока ничего.
+  BookCast? get cast => _cast?.book == _castWatch?.book ? _cast : null;
+
   ServerLink? get serverLink => _link;
   ServerState get serverState => _serverState;
   VoiceError? get serverError => _serverError;
@@ -170,8 +177,10 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       return;
     }
     _saveNow();
+    final newBook = _book?.id != book.id;
     _book = book;
     _chapter = i;
+    if (newBook) _watchCast();
     final chapter = book.chapters[i];
     final text = _text = NarrationText(
       id: chapter.id,
@@ -201,6 +210,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _saveNow();
     _book = null;
     _text = null;
+    _watchCast();
     _media?.clear();
     notifyListeners();
   }
@@ -297,6 +307,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _serverState = ServerState.notSet;
     _serverError = null;
     narrator.setServer(null);
+    _watchCast();
     notifyListeners();
   }
 
@@ -343,6 +354,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       if (!known && voices.isNotEmpty) _rememberVoice(voices.first);
     }
     _applyServer();
+    _watchCast();
     notifyListeners();
   }
 
@@ -350,11 +362,50 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final server = _server;
     final cache = _cache;
     final voice = _voiceId;
+    final cast = this.cast;
     narrator.setServer(
       server == null || cache == null || voice == null || _systemOnly
           ? null
-          : ServerVoice(server: server, cache: cache, voice: voice),
+          : ServerVoice(
+              server: server,
+              cache: cache,
+              voice: voice,
+              book: _book?.id,
+              cast: cast == null ? '' : cast.version,
+            ),
     );
+  }
+
+  /// Познакомить сервер с героями открытой книги (один раз на книгу; потом сервер помнит)
+  /// и следить, как появляются их голоса: новый голос — реплики дальше звучат им.
+  void _watchCast() {
+    final book = _book;
+    final server = _server;
+    if (_castWatch != null &&
+        _castWatch!.book == book?.id &&
+        identical(_castWatch!.server, server)) {
+      return;
+    }
+    _castWatch?.stop();
+    _castWatch = null;
+    _cast = null;
+    if (book == null || server == null || _systemOnly) return;
+    late final CastWatch watch;
+    watch = _castWatch = CastWatch(
+      server: server,
+      book: book.id,
+      title: book.title,
+      // Абзацы — строками: сервер ищет реплики героев по абзацам.
+      chapters: () => [for (final c in book.chapters) c.paragraphTexts.join('\n')],
+      onChange: (cast) {
+        if (!identical(_castWatch, watch)) return;
+        final voices = _cast?.version != cast.version;
+        _cast = cast;
+        if (voices) _applyServer();
+        notifyListeners();
+      },
+    );
+    unawaited(watch.start());
   }
 
   void _rememberVoice(VoiceInfo voice) {
@@ -395,6 +446,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _systemOnly = false;
     _prefs.setBool(_systemKey, false);
     _applyServer();
+    _watchCast();
     notifyListeners();
   }
 
@@ -426,6 +478,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _systemOnly = true;
     _prefs.setBool(_systemKey, true);
     _applyServer();
+    _watchCast();
     notifyListeners();
   }
 
@@ -675,6 +728,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     sleep.dispose();
     narrator.dispose();
     live.dispose();
+    _castWatch?.stop();
     _server?.close();
     super.dispose();
   }

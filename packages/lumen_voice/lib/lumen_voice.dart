@@ -1,6 +1,7 @@
 /// Озвучка: сервер голоса, деление текста на фразы, кеш, очередь подгрузки и время слов.
 library;
 
+export 'src/book_cast.dart';
 export 'src/language.dart' show VoiceLanguages, detectLanguage;
 export 'src/narration.dart';
 export 'src/phrase_cache.dart';

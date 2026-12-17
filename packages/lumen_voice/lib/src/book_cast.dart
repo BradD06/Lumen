@@ -1,0 +1,221 @@
+/// Герои книги: сервер голоса знакомится с ними по тексту книги (как книга описывает их вид
+/// и голос) и главным героям делает свои голоса. Реплики героя звучат его голосом, слова
+/// автора — голосом диктора. Сервер: `/v1/books/<книга>/cast`.
+library;
+
+import 'dart:async';
+
+import 'voice_error.dart';
+import 'voice_server.dart';
+
+/// Где сейчас знакомство с героями.
+enum CastState {
+  /// Сервер читает книгу и ищет героев.
+  reading,
+
+  /// Герои найдены, сервер делает им голоса.
+  voicing,
+
+  /// Всё готово.
+  ready,
+
+  /// Сервер перезапускали посреди чтения: нужно прислать текст ещё раз.
+  needText,
+
+  /// Не получилось, причина в [BookCast.error].
+  failed;
+
+  static CastState parse(Object? value) => switch (value) {
+    'voicing' => voicing,
+    'ready' => ready,
+    'need_text' => needText,
+    'failed' => failed,
+    _ => reading,
+  };
+
+  /// Сервер ещё работает: стоит спросить снова.
+  bool get busy => this == reading || this == voicing;
+}
+
+/// Один герой книги.
+final class CastCharacter {
+  const CastCharacter({
+    required this.id,
+    required this.name,
+    this.kind = '',
+    this.gender = '',
+    this.look = '',
+    this.voice = '',
+    this.quote = '',
+    this.lines = 0,
+    this.voiced = false,
+  });
+
+  final String id;
+  final String name;
+
+  /// Кто он: «дракон», «эльфийка-жрица».
+  final String kind;
+
+  /// `male`, `female` или `unknown`.
+  final String gender;
+
+  /// Внешность по книге.
+  final String look;
+
+  /// Каким звучит голос: что сказано в книге, а нет — как звучит такой герой.
+  final String voice;
+
+  /// Цитата из книги о его голосе или виде.
+  final String quote;
+
+  /// Сколько его реплик нашлось.
+  final int lines;
+
+  /// У героя уже есть свой голос.
+  final bool voiced;
+
+  static CastCharacter? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final id = json['id'];
+    final name = json['name'];
+    if (id is! String || name is! String || id.isEmpty || name.trim().isEmpty) return null;
+    String text(String key) => json[key] is String ? (json[key] as String).trim() : '';
+    return CastCharacter(
+      id: id,
+      name: name.trim(),
+      kind: text('kind'),
+      gender: text('gender'),
+      look: text('look'),
+      voice: text('voice'),
+      quote: text('quote'),
+      lines: json['lines'] is int ? json['lines'] as int : 0,
+      voiced: json['voiced'] == true,
+    );
+  }
+
+  /// Подпись под именем: «дракон · голос низкий, глубокий».
+  String get about => [
+    if (kind.isNotEmpty && kind.toLowerCase() != name.toLowerCase()) kind,
+    if (voice.isNotEmpty) 'голос $voice',
+  ].join(' · ');
+}
+
+/// Что сервер знает о героях книги.
+final class BookCast {
+  const BookCast({
+    required this.book,
+    required this.state,
+    this.step = '',
+    this.progress = 0,
+    this.error,
+    this.version = '',
+    this.enabled = true,
+    this.characters = const [],
+  });
+
+  final String book;
+  final CastState state;
+
+  /// Что сервер делает сейчас, по-русски: «Делаю голос: Аргос (1 из 5)».
+  final String step;
+  final double progress;
+  final String? error;
+
+  /// Меняется, когда у героя появился голос: фразы дальше озвучиваются заново.
+  final String version;
+
+  /// Голоса героев включены на сервере.
+  final bool enabled;
+  final List<CastCharacter> characters;
+
+  static BookCast? fromJson(Object? json) {
+    if (json is! Map || json['book'] is! String) return null;
+    final list = json['characters'];
+    return BookCast(
+      book: json['book'] as String,
+      state: CastState.parse(json['state']),
+      step: json['step'] is String ? json['step'] as String : '',
+      progress: json['progress'] is num ? (json['progress'] as num).toDouble().clamp(0, 1) : 0,
+      error: json['error'] is String ? json['error'] as String : null,
+      version: json['version'] is String ? json['version'] as String : '',
+      enabled: json['enabled'] != false,
+      characters: [
+        if (list is List)
+          for (final item in list) ?CastCharacter.fromJson(item),
+      ],
+    );
+  }
+
+  int get voiced => characters.where((c) => c.voiced).length;
+}
+
+/// Знакомит сервер с героями одной книги и следит, как идут дела. Текст книги уходит на
+/// сервер один раз (или ещё раз, если сервер его потерял); пока сервер работает, состояние
+/// спрашивается каждые [every]. [onChange] — новое состояние (новый голос героя, готово).
+final class CastWatch {
+  CastWatch({
+    required this.server,
+    required this.book,
+    required this.title,
+    required this.chapters,
+    required this.onChange,
+    this.every = const Duration(seconds: 20),
+  });
+
+  final VoiceServer server;
+  final String book;
+  final String title;
+
+  /// Текст глав по порядку; спрашивается, только когда его надо отправить.
+  final List<String> Function() chapters;
+  final void Function(BookCast cast) onChange;
+  final Duration every;
+
+  BookCast? _cast;
+  Timer? _timer;
+  bool _stopped = false;
+  bool _sent = false;
+
+  BookCast? get cast => _cast;
+
+  /// Начать: узнать, знаком ли сервер с книгой, а нет — отправить её текст.
+  Future<void> start() => _check();
+
+  void stop() {
+    _stopped = true;
+    _timer?.cancel();
+  }
+
+  Future<void> _check() async {
+    if (_stopped) return;
+    BookCast? cast;
+    try {
+      cast = await server.bookCast(book);
+      if (_stopped) return;
+      final resend = cast == null || cast.state == CastState.needText;
+      final again = cast?.state == CastState.failed && !_sent;
+      if (resend || again) {
+        _sent = true;
+        cast = await server.startCast(book, title: title, chapters: chapters(), again: again);
+      }
+    } on VoiceError {
+      // Старый сервер без героев (404 на отправку) или нет связи: читает диктор, спросим позже.
+      cast = null;
+    }
+    if (_stopped) return;
+    if (cast != null) {
+      final changed =
+          _cast == null ||
+          cast.version != _cast!.version ||
+          cast.state != _cast!.state ||
+          cast.step != _cast!.step ||
+          cast.characters.length != _cast!.characters.length;
+      _cast = cast;
+      if (changed) onChange(cast);
+      if (!cast.state.busy && cast.state != CastState.needText) return;
+    }
+    _timer?.cancel();
+    _timer = Timer(cast == null ? every * 6 : every, _check);
+  }
+}
