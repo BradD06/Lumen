@@ -585,21 +585,18 @@ Widget _shelfPreview(
   Shelf shelf,
   List<ShelfThing> things,
   Set<String> finished,
-) => Padding(
-  padding: const EdgeInsets.only(top: 14),
-  child: ShelfArt(
-    shelf: shelf,
-    things: things,
-    finished: finished,
-    // Тот же размер, что в шкафу библиотеки (Брэд, 15.12.2026).
-    scale: ShelfArt.sizeFor(context),
-    maxRows: 1,
-    onBook: (book, rect) => _bookStage(
-      context,
-      book,
-      rect,
-      front: things.firstWhere((t) => t.book?.id == book.id).item.front,
-    ),
+) => ShelfArt(
+  shelf: shelf,
+  things: things,
+  finished: finished,
+  // Тот же размер, что в шкафу библиотеки (Брэд, 15.12.2026).
+  scale: ShelfArt.sizeFor(context),
+  maxRows: 1,
+  onBook: (book, rect) => _bookStage(
+    context,
+    book,
+    rect,
+    front: things.firstWhere((t) => t.book?.id == book.id).item.front,
   ),
 );
 

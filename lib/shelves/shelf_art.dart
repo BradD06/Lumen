@@ -222,7 +222,18 @@ class ShelfArt extends StatelessWidget {
                   child: Container(height: _plank, decoration: plankOf(shelf.wood)),
                 ),
               for (final (i, row) in rows.indexed)
-                _rowOf(context, row, layouts[i], width, last: i == rows.length - 1),
+                _rowOf(
+                  context,
+                  row,
+                  layouts[i],
+                  width,
+                  last: i == rows.length - 1,
+                  // Свет от доски над рядом, а не от верха ряда (Брэд, 17.12.2026: был виден
+                  // отступ): у первого ряда без верхней доски — от самого верха полки.
+                  lightAbove: i > 0
+                      ? math.max(0.0, layouts[i - 1].bottom) + spacing
+                      : (_crown ? spacing : 0),
+                ),
               if (below > 0) SizedBox(height: math.max(0.0, below - spacing)),
             ],
           ),
@@ -402,6 +413,7 @@ class ShelfArt extends StatelessWidget {
     _RowLayout layout,
     double rowWidth, {
     required bool last,
+    double lightAbove = 0,
   }) {
     final endIndex = row.isEmpty ? shelf.items.length : row.last.index + 1;
     final (:top, :bottom, plaques: _) = layout;
@@ -409,7 +421,11 @@ class ShelfArt extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         if (shelf.lit)
-          Positioned.fill(
+          Positioned(
+            top: -lightAbove,
+            left: 0,
+            right: 0,
+            bottom: 0,
             child: IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
