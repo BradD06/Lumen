@@ -673,47 +673,8 @@ class _BookTileState extends State<BookTile> {
   }
 }
 
-/// Меню книги в «Списке» (правая кнопка или долгое нажатие): те же кнопки, что
-/// на сцене; «Удалить из библиотеки» отдельно, в самом низу.
-Future<void> showBookMenu(BuildContext context, Book book, Offset position) async {
-  void open(BookMode mode) => Navigator.of(context).push(bookRoute(book, mode: mode));
-  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-  final choice = await showMenu<String>(
-    context: context,
-    color: const Color(0xF2202028),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    position: RelativeRect.fromRect(position & const Size(1, 1), Offset.zero & overlay.size),
-    // Значок справа от подписи, как в меню Apple Music (Брэд, 02.12.2026).
-    items: [
-      for (final (id, label, icon) in bookStageActions) _bookMenuItem(id, label, icon),
-      const PopupMenuDivider(),
-      _bookMenuItem(bookActionDelete.$1, bookActionDelete.$2, bookActionDelete.$3, danger: true),
-    ],
-  );
-  if (!context.mounted) return;
-  await runBookAction(context, book, choice, open: open);
-}
-
-PopupMenuItem<String> _bookMenuItem(
-  String value,
-  String label,
-  String icon, {
-  bool danger = false,
-}) => PopupMenuItem(
-  value: value,
-  child: Row(
-    spacing: 24,
-    children: [
-      Expanded(
-        child: Text(label, style: TextStyle(fontSize: 16, color: danger ? Graphite.danger : null)),
-      ),
-      LineIcon(icon, size: 18, color: danger ? Graphite.danger : Graphite.text),
-    ],
-  ),
-);
-
-/// «Список»: строка на книгу — маленькая обложка, название, автор; как у сетки,
-/// нажатие открывает книгу, долгое нажатие — меню.
+/// «Список»: строка на книгу — маленькая обложка, название, автор. Нажатие —
+/// та же сцена книги, что в «Обложках» и на полке (Брэд, 17.12.2026).
 class _BookList extends StatelessWidget {
   const _BookList({required this.books});
 
@@ -723,68 +684,105 @@ class _BookList extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       for (final (i, book) in books.indexed)
-        Semantics(
-          button: true,
-          label: '${book.title}${book.author == null ? '' : ', ${book.author}'}',
-          excludeSemantics: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).push(bookRoute(book)),
-            onSecondaryTapUp: (d) => showBookMenu(context, book, d.globalPosition),
-            onLongPressStart: (d) {
-              HapticFeedback.mediumImpact();
-              showBookMenu(context, book, d.globalPosition);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                border: i == books.length - 1
-                    ? null
-                    : const Border(bottom: BorderSide(color: Graphite.line)),
+        _BookListRow(key: ValueKey(book.id), book: book, last: i == books.length - 1),
+    ],
+  );
+}
+
+class _BookListRow extends StatefulWidget {
+  const _BookListRow({super.key, required this.book, required this.last});
+
+  final Book book;
+  final bool last;
+
+  @override
+  State<_BookListRow> createState() => _BookListRowState();
+}
+
+class _BookListRowState extends State<_BookListRow> {
+  final _cover = GlobalKey();
+  var _lifted = false;
+
+  Book get book => widget.book;
+
+  Future<void> _stage() async {
+    final box = _cover.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    setState(() => _lifted = true);
+    await showBookActions(
+      context,
+      book: book,
+      from: box.localToGlobal(Offset.zero) & box.size,
+      open: (mode) => Navigator.of(context).push(bookRoute(book, mode: mode)),
+      onClosed: () {
+        if (mounted) setState(() => _lifted = false);
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: '${book.title}${book.author == null ? '' : ', ${book.author}'}',
+    excludeSemantics: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _stage,
+      onSecondaryTap: _stage,
+      onLongPress: () {
+        HapticFeedback.mediumImpact();
+        _stage();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          border: widget.last ? null : const Border(bottom: BorderSide(color: Graphite.line)),
+        ),
+        child: Row(
+          spacing: 14,
+          children: [
+            // Обложка рисуется в обычном размере и уменьшается целиком, чтобы
+            // надпись нарисованной обложки не ломалась.
+            Opacity(
+              opacity: _lifted ? 0 : 1,
+              child: SizedBox(
+                key: _cover,
+                width: 44,
+                height: 66,
+                child: FittedBox(
+                  child: SizedBox(
+                    width: 100,
+                    height: 150,
+                    child: BookCover(book: book, radius: 12),
+                  ),
+                ),
               ),
-              child: Row(
-                spacing: 14,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
                 children: [
-                  // Обложка рисуется в обычном размере и уменьшается целиком, чтобы
-                  // надпись нарисованной обложки не ломалась.
-                  SizedBox(
-                    width: 44,
-                    height: 66,
-                    child: FittedBox(
-                      child: SizedBox(
-                        width: 100,
-                        height: 150,
-                        child: BookCover(book: book, radius: 12),
-                      ),
-                    ),
+                  Text(
+                    book.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
                   ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 2,
-                      children: [
-                        Text(
-                          book.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-                        ),
-                        if (book.author != null)
-                          Text(
-                            book.author!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 14, color: Graphite.textMuted),
-                          ),
-                      ],
+                  if (book.author != null)
+                    Text(
+                      book.author!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14, color: Graphite.textMuted),
                     ),
-                  ),
-                  const LineIcon(Icons24.more, size: 18, color: Graphite.textFaint),
                 ],
               ),
             ),
-          ),
+            const LineIcon(Icons24.more, size: 18, color: Graphite.textFaint),
+          ],
         ),
-    ],
+      ),
+    ),
   );
 }

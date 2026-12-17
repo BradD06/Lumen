@@ -170,4 +170,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(await store.watchBooks().first, isEmpty);
   });
+
+  testWidgets('«Список»: нажатие на строку — та же сцена книги', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = MemoryBookStore();
+    await store.save(parsePlainText('Глава 1\n\nРаз.', title: 'Тихая ночь').toBook('b1'));
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Вид библиотеки')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Список').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Тихая ночь'));
+    await tester.pumpAndSettle();
+    for (final label in ['Читать', 'Слушать', 'Статистика книги', 'Удалить из библиотеки']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+  });
 }
