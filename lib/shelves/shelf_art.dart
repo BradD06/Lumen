@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,6 +50,8 @@ class ShelfArt extends StatelessWidget {
     this.lifted,
     this.onHang,
     this.selectedHang,
+    this.onHangMove,
+    this.onHangDrop,
     this.showCrown = false,
     this.onRows,
   });
@@ -90,6 +93,11 @@ class ShelfArt extends StatelessWidget {
 
   /// Украшение, которое сейчас настраивают (обведено).
   final String? selectedHang;
+
+  /// Украшение тащат пальцем (Брэд, 17.12.2026: двигать пальцем, а не ползунком):
+  /// [onHangMove] — пока палец едет (ещё не сохранять), [onHangDrop] — отпустили.
+  final ValueChanged<ShelfHang>? onHangMove;
+  final ValueChanged<ShelfHang>? onHangDrop;
 
   /// Верхнюю доску без книг показывать, даже когда на ней ничего не висит (экран полки);
   /// в шкафу и на главной она видна, только если на ней что-то есть.
@@ -218,7 +226,10 @@ class ShelfArt extends StatelessWidget {
               if (below > 0) SizedBox(height: math.max(0.0, below - spacing)),
             ],
           ),
-          for (final (hang, rect) in placed) _hang(hang, rect),
+          for (final (hang, rect) in placed)
+            _hang(hang, rect, inner, (m) => _moved(hang, rect, m, planks, inner)),
+          for (final (hang, rect) in placed)
+            if (hang.id == selectedHang && _canDrag) ..._handles(hang, rect, inner),
           // Таблички поверх сосулек, гирлянд и снега: их всегда должно быть видно
           // (Брэд, 16.12.2026).
           for (final (i, l) in layouts.indexed) ..._plaquesOf(l, width, rowTops[i]),
@@ -234,19 +245,111 @@ class ShelfArt extends StatelessWidget {
     return planks[row];
   }
 
-  Widget _hang(ShelfHang hang, Rect rect) {
-    final art = HangArt(hang: hang, scale: scale, selected: hang.id == selectedHang);
+  bool get _canDrag => editing && onHangMove != null && onHangDrop != null;
+
+  Widget _hang(ShelfHang hang, Rect rect, double inner, ShelfHang Function(Offset) moved) {
+    final selected = hang.id == selectedHang;
+    final art = HangArt(hang: hang, scale: scale, selected: selected);
+    if (onHang == null) {
+      return Positioned.fromRect(
+        rect: rect,
+        child: IgnorePointer(child: art),
+      );
+    }
+    // Кнопками доступности — сдвиг на 5 % ширины полки.
+    ShelfHang step(double by) => moved(Offset(by * inner, 0));
     return Positioned.fromRect(
       rect: rect,
-      child: onHang == null
-          ? IgnorePointer(child: art)
-          : Semantics(
-              button: true,
-              label: '${hang.kind.title}: настроить',
-              excludeSemantics: true,
-              child: GestureDetector(onTap: () => onHang!(hang.id), child: art),
-            ),
+      child: Semantics(
+        button: true,
+        label: _canDrag
+            ? '${hang.kind.title}: настроить, двигать пальцем'
+            : '${hang.kind.title}: настроить',
+        excludeSemantics: true,
+        onIncrease: _canDrag ? () => onHangDrop!(step(.05)) : null,
+        onDecrease: _canDrag ? () => onHangDrop!(step(-.05)) : null,
+        child: _canDrag
+            ? HangGrip(
+                key: ValueKey('hang-${hang.id}'),
+                free: selected,
+                begin: () => moved,
+                onTap: () => onHang!(hang.id),
+                onMove: onHangMove!,
+                onDrop: (h) {
+                  onHangDrop!(h);
+                  if (!selected) onHang!(hang.id);
+                },
+                child: art,
+              )
+            : GestureDetector(onTap: () => onHang!(hang.id), child: art),
+      ),
     );
+  }
+
+  /// Каким станет [hang] (стоял в [rect]), если его сдвинуть на [m]: по полке — место,
+  /// вверх-вниз — ближайшая доска.
+  ShelfHang _moved(ShelfHang hang, Rect rect, Offset m, Map<int, double> planks, double inner) {
+    final double x = hang.kind.span
+        ? ((rect.left - 14 * scale + m.dx) / inner).clamp(
+            0.0,
+            math.max(0.0, 1 - rect.width / inner),
+          )
+        : ((hang.x.clamp(0.0, 1.0) * inner + m.dx) / inner).clamp(0.0, 1.0);
+    if (m.dy == 0 || planks.isEmpty) return hang.copyWith(x: x);
+    final last = planks.keys.fold(0, (a, b) => math.max(a, b));
+    final row = hang.row < 0 ? (planks.containsKey(-1) ? -1 : 0) : hang.row.clamp(0, last);
+    final from = MapEntry(row, planks[row] ?? planks.values.first);
+    final target = from.value + m.dy;
+    final nearest = planks.entries.reduce(
+      (a, b) => (a.value - target).abs() <= (b.value - target).abs() ? a : b,
+    );
+    return hang.copyWith(x: x, row: nearest.key == from.key ? hang.row : nearest.key);
+  }
+
+  /// Кружки, за которые растягивают выбранное украшение: у длинного — концы,
+  /// у горшка и звезды — низ (длина нитки).
+  List<Widget> _handles(ShelfHang hang, Rect rect, double inner) {
+    final left = rect.left - 14 * scale;
+    final right = left + rect.width;
+    final min = 24 * scale;
+    final thread = 150 * scale * .9;
+    Widget handle(Offset at, String label, ShelfHang Function(Offset) moved) => Positioned(
+      left: at.dx - 18,
+      top: at.dy - 18,
+      width: 36,
+      height: 36,
+      child: Semantics(
+        container: true,
+        label: label,
+        child: HangGrip(
+          key: ValueKey('handle-${hang.id}-$label'),
+          free: true,
+          begin: () => moved,
+          onMove: onHangMove!,
+          onDrop: onHangDrop!,
+          child: const Center(child: _HandleDot()),
+        ),
+      ),
+    );
+    if (hang.kind.span) {
+      final y = rect.top + 6 * scale + 4;
+      return [
+        handle(Offset(rect.left, y), 'Левый край', (m) {
+          final l = (left + m.dx).clamp(0.0, right - min);
+          return hang.copyWith(x: l / inner, length: (right - l) / inner);
+        }),
+        handle(Offset(rect.right, y), 'Правый край', (m) {
+          final r = (right + m.dx).clamp(left + min, inner);
+          return hang.copyWith(x: left / inner, length: (r - left) / inner);
+        }),
+      ];
+    }
+    final length = hang.length.clamp(.05, 1.0);
+    return [
+      handle(Offset(rect.center.dx, rect.bottom + 6), 'Длина нитки', (m) {
+        return hang.copyWith(length: ((length * thread + m.dy) / thread).clamp(.05, 1.0));
+      }),
+    ];
   }
 
   /// Куски ряда: подряд стоящие вещи одной группы (или без группы).
@@ -662,4 +765,126 @@ class _EndTarget extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Кружок-ручка на концах выбранного украшения.
+class _HandleDot extends StatelessWidget {
+  const _HandleDot();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 16,
+    height: 16,
+    decoration: BoxDecoration(
+      color: Graphite.text,
+      shape: BoxShape.circle,
+      border: Border.all(color: Graphite.background, width: 2),
+      boxShadow: const [
+        BoxShadow(color: Graphite.glassShadow, blurRadius: 6, offset: Offset(0, 2)),
+      ],
+    ),
+  );
+}
+
+/// Тащить украшение пальцем. [free] — выбранное: едет сразу в любую сторону (страница
+/// под ним не прокручивается, можно перетащить на другую доску); невыбранное едет
+/// только вдоль полки, а вверх-вниз палец прокручивает страницу.
+class HangGrip extends StatefulWidget {
+  const HangGrip({
+    super.key,
+    required this.free,
+    required this.begin,
+    required this.onMove,
+    required this.onDrop,
+    this.onTap,
+    required this.child,
+  });
+
+  final bool free;
+
+  /// В начале касания: как сдвиг пальца превращается в украшение.
+  final ShelfHang Function(Offset moved) Function() begin;
+  final ValueChanged<ShelfHang> onMove;
+  final ValueChanged<ShelfHang> onDrop;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  State<HangGrip> createState() => _HangGripState();
+}
+
+class _HangGripState extends State<HangGrip> {
+  ShelfHang Function(Offset)? _moved;
+  var _offset = Offset.zero;
+  ShelfHang? _last;
+
+  void _start() {
+    _moved = widget.begin();
+    _offset = Offset.zero;
+    _last = null;
+  }
+
+  void _move(Offset delta) {
+    final moved = _moved;
+    if (moved == null) return;
+    _offset += delta;
+    _last = moved(_offset);
+    widget.onMove(_last!);
+  }
+
+  void _end() {
+    final last = _last;
+    final tap = _moved != null && last == null;
+    _moved = null;
+    _last = null;
+    if (last != null) {
+      widget.onDrop(last);
+    } else if (tap) {
+      widget.onTap?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.free) {
+      return GestureDetector(
+        onTap: widget.onTap,
+        onHorizontalDragStart: (_) => _start(),
+        onHorizontalDragUpdate: (d) => _move(Offset(d.delta.dx, 0)),
+        onHorizontalDragEnd: (_) => _end(),
+        onHorizontalDragCancel: _end,
+        child: widget.child,
+      );
+    }
+    return RawGestureDetector(
+      behavior: HitTestBehavior.deferToChild,
+      gestures: {
+        ImmediateMultiDragGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<ImmediateMultiDragGestureRecognizer>(
+              ImmediateMultiDragGestureRecognizer.new,
+              (r) => r.onStart = (_) {
+                if (_moved != null) return null;
+                _start();
+                return _GripDrag(this);
+              },
+            ),
+      },
+      child: widget.child,
+    );
+  }
+}
+
+final class _GripDrag implements Drag {
+  _GripDrag(this._grip);
+
+  final _HangGripState _grip;
+
+  @override
+  void update(DragUpdateDetails details) => _grip._move(details.delta);
+
+  @override
+  void end(DragEndDetails details) => _grip._end();
+
+  @override
+  void cancel() => _grip._end();
 }

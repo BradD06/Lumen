@@ -82,7 +82,8 @@ class HangTile extends StatelessWidget {
 }
 
 /// Настройка украшения на краю (Брэд, 14.12.2026: нажали на гирлянду — длина, сила
-/// провисания, цвет). Меняется сразу на полке над шторкой.
+/// провисания, цвет). Меняется сразу на полке над шторкой; место и длину с 17.12.2026
+/// задают пальцем на самой полке, а не ползунком.
 class HangPanel extends StatelessWidget {
   const HangPanel({
     super.key,
@@ -144,21 +145,20 @@ class HangPanel extends StatelessWidget {
           child: ListView(
             padding: EdgeInsets.zero,
             children: [
-              const _Caption('Где на полке'),
-              ThickSlider(
-                value: hang.x.clamp(0.0, 1.0),
-                label: 'Где на полке',
-                onChanged: (v) => onChanged(hang.copyWith(x: v)),
-              ),
-              const SizedBox(height: 10),
-              _Caption(kind.span ? 'Длина' : 'Длина нитки'),
-              ThickSlider(
-                value: hang.length.clamp(0.0, 1.0),
-                label: kind.span ? 'Длина' : 'Длина нитки',
-                onChanged: (v) => onChanged(hang.copyWith(length: v.clamp(.05, 1.0))),
+              // Место и длину задают пальцем на самой полке (Брэд, 17.12.2026).
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  kind.span
+                      ? 'Двигайте пальцем по полке, вверх-вниз — на другую доску. '
+                            'Кружки на концах растягивают.'
+                      : 'Двигайте пальцем по полке, вверх-вниз — на другую доску. '
+                            'Кружок снизу меняет длину нитки.',
+                  style: const TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
+                ),
               ),
               if (sag != null) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
                 _Caption(sag),
                 ThickSlider(
                   value: hang.sag.clamp(0.0, 1.0),
