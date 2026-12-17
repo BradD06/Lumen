@@ -130,6 +130,25 @@ void main() {
     expect(shelf.groups.single.name, 'Мир');
   });
 
+  testWidgets('«Один мир» без названия: «Готово» сохраняет мир по имени цикла', (tester) async {
+    final store = await library(tester);
+    await store.saveInfo('b1', const BookInfo(series: 'Гавань', seriesNumber: 1));
+    await openEditor(tester, store);
+    await tester.scrollUntilVisible(
+      find.text('Связать с другими циклами'),
+      200,
+      scrollable: editorList,
+    );
+    await tester.ensureVisible(find.text('Связать с другими циклами'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Связать с другими циклами'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+    expect(find.text('По порядку'), findsNothing);
+    expect((await store.watchWorlds().first).single.title, 'Гавань');
+  });
+
   testWidgets('на широком окне — две колонки: обложка слева, поля справа', (tester) async {
     final store = await library(tester, size: const Size(3840, 2400));
     await openEditor(tester, store);

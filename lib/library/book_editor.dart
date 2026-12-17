@@ -304,9 +304,11 @@ class _BookEditorState extends State<BookEditor> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _close();
       },
-      child: Material(
-        color: Graphite.background,
-        child: LayoutBuilder(
+      // Scaffold, а не Material: иначе подсказки (showNotice) уходят под экран.
+      child: Scaffold(
+        backgroundColor: Graphite.background,
+        resizeToAvoidBottomInset: false,
+        body: LayoutBuilder(
           builder: (context, c) {
             final wide = c.maxWidth >= 900;
             return Column(
