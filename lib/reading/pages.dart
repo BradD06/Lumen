@@ -2,6 +2,7 @@ import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
 import '../library/chapter_content.dart';
+import 'book_text.dart';
 
 /// Кусок страницы: заголовок главы, часть абзаца или иллюстрация.
 sealed class PageBlock {
@@ -26,6 +27,7 @@ final class LinesBlock extends PageBlock {
     required this.item,
     required this.paragraph,
     required this.painter,
+    required this.shown,
     required this.top,
     required double height,
     required this.start,
@@ -38,9 +40,12 @@ final class LinesBlock extends PageBlock {
   /// Номер абзаца в `Chapter.paragraphs`.
   final int paragraph;
   final TextPainter painter;
+
+  /// Абзац, как он показан: без пробелов по краям, с красной строкой.
+  final ShownParagraph shown;
   final double top;
 
-  /// Какие буквы абзаца на этой странице (без красной строки).
+  /// Какие буквы абзаца на этой странице (места в тексте абзаца).
   final int start;
   final int end;
 }
@@ -77,9 +82,6 @@ final class ReaderPage {
   }
 }
 
-/// Красная строка: широкий пробел перед первым словом абзаца.
-const _indent = ' ';
-
 /// Раскладывает главу по страницам размером [size].
 ///
 /// Строки не рвутся между страницами: страница заканчивается на целой строке,
@@ -109,16 +111,13 @@ List<ReaderPage> paginate({
   // Заголовок главы: крупнее, с воздухом снизу.
   final fontSize = style.fontSize ?? 18;
   final title = TextPainter(
-    text: TextSpan(
-      text: chapter.title,
-      style: style.copyWith(fontSize: fontSize * 1.35, height: 1.25, fontWeight: FontWeight.w600),
-    ),
+    text: TextSpan(text: chapter.title, style: chapterTitleStyle(style)),
     textAlign: TextAlign.center,
     textDirection: TextDirection.ltr,
     textScaler: scaler,
     maxLines: 4,
     ellipsis: '…',
-  )..layout(maxWidth: width);
+  )..layout(minWidth: width, maxWidth: width); // во всю ширину: по центру страницы
   final titleHeight = title.height + fontSize * 2.2;
   if (titleHeight < height * .5) {
     blocks.add(TitleBlock(title, titleHeight));
@@ -133,12 +132,17 @@ List<ReaderPage> paginate({
         blocks.add(PictureBlock(item: itemIndex, image: image, height: height));
         flush();
       case ParagraphItem(index: final paragraph, :final text):
-        final painter = TextPainter(
-          text: TextSpan(text: '$_indent$text', style: style),
-          textAlign: justify ? TextAlign.justify : TextAlign.left,
-          textDirection: TextDirection.ltr,
-          textScaler: scaler,
-        )..layout(maxWidth: width);
+        final shown = ShownParagraph(text);
+        if (shown.isEmpty || repeatsTitle(chapter, paragraph)) continue;
+        final painter =
+            TextPainter(
+                text: shown.span(style),
+                textAlign: justify ? TextAlign.justify : TextAlign.left,
+                textDirection: TextDirection.ltr,
+                textScaler: scaler,
+              )
+              ..setPlaceholderDimensions([ShownParagraph.indentDimensions(style)])
+              ..layout(maxWidth: width);
         final lines = painter.computeLineMetrics();
         if (lines.isEmpty) continue;
         var from = 0; // первая строка куска
@@ -166,10 +170,11 @@ List<ReaderPage> paginate({
               item: itemIndex,
               paragraph: paragraph,
               painter: painter,
+              shown: shown,
               top: top,
               height: bottom - top,
-              start: _offsetAt(painter, top),
-              end: to >= lines.length ? text.length : _offsetAt(painter, bottom),
+              start: _offsetAt(painter, shown, top),
+              end: to >= lines.length ? text.length : _offsetAt(painter, shown, bottom),
             ),
           );
           used += bottom - top;
@@ -184,21 +189,16 @@ List<ReaderPage> paginate({
   return pages;
 }
 
-/// Текст абзаца куска [block] (без красной строки) и буква под точкой [local] куска.
+/// Текст абзаца куска [block] (без пробелов по краям) и буква под точкой [local] куска.
 ({String text, int at}) letterAt(LinesBlock block, Offset local) {
-  final full = (block.painter.text! as TextSpan).text ?? '';
-  final text = full.startsWith(_indent) ? full.substring(_indent.length) : full;
-  final at =
-      block.painter.getPositionForOffset(Offset(local.dx, local.dy + block.top)).offset -
-      _indent.length;
+  final text = block.shown.text;
+  final at = block.painter.getPositionForOffset(Offset(local.dx, local.dy + block.top)).offset - 1;
   return (text: text, at: at.clamp(0, text.length));
 }
 
-/// Буква абзаца в начале строки на высоте [y] (без красной строки).
-int _offsetAt(TextPainter painter, double y) {
-  final at = painter.getPositionForOffset(Offset(0, y + 1)).offset - _indent.length;
-  return at < 0 ? 0 : at;
-}
+/// Буква абзаца в начале строки на высоте [y].
+int _offsetAt(TextPainter painter, ShownParagraph shown, double y) =>
+    shown.toParagraph(painter.getPositionForOffset(Offset(0, y + 1)).offset);
 
 /// Страница, где начинается место [place]; `null` — такого места в главе нет.
 int? pageOfPlace(List<ReaderPage> pages, ChapterPlace place) {

@@ -96,7 +96,7 @@ class ReaderBar extends StatelessWidget {
                 card(ReaderCard.chapters, 'Главы', icon: ReaderIcons.chapters),
                 card(ReaderCard.type, 'Шрифт и размер', text: 'Аа'),
                 card(ReaderCard.theme, 'Тема и свет', icon: ReaderIcons.theme),
-                card(ReaderCard.width, 'Ширина страницы', icon: ReaderIcons.width),
+                card(ReaderCard.width, 'Поля страницы', icon: ReaderIcons.width),
                 card(ReaderCard.search, 'Поиск', icon: ReaderIcons.search),
                 button('Слушать отсюда', onListen, icon: ReaderIcons.listen),
               ],
@@ -401,11 +401,13 @@ class ThemeCard extends StatelessWidget {
   );
 }
 
-/// Ширина страницы.
+/// Поля страницы: по бокам (ширина колонки) и сверху-снизу.
 class WidthCard extends StatelessWidget {
   const WidthCard({super.key, required this.look});
 
   final ReaderLook look;
+
+  static const _hint = TextStyle(fontSize: 12, color: Graphite.textMuted);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -415,10 +417,11 @@ class WidthCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
+        const Text('Ширина текста', style: TextStyle(fontSize: 14)),
         Row(
           spacing: 10,
           children: [
-            const Text('Уже', style: TextStyle(fontSize: 12, color: Graphite.textMuted)),
+            const Text('Уже', style: _hint),
             Expanded(
               child: ThickSlider(
                 label: 'Ширина страницы',
@@ -426,7 +429,22 @@ class WidthCard extends StatelessWidget {
                 onChanged: (v) => look.width = v,
               ),
             ),
-            const Text('Шире', style: TextStyle(fontSize: 12, color: Graphite.textMuted)),
+            const Text('Шире', style: _hint),
+          ],
+        ),
+        const Text('Поля сверху и снизу', style: TextStyle(fontSize: 14)),
+        Row(
+          spacing: 10,
+          children: [
+            const Text('Меньше', style: _hint),
+            Expanded(
+              child: ThickSlider(
+                label: 'Поля сверху и снизу',
+                value: look.margin,
+                onChanged: (v) => look.margin = v,
+              ),
+            ),
+            const Text('Больше', style: _hint),
           ],
         ),
         _ResetRow(text: 'Поля страницы', onReset: look.resetWidth),

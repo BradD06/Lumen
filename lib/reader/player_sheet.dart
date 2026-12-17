@@ -4,6 +4,8 @@ import 'package:lumen_player/lumen_player.dart' show SleepTimer;
 import 'package:material_ui/material_ui.dart';
 
 import '../library/widgets.dart' show ThickSlider;
+import '../reading/reader_controls.dart';
+import '../reading/reader_look.dart';
 import '../theme/graphite.dart';
 import 'narration_controls.dart';
 import 'reading_panel.dart';
@@ -21,6 +23,7 @@ class PlayerSheetData {
     this.onSeek,
     this.onChapter,
     this.onVinyl,
+    this.look,
   });
 
   final NarrationView view;
@@ -40,6 +43,9 @@ class PlayerSheetData {
   final ValueChanged<double>? onSeek;
   final ValueChanged<int>? onChapter;
   final ValueChanged<bool>? onVinyl;
+
+  /// Вид текста — тот же, что в чтении страницами.
+  final ReaderLook? look;
 }
 
 /// Чёрточка «потяни».
@@ -514,33 +520,55 @@ class _ChaptersTab extends StatelessWidget {
   }
 }
 
-class _TextTab extends StatelessWidget {
+class _TextTab extends StatefulWidget {
   const _TextTab({required this.data});
 
   final PlayerSheetData data;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _Row(
-        label: 'Вид',
-        child: _Choices<bool>(
-          values: const [false, true],
-          selected: data.vinyl,
-          label: (v) => v ? 'Пластинка' : 'Текст',
-          onChanged: data.onVinyl,
+  State<_TextTab> createState() => _TextTabState();
+}
+
+/// Вид текста: те же настройки, что в чтении страницами, по одной карточке.
+class _TextTabState extends State<_TextTab> {
+  static var _card = ReaderCard.type;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.data;
+    final look = data.look;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        _Row(
+          label: 'Вид',
+          child: _Choices<bool>(
+            values: const [false, true],
+            selected: data.vinyl,
+            label: (v) => v ? 'Пластинка' : 'Текст',
+            onChanged: data.onVinyl,
+          ),
         ),
-      ),
-      const Padding(
-        padding: EdgeInsets.only(top: 4),
-        child: Text(
-          'Размер и шрифт текста появятся позже.',
-          style: TextStyle(fontSize: 12, color: Graphite.textFaint),
-        ),
-      ),
-    ],
-  );
+        if (look != null) ...[
+          Segments<ReaderCard>(
+            values: const [
+              (ReaderCard.type, 'Шрифт'),
+              (ReaderCard.theme, 'Тема'),
+              (ReaderCard.width, 'Поля'),
+            ],
+            value: _card,
+            onChanged: (c) => setState(() => _card = c),
+          ),
+          switch (_card) {
+            ReaderCard.theme => ThemeCard(look: look),
+            ReaderCard.width => WidthCard(look: look),
+            _ => TypeCard(look: look),
+          },
+        ],
+      ],
+    );
+  }
 }
 
 class _SleepTab extends StatelessWidget {

@@ -30,7 +30,7 @@ void main() {
     // Списка глав нет: сразу текст первой главы.
     await tester.tap(find.bySemanticsLabel('Тихая ночь'));
     await tester.pumpAndSettle();
-    expect(find.text('Ночь была тиха.'), findsOneWidget);
+    expect(find.textContaining('Ночь была тиха.'), findsOneWidget);
 
     // Вторая глава — через «Главы» в шторке плеера.
     await tester.tap(find.byTooltip('Плеер и настройки'));
@@ -39,7 +39,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Глава 2').last);
     await tester.pumpAndSettle();
-    expect(find.text('Наступило утро.'), findsOneWidget);
+    expect(find.textContaining('Наступило утро.'), findsOneWidget);
   });
 
   testWidgets('строки разделов сразу под поиском, даже с «чёлкой» iPhone', (tester) async {

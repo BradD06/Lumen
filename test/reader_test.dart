@@ -394,7 +394,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Тихая ночь'));
       await tester.pump();
       // Пока обложка летит, текст не виден.
-      expect(find.text('Раз.').hitTestable(), findsNothing);
+      expect(find.textContaining('Раз.').hitTestable(), findsNothing);
       for (var i = 0; i < 9; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
@@ -405,7 +405,7 @@ void main() {
       ];
       expect(widths.reduce((a, b) => a > b ? a : b), greaterThan(250));
       await tester.pumpAndSettle();
-      expect(find.text('Раз.'), findsOneWidget);
+      expect(find.textContaining('Раз.'), findsOneWidget);
       expect(find.bySemanticsLabel('Тихая ночь'), findsNothing);
     },
   );
