@@ -65,6 +65,7 @@ class ReaderLook extends ChangeNotifier {
       _density = PageDensity.byName(_prefs.getString(_densityKey)),
       _justify = _prefs.getBool(_justifyKey) ?? true,
       _width = (_prefs.getDouble(_widthKey) ?? .5).clamp(0.0, 1.0),
+      _margin = (_prefs.getDouble(_marginKey) ?? .5).clamp(0.0, 1.0),
       _light = (_prefs.getDouble(_lightKey) ?? 0).clamp(-1.0, 1.0);
 
   /// Один вид на все экраны чтения: одни и те же настройки.
@@ -79,6 +80,7 @@ class ReaderLook extends ChangeNotifier {
   static const _densityKey = 'reader.page.density';
   static const _justifyKey = 'reader.page.justify';
   static const _widthKey = 'reader.page.width';
+  static const _marginKey = 'reader.page.margin';
   static const _lightKey = 'reader.page.light';
 
   static const defaultSize = 18.0;
@@ -138,6 +140,19 @@ class ReaderLook extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Поля сверху и снизу текста: 0 — узкие, 1 — широкие (Брэд, 17.12.2026).
+  double get margin => _margin;
+  double _margin;
+  set margin(double value) {
+    _margin = value.clamp(0.0, 1.0);
+    _prefs.setDouble(_marginKey, _margin);
+    notifyListeners();
+  }
+
+  /// Поле над текстом и под ним сверх места под системные полосы и подписи.
+  double get marginTop => 6 + 56 * _margin;
+  double get marginBottom => 28 + 24 * _margin;
+
   /// Свет: меньше нуля — темнее, чем позволяет экран; больше — теплее (вечером).
   double get light => _light;
   double _light;
@@ -168,7 +183,20 @@ class ReaderLook extends ChangeNotifier {
     notifyListeners();
   }
 
-  void resetWidth() => width = .5;
+  /// Поля по бокам и сверху-снизу — обычные.
+  void resetWidth() {
+    _width = .5;
+    _margin = .5;
+    _prefs.setDouble(_widthKey, _width);
+    _prefs.setDouble(_marginKey, _margin);
+    notifyListeners();
+  }
+
+  /// Ширина колонки текста на одной странице (не развороте) в окне шириной [screen].
+  /// На телефоне поля от 40 до 14 pt, на широком — колонка от 520 до 820.
+  double columnFor(double screen) => screen >= 700
+      ? (screen - 80).clamp(0.0, 520 + 300 * _width)
+      : screen - 2 * (40 - 26 * _width);
 
   /// Перечитать настройки: пришли с другого устройства.
   void reload() {
@@ -178,6 +206,7 @@ class ReaderLook extends ChangeNotifier {
     _density = PageDensity.byName(_prefs.getString(_densityKey));
     _justify = _prefs.getBool(_justifyKey) ?? true;
     _width = (_prefs.getDouble(_widthKey) ?? .5).clamp(0.0, 1.0);
+    _margin = (_prefs.getDouble(_marginKey) ?? .5).clamp(0.0, 1.0);
     _light = (_prefs.getDouble(_lightKey) ?? 0).clamp(-1.0, 1.0);
     notifyListeners();
   }

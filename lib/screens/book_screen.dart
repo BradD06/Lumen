@@ -21,7 +21,9 @@ import '../reader/narration_controls.dart';
 import '../reader/player_sheet.dart';
 import '../reader/vinyl_view.dart';
 import '../reading/page_reader.dart';
-import '../reading/reader_controls.dart' show ReaderIcons;
+import '../reading/book_text.dart';
+import '../reading/reader_controls.dart' show PageLight, ReaderIcons;
+import '../reading/reader_look.dart';
 import '../shell/profile_button.dart';
 import '../shell/tabs.dart';
 import '../shell/app_shell.dart' show TabSwitcher;
@@ -310,6 +312,9 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
   late NarrationController _narration;
   var _listening = false;
 
+  /// Вид текста — общий с чтением страницами: прослушивание выглядит так же.
+  late ReaderLook _look;
+
   /// Что видно в блоке озвучки; экран перестраивается, только когда это меняется.
   var _view = const NarrationView();
 
@@ -345,8 +350,6 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
   var _autoScroll = false;
   double _bottomInset = 0;
 
-  static const _column = 760.0;
-
   List<Chapter> get _chapters => widget.book.chapters;
 
   Chapter? _itemsChapter;
@@ -373,6 +376,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
         ..addListener(_onNarration);
       _narration.live.addListener(_onNarration);
       _vinyl = _narration.vinylView(widget.book.id);
+      _look = ReaderLook.of(_narration.prefs)..addListener(_onLook);
       _onNarration();
     }
   }
@@ -383,8 +387,15 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     _restore();
   }
 
+  void _onLook() {
+    if (!mounted) return;
+    setState(() {});
+    _screenChanged.value++;
+  }
+
   @override
   void dispose() {
+    _look.removeListener(_onLook);
     _save(notify: false);
     _narration.live.removeListener(_onNarration);
     _narration
@@ -790,6 +801,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       onSeek: _seek,
       onChapter: _go,
       onVinyl: _setVinyl,
+      look: _look,
     ),
   );
 
@@ -823,14 +835,20 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
   @override
   Widget build(BuildContext context) {
     final chapter = _chapters[_index];
-    _topInset = _ChapterHeader.heightOf(context) + _ChapterHeader._fade + 4;
+    final theme = _look.theme;
+    final style = _look.textStyle;
+    _topInset = _ChapterHeader.heightOf(context) + _ChapterHeader._fade - 2 + _look.marginTop;
     // Абзацы и иллюстрации по порядку; считаем один раз на главу.
     final items = _itemsOf(chapter);
     // Плеер — панель у низа окна (остров в книге спрятан).
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final panelBottom = (safeBottom > 0 ? safeBottom : 0) + 10.0;
     // Последние строки встают целиком над панелью.
-    final textBottom = panelBottom + TextPlayerPanel.height + 12;
+    final textBottom = panelBottom + TextPlayerPanel.height - 16 + _look.marginBottom;
+    // Колонка текста — как у страницы в чтении.
+    final screen = MediaQuery.sizeOf(context).width;
+    final column = _look.columnFor(screen).floorToDouble();
+    final side = ((screen - column) / 2).clamp(0.0, double.infinity);
     _bottomInset = textBottom;
     final list = NotificationListener<ScrollMetricsNotification>(
       onNotification: (n) => _onMetrics(n.metrics),
@@ -842,26 +860,51 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
           controller: _scroll,
           // Сверху место под шапку вместе с её стеклянной кромкой: в начале
           // главы ничего не размыто, при прокрутке текст уходит под шапку.
-          padding: EdgeInsets.fromLTRB(20, _topInset, 20, textBottom),
+          padding: EdgeInsets.fromLTRB(side, _topInset, side, textBottom),
           itemCount: items.length,
           itemBuilder: (context, i) {
+            // Первый абзац повторяет название главы — он сам и есть заголовок.
+            final heading = switch (items[i]) {
+              ParagraphItem(index: final p) => repeatsTitle(chapter, p),
+              _ => false,
+            };
+            final Widget body = switch (items[i]) {
+              final ParagraphItem item => _NarratedParagraph(
+                item: item,
+                range: chapter.paragraphs[item.index],
+                marks: _marks,
+                onTap: _readFrom,
+                style: heading ? chapterTitleStyle(style) : style,
+                justify: _look.justify,
+                heading: heading,
+              ),
+              final item => ChapterItemView(item: item),
+            };
+            final titlePadding = EdgeInsets.only(top: _look.size * .4, bottom: _look.size * 1.8);
             return _ItemSlot(
               index: i,
               built: _built,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: _column),
-                  child: switch (items[i]) {
-                    final ParagraphItem item => _NarratedParagraph(
-                      item: item,
-                      range: chapter.paragraphs[item.index],
-                      marks: _marks,
-                      onTap: _readFrom,
+              child: heading
+                  ? Padding(padding: titlePadding, child: body)
+                  : i > 0
+                  ? body
+                  // Название главы над текстом, как на первой странице в чтении.
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: titlePadding,
+                          child: Text(
+                            chapter.title,
+                            textAlign: TextAlign.center,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: chapterTitleStyle(style),
+                          ),
+                        ),
+                        body,
+                      ],
                     ),
-                    final item => ChapterItemView(item: item),
-                  },
-                ),
-              ),
             );
           },
         ),
@@ -889,7 +932,20 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
                 // Текст строится и в виде «Пластинка» (невидимым): по нему считается
                 // место, он едет за голосом и сразу на месте, когда вернёшься к тексту.
                 Positioned.fill(
-                  child: Offstage(offstage: _vinyl, child: list),
+                  child: Offstage(
+                    offstage: _vinyl,
+                    // Цвет страницы и свет — из вида текста, как в чтении.
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 260),
+                      color: theme.page,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(child: list),
+                          Positioned.fill(child: PageLight(light: _look.light)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 if (_vinyl)
                   Positioned.fill(
@@ -914,7 +970,8 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
                   child: _ChapterHeader(
                     book: widget.book,
                     chapterTitle: chapter.title,
-                    column: _column,
+                    // На широком «Назад» стоит по началу текста, в узком — на месте профиля.
+                    column: side >= 60 ? column : screen - 40,
                     vinyl: _vinyl,
                     onVinyl: _setVinyl,
                     onMore: _openSheet,
@@ -987,9 +1044,15 @@ class _NarratedParagraph extends StatefulWidget {
     required this.range,
     required this.marks,
     required this.onTap,
+    required this.style,
+    required this.justify,
+    this.heading = false,
   });
 
   final ParagraphItem item;
+  final TextStyle style;
+  final bool justify;
+  final bool heading;
 
   /// Место абзаца в главе.
   final TextRange range;
@@ -1082,7 +1145,9 @@ class _NarratedParagraphState extends State<_NarratedParagraph> {
     if (root != null) visit(root);
     final found = paragraph;
     if (found == null) return;
-    final at = found.getPositionForOffset(found.globalToLocal(details.globalPosition)).offset;
+    final shown = found.getPositionForOffset(found.globalToLocal(details.globalPosition)).offset;
+    final text = ShownParagraph(widget.item.text);
+    final at = widget.heading ? shown + text.lead : text.toParagraph(shown);
     widget.onTap(widget.range.start + at.clamp(0, widget.range.length));
   }
 
@@ -1093,7 +1158,14 @@ class _NarratedParagraphState extends State<_NarratedParagraph> {
       opacity: _shade,
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOut,
-      child: ChapterItemView(item: widget.item, word: _local?.word, sentence: _local?.sentence),
+      child: ChapterItemView(
+        item: widget.item,
+        style: widget.style,
+        justify: widget.justify,
+        heading: widget.heading,
+        word: _local?.word,
+        sentence: _local?.sentence,
+      ),
     ),
   );
 }

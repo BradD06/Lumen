@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' hide TextRange;
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
 import '../theme/graphite.dart';
+import '../reading/book_text.dart';
 import 'widgets.dart';
 
 /// Кусок главы на экране: абзац текста или иллюстрация.
@@ -41,11 +42,25 @@ List<ChapterItem> chapterItems(Chapter chapter) {
   return items;
 }
 
-/// Абзац или картинка в тексте главы.
+/// Абзац или картинка в тексте главы. Абзац выглядит как в чтении страницами:
+/// шрифт и выравнивание из вида текста, красная строка, без пробелов по краям.
 class ChapterItemView extends StatelessWidget {
-  const ChapterItemView({super.key, required this.item, this.word, this.sentence});
+  const ChapterItemView({
+    super.key,
+    required this.item,
+    this.style = textStyle,
+    this.justify = false,
+    this.heading = false,
+    this.word,
+    this.sentence,
+  });
 
   final ChapterItem item;
+  final TextStyle style;
+  final bool justify;
+
+  /// Абзац — название главы: по центру, без красной строки.
+  final bool heading;
 
   /// Слово под голосом и его предложение — места внутри этого абзаца.
   final TextRange? word;
@@ -55,21 +70,28 @@ class ChapterItemView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (item) {
-    ParagraphItem(:final text) => Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: word == null && sentence == null
-          ? Text(text, style: textStyle)
-          : NarrationMarks(
-              word: word,
-              sentence: sentence,
-              child: Text(text, style: textStyle),
-            ),
-    ),
+    ParagraphItem(:final text) => _paragraph(ShownParagraph(text)),
     ImageItem(:final image) => Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 20),
       child: ChapterImageView(image: image),
     ),
   };
+
+  Widget _paragraph(ShownParagraph shown) {
+    if (shown.isEmpty) return const SizedBox.shrink();
+    final child = heading
+        ? Text.rich(
+            TextSpan(text: shown.text, style: style),
+            textAlign: TextAlign.center,
+          )
+        : Text.rich(shown.span(style), textAlign: justify ? TextAlign.justify : TextAlign.left);
+    int at(int p) => heading ? (p - shown.lead).clamp(0, shown.text.length) : shown.toShown(p);
+    TextRange? local(TextRange? r) =>
+        r == null ? null : TextRange(at(r.start), at(r.end) - at(r.start));
+    return word == null && sentence == null
+        ? child
+        : NarrationMarks(word: local(word), sentence: local(sentence), child: child);
+  }
 }
 
 /// Подсветка голоса под текстом: предложение — серая плашка, слово — янтарная, у каждой

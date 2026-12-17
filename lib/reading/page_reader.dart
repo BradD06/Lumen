@@ -371,18 +371,16 @@ class _PageReaderState extends State<PageReader> {
     final theme = _look.theme;
     final media = MediaQuery.of(context);
     final size = media.size;
-    final top = media.padding.top + TabPage.windowBar + 34;
-    final bottom = math.max(media.padding.bottom, 8.0) + 40;
+    final top = media.padding.top + TabPage.windowBar + _look.marginTop;
+    final bottom = math.max(media.padding.bottom, 8.0) + _look.marginBottom;
     final spread = size.width >= 1000 && size.width > size.height * 1.15;
     final perView = spread ? 2 : 1;
-    // Ширина: на телефоне поля от 40 до 14 pt, на широком — колонка от 520 до 820.
+    // Ширина: на развороте колонка от 480 до 640, иначе — как в `ReaderLook.columnFor`.
     final double column;
     if (spread) {
       column = math.min((size.width - 160) / 2, 480 + 160 * _look.width);
-    } else if (size.width >= 700) {
-      column = math.min(size.width - 80, 520 + 300 * _look.width);
     } else {
-      column = size.width - 2 * (40 - 26 * _look.width);
+      column = _look.columnFor(size.width);
     }
     final gap = spread ? math.min(120.0, size.width - 2 * column - 80) : 0.0;
     final area = Size(column.floorToDouble(), (size.height - top - bottom).floorToDouble());
