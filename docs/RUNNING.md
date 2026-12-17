@@ -140,7 +140,7 @@ flutter run -d windows
 
 ## Вход через Google (синхронизация)
 
-Без ключей Google приложение работает, а «Войти через Google» в профиле серая. Чтобы вход работал, положите в корень проекта файл `google_sync.json` с ключами (как его получить — [SYNC.md](SYNC.md); в GitHub он не уходит) и добавляйте к любой команде запуска `--dart-define-from-file=google_sync.json`, например:
+На iPhone вход работает сразу, на Android — когда в Google Cloud есть клиент Android с SHA-1 этого компьютера ([SYNC.md](SYNC.md)). На Mac и Windows нужен ещё Client secret: положите в корень проекта файл `google_sync.json` (что в нём — [SYNC.md](SYNC.md); в GitHub он не уходит) и добавляйте к любой команде запуска `--dart-define-from-file=google_sync.json`, например:
 
 ```sh
 flutter run -d macos --dart-define-from-file=google_sync.json
