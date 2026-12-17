@@ -558,32 +558,24 @@ class _HomeShelf extends StatelessWidget {
 }
 
 /// Полка на главной в том же виде, что в библиотеке: дерево, корешки, один ряд.
+/// Без подложки и рамки вокруг (Брэд, 17.12.2026): полка стоит прямо на фоне, как в шкафу.
 Widget _shelfPreview(
   BuildContext context,
   Shelf shelf,
   List<ShelfThing> things,
   Set<String> finished,
-) => ClipRRect(
-  borderRadius: BorderRadius.circular(14),
-  child: ColoredBox(
-    color: Graphite.hairlineFill,
-    child: Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: ShelfArt(
-        shelf: shelf,
-        things: things,
-        finished: finished,
-        // Тот же размер, что в шкафу библиотеки (Брэд, 15.12.2026).
-        scale: ShelfArt.sizeFor(context),
-        maxRows: 1,
-        onBook: (book, rect) => _bookStage(
-          context,
-          book,
-          rect,
-          front: things.firstWhere((t) => t.book?.id == book.id).item.front,
-        ),
-      ),
-    ),
+) => ShelfArt(
+  shelf: shelf,
+  things: things,
+  finished: finished,
+  // Тот же размер, что в шкафу библиотеки (Брэд, 15.12.2026).
+  scale: ShelfArt.sizeFor(context),
+  maxRows: 1,
+  onBook: (book, rect) => _bookStage(
+    context,
+    book,
+    rect,
+    front: things.firstWhere((t) => t.book?.id == book.id).item.front,
   ),
 );
 
