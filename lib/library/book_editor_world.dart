@@ -164,15 +164,16 @@ class _WorldSheetState extends State<_WorldSheet> {
   }
 
   Future<void> _save() async {
-    final title = _name.text.trim();
-    if (title.isEmpty) {
-      showNotice(context, 'Назовите мир');
-      return;
-    }
     if (_parts.isEmpty) {
       await _delete();
       return;
     }
+    // Без названия мир зовётся по первому циклу или книге: «Готово» всегда сохраняет.
+    final typed = _name.text.trim();
+    final first = _parts.first;
+    final title = typed.isNotEmpty
+        ? typed
+        : first.series ?? widget.titles[first.bookId]?.trim() ?? 'Мир';
     final id = widget.world?.id ?? 'w${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
     await widget.store.saveWorld(BookWorld(id: id, title: title, parts: _parts));
     if (mounted) Navigator.of(context).pop();
@@ -520,23 +521,25 @@ class _CharacterEditorState extends State<_CharacterEditor> {
                 ),
               ),
             Expanded(
-              child: AccentButton(
-                label: 'Готово',
-                onPressed: () {
-                  final name = _name.text.trim();
-                  if (name.isEmpty) {
-                    showNotice(context, 'Напишите имя');
-                    return;
-                  }
-                  Navigator.of(context).pop((
-                    widget.character.copyWith(
-                      name: name,
-                      about: _about.text.trim(),
-                      picture: _picture,
-                      clearPicture: _picture == null,
-                    ),
-                  ));
-                },
+              // Подсказка под окном не видна: без имени кнопка просто неактивна.
+              child: ValueListenableBuilder(
+                valueListenable: _name,
+                builder: (context, value, _) => AccentButton(
+                  label: 'Готово',
+                  onPressed: value.text.trim().isEmpty
+                      ? null
+                      : () {
+                          final name = _name.text.trim();
+                          Navigator.of(context).pop((
+                            widget.character.copyWith(
+                              name: name,
+                              about: _about.text.trim(),
+                              picture: _picture,
+                              clearPicture: _picture == null,
+                            ),
+                          ));
+                        },
+                ),
               ),
             ),
           ],
