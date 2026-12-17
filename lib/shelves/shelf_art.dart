@@ -530,7 +530,13 @@ class ShelfArt extends StatelessWidget {
     final id = t.item.bookId!;
     final looks = BookLooksScope.maybeOf(context);
     final look = looks?.of(id) ?? BookLook.none;
-    final (width, height) = spineOf(id, look);
+    var (width, height) = spineOf(id, look);
+    // «Один мир» (Брэд, 16.12.2026): книги мира одного роста — как самая высокая из них.
+    if (t.item.group case final g? when g.startsWith(BookWorld.groupPrefix)) {
+      for (final other in shelf.groupBookIds(g)) {
+        height = math.max(height, spineOf(other, looks?.of(other) ?? BookLook.none).$2);
+      }
+    }
     return BookSpine(
       book: t.book,
       id: id,

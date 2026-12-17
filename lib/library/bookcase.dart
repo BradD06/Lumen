@@ -8,7 +8,7 @@ import '../shelves/shelf_art.dart';
 import '../shelves/shelf_sheets.dart';
 import '../shelves/shelves_data.dart';
 import '../theme/graphite.dart';
-import 'book_look_sheet.dart';
+import 'book_editor.dart';
 import 'widgets.dart';
 
 /// Как показывать библиотеку (кнопка справа от заголовка; Брэд, 14.12.2026).
@@ -83,7 +83,7 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
       actions: [
         ('read', 'Читать', ReaderIcons.book),
         ('listen', 'Слушать', ReaderIcons.listen),
-        ('look', 'Изменить вид', lookIcon),
+        ('look', 'Изменить книгу', editIcon),
         ('shelf', 'На полку…', Icons24.books),
       ],
     );
@@ -95,7 +95,7 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
       case 'listen':
         openBookFrom(context, book, BookMode.listen);
       case 'look':
-        await showBookLook(context, book);
+        await showBookEditor(context, book);
       case 'shelf':
         await showToShelf(context, book);
     }

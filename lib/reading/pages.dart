@@ -184,6 +184,16 @@ List<ReaderPage> paginate({
   return pages;
 }
 
+/// Текст абзаца куска [block] (без красной строки) и буква под точкой [local] куска.
+({String text, int at}) letterAt(LinesBlock block, Offset local) {
+  final full = (block.painter.text! as TextSpan).text ?? '';
+  final text = full.startsWith(_indent) ? full.substring(_indent.length) : full;
+  final at =
+      block.painter.getPositionForOffset(Offset(local.dx, local.dy + block.top)).offset -
+      _indent.length;
+  return (text: text, at: at.clamp(0, text.length));
+}
+
 /// Буква абзаца в начале строки на высоте [y] (без красной строки).
 int _offsetAt(TextPainter painter, double y) {
   final at = painter.getPositionForOffset(Offset(0, y + 1)).offset - _indent.length;

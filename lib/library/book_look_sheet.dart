@@ -40,6 +40,36 @@ Future<void> showBookLook(BuildContext context, Book book) async {
   await store.saveLook(book.id, look);
 }
 
+/// Выбрать картинку с устройства, уменьшить и сохранить в хранилище: вернёт её имя
+/// и пропорции (ширина к высоте); `null` — не выбрали или не открылась.
+Future<({String name, double aspect})?> pickStoredPicture(
+  BuildContext context,
+  BookStore store,
+) async {
+  try {
+    final files = await FilePicker.pickFiles(
+      dialogTitle: 'Выберите картинку',
+      type: FileType.image,
+    );
+    final file = files.firstOrNull;
+    if (file == null) return null;
+    final bytes = await shrinkPicture(await file.readAsBytes());
+    if (bytes == null) {
+      if (context.mounted) showNotice(context, 'Эту картинку не удалось открыть');
+      return null;
+    }
+    final aspect = await Isolate.run(() {
+      final picture = img.decodeImage(bytes);
+      return picture == null || picture.height == 0 ? 1.0 : picture.width / picture.height;
+    });
+    return (name: await store.savePicture(bytes), aspect: aspect);
+  } catch (e) {
+    debugPrint('Картинка не выбралась: $e');
+    if (context.mounted) showNotice(context, 'Не открылось окно выбора картинки');
+    return null;
+  }
+}
+
 /// Окно «Вид книги» (открывается через [showBookLook]).
 class BookLookSheet extends StatefulWidget {
   const BookLookSheet({
@@ -48,6 +78,7 @@ class BookLookSheet extends StatefulWidget {
     required this.start,
     required this.store,
     this.looks,
+    this.spineFirst = false,
   });
 
   final Book book;
@@ -55,13 +86,16 @@ class BookLookSheet extends StatefulWidget {
   final BookStore store;
   final BookLooks? looks;
 
+  /// Открыть сразу вкладку «Корешок».
+  final bool spineFirst;
+
   @override
   State<BookLookSheet> createState() => _BookLookSheetState();
 }
 
 class _BookLookSheetState extends State<BookLookSheet> {
   late var _look = widget.start;
-  var _spineTab = false;
+  late var _spineTab = widget.spineFirst;
   var _busy = false;
 
   Book get _book => widget.book;

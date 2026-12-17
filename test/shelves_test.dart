@@ -149,7 +149,7 @@ void main() {
     expect((await store.readingDays()).minutesOn(day), 2);
   });
 
-  testWidgets('«Изменить вид»: нарисованная обложка своего цвета и корешок из кожи', (
+  testWidgets('«Изменить книгу» → вид: нарисованная обложка своего цвета и корешок из кожи', (
     tester,
   ) async {
     final store = await phone(tester);
@@ -159,7 +159,9 @@ void main() {
 
     await tester.longPress(find.bySemanticsLabel('Тихая ночь'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Изменить вид'));
+    await tester.tap(find.text('Изменить книгу'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Вид обложки'));
     await tester.pumpAndSettle();
     expect(find.text('Вид книги'), findsOneWidget);
 
@@ -175,6 +177,8 @@ void main() {
     await tester.tap(find.text('Золото'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Сохранить'));
     await tester.pumpAndSettle();
 
     final look = (await store.watchLooks().first)['b1']!;
@@ -480,7 +484,7 @@ void main() {
 
     await tester.tap(find.text('Тихая ночь'));
     await tester.pumpAndSettle();
-    for (final label in ['Читать', 'Слушать', 'Изменить вид', 'Повернуть обложкой']) {
+    for (final label in ['Читать', 'Слушать', 'Изменить книгу', 'Повернуть обложкой']) {
       expect(find.text(label), findsOneWidget);
     }
     await tester.tap(find.text('Повернуть обложкой'));

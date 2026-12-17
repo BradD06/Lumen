@@ -3,17 +3,18 @@ import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_cover.dart';
-import '../library/bookcase.dart';
-import '../library/book_look_sheet.dart';
+import '../library/book_editor.dart';
+import '../library/book_infos.dart';
 import '../library/book_transitions.dart';
+import '../library/bookcase.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
 import '../reading/reader_controls.dart' show ReaderIcons;
-import '../shelves/shelf_screen.dart';
-import '../shelves/shelf_sheets.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
+import '../shelves/shelf_screen.dart';
+import '../shelves/shelf_sheets.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'book_screen.dart';
@@ -179,6 +180,16 @@ class _LibraryListState extends State<_LibraryList> {
     _author = author;
   });
 
+  /// Дочитанные по месту чтения, поправленные своим статусом книги (Брэд, 16.12.2026).
+  Set<String> _withStatus(List<Book> books, Set<String> byPlace) {
+    final infos = BookInfosScope.maybeOf(context);
+    if (infos == null) return byPlace;
+    return {
+      for (final b in books)
+        if (infos.finished(b.id, byPlace: byPlace.contains(b.id))) b.id,
+    };
+  }
+
   /// Дочитанные и дослушанные книги (место чтения в конце последней главы).
   Future<Set<String>> _findFinished(List<Book> books) => _library!.store.finishedBooks();
 
@@ -279,7 +290,7 @@ class _LibraryListState extends State<_LibraryList> {
           future: _finished,
           builder: (context, done) => ListenableBuilder(
             listenable: _search,
-            builder: (context, _) => _page(books, done.data ?? const {}),
+            builder: (context, _) => _page(books, _withStatus(books, done.data ?? const {})),
           ),
         );
       },
@@ -643,7 +654,7 @@ Future<void> showBookMenu(BuildContext context, Book book, Offset position) asyn
       _bookMenuItem('read', 'Читать', ReaderIcons.book),
       _bookMenuItem('listen', 'Слушать', 'M7 4.5v15l13-7.5z', filled: true),
       _bookMenuItem('shelf', 'На полку…', Icons24.books),
-      _bookMenuItem('look', 'Изменить вид', lookIcon),
+      _bookMenuItem('look', 'Изменить книгу', editIcon),
       _bookMenuItem('remove', 'Убрать из библиотеки', Icons24.trash),
     ],
   );
@@ -656,7 +667,7 @@ Future<void> showBookMenu(BuildContext context, Book book, Offset position) asyn
     case 'shelf':
       await showToShelf(context, book);
     case 'look':
-      await showBookLook(context, book);
+      await showBookEditor(context, book);
     case 'remove':
       await removeBook(context, book);
   }
