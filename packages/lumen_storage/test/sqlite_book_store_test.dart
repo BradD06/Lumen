@@ -207,6 +207,35 @@ void main() {
     store.close();
   });
 
+  test('время с книгой: читали и слушали по дням, удаляется с книгой', () async {
+    final store = SqliteBookStore.inMemory();
+    await store.save(sample('b1'));
+    final day = DateTime(2026, 12, 17, 9);
+    await store.addReadingTime(day, 90, bookId: 'b1');
+    await store.addReadingTime(
+      day.add(const Duration(minutes: 2)),
+      30,
+      bookId: 'b1',
+      listening: true,
+    );
+    await store.addReadingTime(day, 40, bookId: 'нет такой');
+    final days = await store.bookDays('b1');
+    expect(days.length, 1);
+    final d = days.values.single;
+    expect(d.read, 90);
+    expect(d.listen, 30);
+    expect(d.sessions, 1);
+    expect((await store.readingDays()).secondsOn(day), 160);
+    expect((await store.allBookDays()).keys, ['b1']);
+
+    await store.setBookDay('b1', '2026-12-17', const BookDay(read: 500, sessions: 3));
+    expect((await store.bookDays('b1')).values.single.read, 500);
+
+    await store.delete('b1');
+    expect(await store.bookDays('b1'), isEmpty);
+    store.close();
+  });
+
   test('вид книги, картинки и группы на полках переживают перезапуск', () async {
     var store = SqliteBookStore.open(dir.path);
     await store.save(sample('b1'));

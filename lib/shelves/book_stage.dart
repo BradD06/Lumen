@@ -20,6 +20,7 @@ Future<String?> showBookStage(
   required Book book,
   required Rect from,
   required List<StageAction> actions,
+  List<StageAction> bottom = const [],
   bool fromSpine = true,
 }) {
   HapticFeedback.lightImpact();
@@ -34,6 +35,7 @@ Future<String?> showBookStage(
         book: book,
         from: from,
         actions: actions,
+        bottom: bottom,
         fromSpine: fromSpine,
         animation: animation,
       ),
@@ -46,6 +48,7 @@ class _BookStage extends StatelessWidget {
     required this.book,
     required this.from,
     required this.actions,
+    required this.bottom,
     required this.fromSpine,
     required this.animation,
   });
@@ -53,13 +56,16 @@ class _BookStage extends StatelessWidget {
   final Book book;
   final Rect from;
   final List<StageAction> actions;
+
+  /// Отдельная группа в самом низу (удаление), отступом от остальных.
+  final List<StageAction> bottom;
   final bool fromSpine;
   final Animation<double> animation;
 
   /// Где встаёт книга: по центру сверху, места под кнопки хватает.
   Rect _target(Size screen, EdgeInsets pad) {
     final room = screen.height - pad.top - pad.bottom;
-    final buttons = actions.length * 54.0 + 40;
+    final buttons = actions.length * 54.0 + 40 + (bottom.isEmpty ? 0 : bottom.length * 50.0 + 14);
     var height = math.min(room - buttons - 40, room * .52);
     var width = height * 2 / 3;
     final maxWidth = math.min(screen.width * .62, 300.0);
@@ -194,22 +200,30 @@ class _BookStage extends StatelessWidget {
             ],
           ),
         const SizedBox(height: 10),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: Graphite.glassFillStrong,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Graphite.glassBorder),
-          ),
-          child: Column(
-            children: [
-              for (final (i, a) in actions.skip(actions.length >= 2 ? 2 : 0).indexed) ...[
-                if (i > 0) const Divider(height: 1, thickness: 1, color: Graphite.hairlineBorder),
-                _Row(action: a),
-              ],
-            ],
-          ),
-        ),
+        _group(actions.skip(actions.length >= 2 ? 2 : 0)),
+        if (bottom.isNotEmpty) ...[const SizedBox(height: 14), _group(bottom, danger: true)],
       ],
+    ),
+  );
+
+  static Widget _group(Iterable<StageAction> actions, {bool danger = false}) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Graphite.glassFillStrong,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: Graphite.glassBorder),
+    ),
+    child: Material(
+      type: MaterialType.transparency,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: BorderRadius.circular(16),
+      child: Column(
+        children: [
+          for (final (i, a) in actions.indexed) ...[
+            if (i > 0) const Divider(height: 1, thickness: 1, color: Graphite.hairlineBorder),
+            _Row(action: a, danger: danger),
+          ],
+        ],
+      ),
     ),
   );
 }
@@ -250,9 +264,12 @@ class _BigButton extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.action});
+  const _Row({required this.action, this.danger = false});
 
   final StageAction action;
+
+  /// Удаление: красным.
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
@@ -265,8 +282,13 @@ class _Row extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              Expanded(child: Text(label, style: const TextStyle(fontSize: 16))),
-              LineIcon(icon, size: 18),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 16, color: danger ? Graphite.danger : null),
+                ),
+              ),
+              LineIcon(icon, size: 18, color: danger ? Graphite.danger : Graphite.text),
             ],
           ),
         ),

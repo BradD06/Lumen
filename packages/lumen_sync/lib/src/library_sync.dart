@@ -181,8 +181,35 @@ final class LibrarySync {
       final own = seconds - (others[day] ?? 0);
       if (own > 0) out['day/$deviceId/$day'] = own;
     }
+    final othersBooks = _otherBookDays(base);
+    for (final MapEntry(key: book, value: bookDays) in (await store.allBookDays()).entries) {
+      for (final MapEntry(key: day, value: local) in bookDays.entries) {
+        final own = local.minus(othersBooks[book]?[day] ?? BookDay.empty);
+        if (!own.isEmpty) out['bday/$deviceId/$book/$day'] = own.toJson();
+      }
+    }
+    // Минуты других устройств — не наши, их не удаляем: переносим как были.
+    for (final MapEntry(:key, :value) in base.alive) {
+      if (!key.startsWith('day/') && !key.startsWith('bday/')) continue;
+      if (key.split('/')[1] == deviceId) continue;
+      out.putIfAbsent(key, () => value.value);
+    }
     for (final MapEntry(:key, :value) in settings.read().entries) {
       out['pref/$key'] = value;
+    }
+    return out;
+  }
+
+  /// Время с книгами других устройств: книга → день → сумма.
+  Map<String, Map<String, BookDay>> _otherBookDays(SyncState state) {
+    final out = <String, Map<String, BookDay>>{};
+    for (final MapEntry(:key, :value) in state.alive) {
+      if (!key.startsWith('bday/')) continue;
+      final parts = key.split('/');
+      if (parts.length != 4 || parts[1] == deviceId || value.value is! Map) continue;
+      final days = out.putIfAbsent(parts[2], () => {});
+      final day = BookDay.fromJson(value.value! as Map);
+      days[parts[3]] = (days[parts[3]] ?? BookDay.empty).plus(day);
     }
     return out;
   }
@@ -364,6 +391,27 @@ final class LibrarySync {
       if (total != (local.seconds[day] ?? 0)) {
         await store.setReadingSeconds(day, total);
         changes++;
+      }
+    }
+
+    // Время с каждой книгой: своё + других устройств.
+    final othersBooks = _otherBookDays(merged);
+    final localBooks = await store.allBookDays();
+    final here = {for (final b in await store.watchBooks().first) b.id};
+    for (final book in {...localBooks.keys, ...othersBooks.keys}) {
+      if (!here.contains(book)) continue;
+      final mine = localBooks[book] ?? const <String, BookDay>{};
+      final theirs = othersBooks[book] ?? const <String, BookDay>{};
+      for (final day in {...mine.keys, ...theirs.keys}) {
+        final own = switch (current['bday/$deviceId/$book/$day']) {
+          final Map m => BookDay.fromJson(m),
+          _ => BookDay.empty,
+        };
+        final total = own.plus(theirs[day] ?? BookDay.empty);
+        if (!total.sameTotals(mine[day] ?? BookDay.empty)) {
+          await store.setBookDay(book, day, total);
+          changes++;
+        }
       }
     }
 

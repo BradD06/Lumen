@@ -130,7 +130,7 @@ class _PageReaderState extends State<PageReader> {
     _lastTurn = now;
     if (seconds <= 0) return;
     _todaySeconds += seconds;
-    unawaited(_store.addReadingTime(now, seconds));
+    unawaited(_store.addReadingTime(now, seconds, bookId: widget.book.id));
   }
 
   void _save() {
