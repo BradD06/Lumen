@@ -189,7 +189,7 @@ void main() {
       voice: 'a',
     );
 
-    test('читает частями с сервера', () async {
+    test('читает с сервера целыми абзацами', () async {
       final asked = <String>[];
       final client = MockClient((request) async {
         final text = (jsonDecode(request.body) as Map)['text'] as String;
@@ -204,13 +204,13 @@ void main() {
       expect(n.state.engine, VoiceEngine.server);
       n.play();
       await until(() => player.played.join(' ').contains('Третья'));
-      expect(player.played.first, 'Первая фраза здесь.');
+      expect(player.played.first, 'Первая фраза здесь. Вторая фраза тут.');
       expect(player.played.join(' '), contains('Третья фраза'));
       expect(speech.said, isEmpty);
       n.dispose();
     });
 
-    test('между абзацами пауза длиннее, чем между предложениями', () async {
+    test('между абзацами пауза абзаца', () async {
       final client = MockClient((request) async {
         final text = (jsonDecode(request.body) as Map)['text'] as String;
         return http.Response.bytes(Uint8List.fromList(utf8.encode(text)), 200);
@@ -228,10 +228,8 @@ void main() {
             ..load(chapter);
       n.play();
       await until(() => player.played.any((p) => p.contains('Третья')));
-      expect(player.played, hasLength(3));
-      final sentenceGap = player.times[1] - player.times[0];
-      final paragraphGap = player.times[2] - player.times[1];
-      expect(sentenceGap, greaterThanOrEqualTo(const Duration(milliseconds: 50)));
+      expect(player.played, hasLength(2));
+      final paragraphGap = player.times[1] - player.times[0];
       expect(paragraphGap, greaterThanOrEqualTo(const Duration(milliseconds: 400)));
       n.dispose();
     });
