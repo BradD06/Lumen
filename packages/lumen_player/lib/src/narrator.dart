@@ -502,7 +502,7 @@ final class Narrator {
     _watch = Timer.periodic(serverCheck, (_) async {
       if (asking) return;
       asking = true;
-      final alive = await server.isAlive();
+      final alive = await server.isReady();
       asking = false;
       if (!alive || !identical(_server?.server, server)) return;
       _watch?.cancel();
