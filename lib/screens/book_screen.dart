@@ -572,6 +572,11 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
   }
 
   static String? _noticeOf(NarrationController n) {
+    final book = n.book;
+    if (book != null && n.preparing(book.id)) {
+      final cast = n.castOf(book.id)!;
+      return 'Книга готовится к прослушиванию · ${(cast.progress * 100).round()}%';
+    }
     final waiting = n.state.waiting;
     if (waiting != null) return '${waiting.title} · жду';
     final fallback = n.state.fallback;
