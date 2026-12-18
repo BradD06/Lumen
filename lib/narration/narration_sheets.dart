@@ -182,3 +182,67 @@ class ServerProblem extends StatelessWidget {
     ),
   );
 }
+
+/// Герои книги: кого сервер нашёл, как книга их описывает и кого диктор уже умеет играть.
+Future<void> showBookCast(BuildContext context) =>
+    _sheet<void>(context, title: 'Герои книги', body: (context) => const _CastList());
+
+/// Строка для вкладки «Голос»: как идут дела у героев открытой книги; `null` — нечего сказать.
+String? castSummary(BookCast? cast) {
+  if (cast == null) return null;
+  if (!cast.enabled) return 'читает диктор';
+  return switch (cast.state) {
+    CastState.reading || CastState.needText => 'знакомлюсь…',
+    CastState.voicing => 'диктор учится: ${cast.voiced}',
+    CastState.failed => 'не получилось',
+    CastState.ready when cast.characters.isEmpty => 'не нашлись',
+    CastState.ready => '${cast.characters.length}, сыграно ${cast.voiced}',
+  };
+}
+
+class _CastList extends StatelessWidget {
+  const _CastList();
+
+  @override
+  Widget build(BuildContext context) {
+    final n = NarrationScope.of(context);
+    final cast = n.cast;
+    const note = TextStyle(fontSize: 13, color: Graphite.textMuted);
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.only(bottom: 10),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: Text(switch (cast?.state) {
+            null => 'Сервер ещё не знакомился с героями этой книги.',
+            CastState.reading || CastState.needText =>
+              cast!.step.isEmpty ? 'Сервер читает книгу и ищет героев.' : '${cast.step}.',
+            CastState.voicing =>
+              '${cast!.step}. Пока не научился, реплики героя звучат как раньше.',
+            CastState.failed => 'Не получилось: ${cast!.error ?? 'сервер не ответил'}.',
+            CastState.ready =>
+              cast!.enabled
+                  ? 'Книгу читает один диктор, но героев он играет по-разному: как их описывает книга.'
+                  : 'Играть героев выключено на сервере: реплики звучат как раньше.',
+          }, style: note),
+        ),
+        for (final c in cast?.characters ?? const <CastCharacter>[])
+          _row(
+            title: c.name,
+            subtitle: [
+              if (c.about.isNotEmpty) c.about,
+              if (c.look.isNotEmpty) c.look,
+              if (c.quote.isNotEmpty) '«${c.quote}»',
+            ].join('\n'),
+            trailing: c.voiced
+                ? const Tooltip(
+                    message: 'Диктор умеет его играть',
+                    child: Icon(Icons.record_voice_over_outlined, size: 18),
+                  )
+                : null,
+          ),
+      ],
+    );
+  }
+}

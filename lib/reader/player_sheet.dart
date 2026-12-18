@@ -392,6 +392,17 @@ class _VoiceTab extends StatelessWidget {
           style: const TextStyle(fontSize: 15),
         ),
       ),
+      if (view.heroes case final heroes?)
+        _Row(
+          label: 'Герои',
+          onTap: actions.heroes,
+          child: Text(
+            '$heroes  ›',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15),
+          ),
+        ),
       // Восемь скоростей в одну строку под подписью.
       const Padding(
         padding: EdgeInsets.only(top: 10, bottom: 6),

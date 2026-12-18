@@ -32,9 +32,21 @@ abstract interface class SystemSpeech {
 
 /// Голос с сервера для диктора: сервер, кеш фраз и id голоса.
 final class ServerVoice {
-  const ServerVoice({required this.server, required this.cache, required this.voice});
+  const ServerVoice({
+    required this.server,
+    required this.cache,
+    required this.voice,
+    this.book,
+    this.cast = '',
+  });
 
   final VoiceServer server;
   final PhraseCache cache;
   final String voice;
+
+  /// Книга, с героями которой сервер знаком: диктор играет их реплики.
+  final String? book;
+
+  /// Версия того, как диктор играет героев (`BookCast.version`): сменилась — фразы дальше озвучиваются заново.
+  final String cast;
 }

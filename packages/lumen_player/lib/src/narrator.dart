@@ -181,7 +181,10 @@ final class Narrator {
         voice != null &&
         identical(old.server, voice.server) &&
         identical(old.cache, voice.cache)) {
-      if (old.voice != voice.voice) _queue?.invalidate();
+      // Диктор научился играть ещё одного героя — тоже: дальнейшие реплики уже в его манере.
+      if (old.voice != voice.voice || old.book != voice.book || old.cast != voice.cast) {
+        _queue?.invalidate();
+      }
       return;
     }
     _serverDown = false;
@@ -201,6 +204,8 @@ final class Narrator {
             cache: voice.cache,
             voice: () => _server?.voice ?? voice.voice,
             language: _text?.language,
+            book: () => _server?.book,
+            cast: () => _server?.cast ?? '',
             onWaiting: _onWaiting,
             onLoading: _onLoading,
           );

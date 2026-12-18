@@ -104,21 +104,31 @@ final class PlaceKeeper {
   void followed(int offset) => _last = offset;
 }
 
-/// Очередь для голоса сервера: фразы из кеша, а нет — с сервера.
+/// Очередь для голоса сервера: фразы из кеша, а нет — с сервера. [book] — книга, чьи герои
+/// диктор играет по-разному, [cast] — версия этого (`BookCast.version`).
 PhraseQueue serverPhraseQueue({
   required VoiceServer server,
   required PhraseCache cache,
   required String Function() voice,
   required String? language,
+  String? Function()? book,
+  String Function()? cast,
   void Function(Object error)? onWaiting,
   void Function(bool loading)? onLoading,
 }) => PhraseQueue(
   load: (part) {
     final current = voice();
+    final heroes = book?.call();
     return cache.audio(
-      server.cacheKey(part.spoken, voice: current, language: language),
+      server.cacheKey(
+        part.spoken,
+        voice: current,
+        language: language,
+        book: heroes,
+        cast: cast?.call() ?? '',
+      ),
       part.spoken,
-      () => server.speak(part.spoken, voice: current, language: language),
+      () => server.speak(part.spoken, voice: current, language: language, book: heroes),
     );
   },
   onWaiting: onWaiting,

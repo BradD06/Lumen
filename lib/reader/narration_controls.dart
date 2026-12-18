@@ -18,6 +18,7 @@ class NarrationView {
     this.musicTrack = 0,
     this.sleepTimer,
     this.notice,
+    this.heroes,
   });
 
   final bool playing;
@@ -42,6 +43,9 @@ class NarrationView {
 
   /// Что сказать вместо «Глава N из M»: «Сервер не отвечает · жду».
   final String? notice;
+
+  /// Герои книги для вкладки «Голос»: «5, с голосом 3»; `null` — строки нет.
+  final String? heroes;
 
   /// Скорости из макета.
   static const speeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
@@ -70,7 +74,8 @@ class NarrationView {
       other.musicTrack == musicTrack &&
       other.sleepTimer?.inMinutes == sleepTimer?.inMinutes &&
       (other.sleepTimer == null) == (sleepTimer == null) &&
-      other.notice == notice;
+      other.notice == notice &&
+      other.heroes == heroes;
 
   @override
   int get hashCode => Object.hash(
@@ -84,6 +89,7 @@ class NarrationView {
     musicTrack,
     sleepTimer?.inMinutes,
     notice,
+    heroes,
   );
 }
 
@@ -103,6 +109,7 @@ class NarrationActions {
     this.musicVolume,
     this.voiceVolume,
     this.musicTrack,
+    this.heroes,
   });
 
   final VoidCallback? playPause;
@@ -123,6 +130,9 @@ class NarrationActions {
 
   /// Выбрать дорожку музыки (номер в `NarrationView.musicTracks`).
   final ValueChanged<int>? musicTrack;
+
+  /// Окно «Герои книги».
+  final VoidCallback? heroes;
 }
 
 /// Контуры иконок плеера (viewBox 24×24).
