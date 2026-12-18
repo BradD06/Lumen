@@ -9,6 +9,7 @@ import 'media_session.dart';
 import 'narration_controller.dart';
 import 'prefs.dart';
 import 'secure_secret_store.dart';
+import 'server_device.dart';
 
 /// Озвучка на устройстве: настоящий звук, системный голос. Ничего не ждёт от системы
 /// дольше пары секунд: окно приложения не должно оставаться белым из-за звука.
@@ -19,6 +20,7 @@ Future<NarrationController> openNarration() async {
       const Duration(seconds: 2),
       onTimeout: MemoryPrefs.new,
     );
+    nameThisDevice(prefs);
     Future<Directory> folder(String name) async {
       final support = await getApplicationSupportDirectory();
       final dir = Directory('${support.path}${Platform.pathSeparator}$name');

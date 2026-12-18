@@ -186,6 +186,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       id: chapter.id,
       text: chapter.text,
       paragraphs: chapter.paragraphs,
+      title: book.title,
     );
     final at = offset ?? offsetOfPlace(chapter, place);
     _savedOffset = at;

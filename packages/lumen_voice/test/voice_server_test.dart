@@ -51,6 +51,28 @@ void main() {
     expect(body, {'text': 'Привет.', 'voice': 'a', 'language': 'ru'});
   });
 
+  test('устройство называет себя серверу, название книги идёт с фразой', () async {
+    late http.Request seen;
+    VoiceServer.device = (id: 'x1', name: 'Mac · Брэд');
+    addTearDown(() => VoiceServer.device = null);
+    final server = VoiceServer(
+      link,
+      client: MockClient((request) async {
+        seen = request;
+        return http.Response.bytes([1], 200, headers: {'content-type': 'audio/mpeg'});
+      }),
+    );
+    await server.speak('Привет.', voice: 'a', book: 'b1', title: 'Мастер и Маргарита');
+    expect(seen.headers['X-Lumen-Device'], Uri.encodeComponent('Mac · Брэд'));
+    expect(seen.headers['X-Lumen-Device-Id'], 'x1');
+    expect(jsonDecode(seen.body), {
+      'text': 'Привет.',
+      'voice': 'a',
+      'book': 'b1',
+      'title': 'Мастер и Маргарита',
+    });
+  });
+
   test('ошибки сервера', () async {
     Future<VoiceError> failWith(int status, [String body = '']) async {
       final server = VoiceServer(
