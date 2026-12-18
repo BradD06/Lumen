@@ -183,7 +183,7 @@ class ServerProblem extends StatelessWidget {
   );
 }
 
-/// Герои книги: кого сервер нашёл, как книга их описывает и у кого уже свой голос.
+/// Герои книги: кого сервер нашёл, как книга их описывает и кого диктор уже умеет играть.
 Future<void> showBookCast(BuildContext context) =>
     _sheet<void>(context, title: 'Герои книги', body: (context) => const _CastList());
 
@@ -193,10 +193,10 @@ String? castSummary(BookCast? cast) {
   if (!cast.enabled) return 'читает диктор';
   return switch (cast.state) {
     CastState.reading || CastState.needText => 'знакомлюсь…',
-    CastState.voicing => 'голоса: ${cast.voiced} готово',
+    CastState.voicing => 'диктор учится: ${cast.voiced}',
     CastState.failed => 'не получилось',
     CastState.ready when cast.characters.isEmpty => 'не нашлись',
-    CastState.ready => '${cast.characters.length}, с голосом ${cast.voiced}',
+    CastState.ready => '${cast.characters.length}, сыграно ${cast.voiced}',
   };
 }
 
@@ -218,12 +218,13 @@ class _CastList extends StatelessWidget {
             null => 'Сервер ещё не знакомился с героями этой книги.',
             CastState.reading || CastState.needText =>
               cast!.step.isEmpty ? 'Сервер читает книгу и ищет героев.' : '${cast.step}.',
-            CastState.voicing => '${cast!.step}. Пока голоса нет, героя читает диктор.',
+            CastState.voicing =>
+              '${cast!.step}. Пока не научился, реплики героя звучат как раньше.',
             CastState.failed => 'Не получилось: ${cast!.error ?? 'сервер не ответил'}.',
             CastState.ready =>
               cast!.enabled
-                  ? 'Реплики героев с голосом звучат их голосами, слова автора — диктором.'
-                  : 'Голоса героев выключены на сервере: реплики читает диктор.',
+                  ? 'Книгу читает один диктор, но героев он играет по-разному: как их описывает книга.'
+                  : 'Играть героев выключено на сервере: реплики звучат как раньше.',
           }, style: note),
         ),
         for (final c in cast?.characters ?? const <CastCharacter>[])
@@ -236,7 +237,7 @@ class _CastList extends StatelessWidget {
             ].join('\n'),
             trailing: c.voiced
                 ? const Tooltip(
-                    message: 'Свой голос',
+                    message: 'Диктор умеет его играть',
                     child: Icon(Icons.record_voice_over_outlined, size: 18),
                   )
                 : null,

@@ -117,7 +117,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   String? _voiceName;
   late bool _systemOnly = _prefs.getBool(_systemKey) ?? false;
 
-  // Герои книги: сервер знакомится с ними по тексту и делает главным свои голоса.
+  // Герои книги: сервер знакомится с ними по тексту, и диктор учится их играть.
   CastWatch? _castWatch;
   BookCast? _cast;
 
@@ -377,12 +377,13 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   }
 
   /// Познакомить сервер с героями открытой книги (один раз на книгу; потом сервер помнит)
-  /// и следить, как появляются их голоса: новый голос — реплики дальше звучат им.
+  /// и следить, как диктор учится их играть: научился — реплики героя дальше в его манере.
   void _watchCast() {
     final book = _book;
     final server = _server;
     if (_castWatch != null &&
         _castWatch!.book == book?.id &&
+        _castWatch!.voice == _voiceId &&
         identical(_castWatch!.server, server)) {
       return;
     }
@@ -395,6 +396,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       server: server,
       book: book.id,
       title: book.title,
+      voice: _voiceId,
       // Абзацы — строками: сервер ищет реплики героев по абзацам.
       chapters: () => [for (final c in book.chapters) c.paragraphTexts.join('\n')],
       onChange: (cast) {

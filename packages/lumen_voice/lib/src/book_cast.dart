@@ -1,6 +1,7 @@
 /// Герои книги: сервер голоса знакомится с ними по тексту книги (как книга описывает их вид
-/// и голос) и главным героям делает свои голоса. Реплики героя звучат его голосом, слова
-/// автора — голосом диктора. Сервер: `/v1/books/<книга>/cast`.
+/// и голос), и диктор учится их играть: тот же голос, но дракон ниже и грознее, жрица мягче
+/// (Брэд, 18.12.2026: не отдельные голоса, а интонация). Слова автора — обычным голосом
+/// диктора. Сервер: `/v1/books/<книга>/cast`.
 library;
 
 import 'dart:async';
@@ -13,7 +14,7 @@ enum CastState {
   /// Сервер читает книгу и ищет героев.
   reading,
 
-  /// Герои найдены, сервер делает им голоса.
+  /// Герои найдены, диктор учится их играть.
   voicing,
 
   /// Всё готово.
@@ -63,7 +64,7 @@ final class CastCharacter {
   /// Внешность по книге.
   final String look;
 
-  /// Каким звучит голос: что сказано в книге, а нет — как звучит такой герой.
+  /// Как диктор его играет: что сказано в книге о голосе, а нет — как звучит такой герой.
   final String voice;
 
   /// Цитата из книги о его голосе или виде.
@@ -72,7 +73,7 @@ final class CastCharacter {
   /// Сколько его реплик нашлось.
   final int lines;
 
-  /// У героя уже есть свой голос.
+  /// Диктор уже умеет его играть.
   final bool voiced;
 
   static CastCharacter? fromJson(Object? json) {
@@ -94,10 +95,10 @@ final class CastCharacter {
     );
   }
 
-  /// Подпись под именем: «дракон · голос низкий, глубокий».
+  /// Подпись под именем: «дракон · низкий, глубокий».
   String get about => [
     if (kind.isNotEmpty && kind.toLowerCase() != name.toLowerCase()) kind,
-    if (voice.isNotEmpty) 'голос $voice',
+    if (voice.isNotEmpty) voice,
   ].join(' · ');
 }
 
@@ -117,15 +118,15 @@ final class BookCast {
   final String book;
   final CastState state;
 
-  /// Что сервер делает сейчас, по-русски: «Делаю голос: Аргос (1 из 5)».
+  /// Что сервер делает сейчас, по-русски: «Диктор учится играть: Аргос (1 из 5)».
   final String step;
   final double progress;
   final String? error;
 
-  /// Меняется, когда у героя появился голос: фразы дальше озвучиваются заново.
+  /// Меняется, когда диктор научился играть ещё одного героя: фразы дальше озвучиваются заново.
   final String version;
 
-  /// Голоса героев включены на сервере.
+  /// Героев играть включено на сервере.
   final bool enabled;
   final List<CastCharacter> characters;
 
@@ -150,7 +151,7 @@ final class BookCast {
   int get voiced => characters.where((c) => c.voiced).length;
 }
 
-/// Знакомит сервер с героями одной книги и следит, как идут дела. Текст книги уходит на
+/// Знакомит сервер с героями одной книги (для диктора [voice]) и следит, как идут дела. Текст книги уходит на
 /// сервер один раз (или ещё раз, если сервер его потерял); пока сервер работает, состояние
 /// спрашивается каждые [every]. [onChange] — новое состояние (новый голос героя, готово).
 final class CastWatch {
@@ -160,12 +161,16 @@ final class CastWatch {
     required this.title,
     required this.chapters,
     required this.onChange,
+    this.voice,
     this.every = const Duration(seconds: 20),
   });
 
   final VoiceServer server;
   final String book;
   final String title;
+
+  /// Диктор, которым слушают книгу.
+  final String? voice;
 
   /// Текст глав по порядку; спрашивается, только когда его надо отправить.
   final List<String> Function() chapters;
@@ -191,13 +196,19 @@ final class CastWatch {
     if (_stopped) return;
     BookCast? cast;
     try {
-      cast = await server.bookCast(book);
+      cast = await server.bookCast(book, voice: voice);
       if (_stopped) return;
       final resend = cast == null || cast.state == CastState.needText;
       final again = cast?.state == CastState.failed && !_sent;
       if (resend || again) {
         _sent = true;
-        cast = await server.startCast(book, title: title, chapters: chapters(), again: again);
+        cast = await server.startCast(
+          book,
+          title: title,
+          chapters: chapters(),
+          voice: voice,
+          again: again,
+        );
       }
     } on VoiceError {
       // Старый сервер без героев (404 на отправку) или нет связи: читает диктор, спросим позже.

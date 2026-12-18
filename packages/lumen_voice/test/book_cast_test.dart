@@ -43,7 +43,7 @@ void main() {
     expect(cast.version, 'v2');
     expect(cast.characters.map((c) => c.name), ['Аргос', 'Элиара']);
     expect(cast.voiced, 1);
-    expect(cast.characters.first.about, 'дракон · голос низкий, раскатистый');
+    expect(cast.characters.first.about, 'дракон · низкий, раскатистый');
     expect(CastState.parse('need_text'), CastState.needText);
     expect(BookCast.fromJson({'state': 'ready'}), isNull);
   });
@@ -54,7 +54,9 @@ void main() {
     final server = VoiceServer(
       link,
       client: MockClient((request) async {
-        asked.add('${request.method} ${request.url.path}');
+        asked.add(
+          '${request.method} ${request.url.path}${request.url.hasQuery ? '?${request.url.query}' : ''}',
+        );
         expect(request.headers['Authorization'], 'Bearer secret');
         if (request.method == 'GET') return json({'error': 'нет'}, 404);
         sent = jsonDecode(request.body) as Map<String, dynamic>;
@@ -66,18 +68,20 @@ void main() {
       server: server,
       book: 'b1',
       title: 'Драконья гора',
+      voice: 'n1',
       chapters: () => ['— Стой! — прорычал дракон.', 'Глава 2'],
       onChange: changes.add,
     );
     await watch.start();
     watch.stop();
-    expect(asked, ['GET /v1/books/b1/cast', 'POST /v1/books/b1/cast']);
+    expect(asked, ['GET /v1/books/b1/cast?voice=n1', 'POST /v1/books/b1/cast']);
     expect(sent!['title'], 'Драконья гора');
     expect(sent!['chapters'], [
       {'text': '— Стой! — прорычал дракон.'},
       {'text': 'Глава 2'},
     ]);
     expect(sent!['again'], isFalse);
+    expect(sent!['voice'], 'n1');
     expect(changes.single.version, 'v2');
   });
 
@@ -135,7 +139,7 @@ void main() {
     expect(versions, ['', 'v2']);
   });
 
-  test('реплики героев: книга в запросе, кеш меняется только с их голосами', () async {
+  test('реплики героев: книга в запросе, кеш меняется, только когда диктор их играет', () async {
     late Map<String, dynamic> body;
     final server = VoiceServer(
       link,

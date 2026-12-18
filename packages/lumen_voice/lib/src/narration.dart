@@ -105,7 +105,7 @@ final class PlaceKeeper {
 }
 
 /// Очередь для голоса сервера: фразы из кеша, а нет — с сервера. [book] — книга, чьи герои
-/// звучат своими голосами, [cast] — версия их голосов (`BookCast.version`).
+/// диктор играет по-разному, [cast] — версия этого (`BookCast.version`).
 PhraseQueue serverPhraseQueue({
   required VoiceServer server,
   required PhraseCache cache,

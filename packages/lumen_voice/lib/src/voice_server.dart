@@ -178,7 +178,7 @@ final class VoiceServer {
   }
 
   /// Звук одной фразы (mp3 или wav). [book] — книга, с героями которой сервер знаком
-  /// ([startCast]): реплики героев звучат их голосами.
+  /// ([startCast]): диктор играет реплики героев.
   Future<Uint8List> speak(
     String text, {
     required String voice,
@@ -204,11 +204,12 @@ final class VoiceServer {
 
   // ——— Герои книги ———
 
-  /// Что сервер знает о героях книги; `null` — с книгой ещё не знакомился (или сервер старый).
-  Future<BookCast?> bookCast(String book) async {
+  /// Что сервер знает о героях книги и сыграны ли они диктором [voice]; `null` — с книгой
+  /// ещё не знакомился (или сервер старый).
+  Future<BookCast?> bookCast(String book, {String? voice}) async {
     try {
       final response = await _send(
-        () => _client.get(link.cast(book), headers: _headers),
+        () => _client.get(link.cast(book, voice: voice), headers: _headers),
         requestTimeout,
       );
       return BookCast.fromJson(_json(response));
@@ -218,12 +219,13 @@ final class VoiceServer {
     }
   }
 
-  /// Отправить текст книги, чтобы сервер познакомился с героями. [again] — заново, даже
-  /// если уже знаком.
+  /// Отправить текст книги, чтобы сервер познакомился с героями, а диктор [voice] научился
+  /// их играть. [again] — заново, даже если уже знаком.
   Future<BookCast> startCast(
     String book, {
     required String title,
     required List<String> chapters,
+    String? voice,
     bool again = false,
   }) async {
     final response = await _send(
@@ -235,6 +237,7 @@ final class VoiceServer {
           'chapters': [
             for (final text in chapters) {'text': text},
           ],
+          'voice': ?voice,
           'again': again,
         }),
       ),
@@ -271,8 +274,8 @@ final class VoiceServer {
   }
 
   /// Имя файла в кеше: от сервера, голоса, языка и текста. Другой голос — другая озвучка.
-  /// Ключ кеша фразы. [book] и [cast] (`BookCast.version`) — только когда у героев книги
-  /// есть голоса: появился новый голос героя — фразы дальше озвучиваются заново, а кеш без
+  /// Ключ кеша фразы. [book] и [cast] (`BookCast.version`) — только когда диктор уже играет
+  /// героев книги: научился играть ещё одного — фразы дальше озвучиваются заново, а кеш без
   /// героев остаётся прежним.
   String cacheKey(
     String text, {

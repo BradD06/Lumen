@@ -36,8 +36,12 @@ final class ServerLink {
   /// Один голос сервера (`DELETE` убирает сделанный в приложении).
   Uri voice(String id) => _at('/v1/voices/$id');
 
-  /// Герои книги: `GET` — что сервер о них знает, `POST` — познакомиться по тексту.
-  Uri cast(String book) => _at('/v1/books/${Uri.encodeComponent(book)}/cast');
+  /// Герои книги: `GET` — что сервер о них знает (и сыграны ли они диктором [voice]),
+  /// `POST` — познакомиться по тексту.
+  Uri cast(String book, {String? voice}) {
+    final at = _at('/v1/books/${Uri.encodeComponent(book)}/cast');
+    return voice == null ? at : at.replace(queryParameters: {'voice': voice});
+  }
 
   Uri _at(String path) => baseUrl.replace(path: '${baseUrl.path}$path');
 }

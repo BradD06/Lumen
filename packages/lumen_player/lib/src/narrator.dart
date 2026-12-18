@@ -181,7 +181,7 @@ final class Narrator {
         voice != null &&
         identical(old.server, voice.server) &&
         identical(old.cache, voice.cache)) {
-      // Новый голос героя книги — тоже: дальнейшие реплики уже его голосом.
+      // Диктор научился играть ещё одного героя — тоже: дальнейшие реплики уже в его манере.
       if (old.voice != voice.voice || old.book != voice.book || old.cast != voice.cast) {
         _queue?.invalidate();
       }
