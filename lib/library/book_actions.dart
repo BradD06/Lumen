@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../narration/narration_scope.dart';
+import '../narration/preparing_bar.dart';
 import '../reading/reader_controls.dart' show ReaderIcons;
 import '../screens/book_screen.dart' show BookMode;
 import '../shelves/book_stage.dart';
@@ -40,6 +44,9 @@ Future<void> showBookActions(
   bool fromSpine = false,
   VoidCallback? onClosed,
 }) async {
+  // Первое открытие книги: сервер знакомится с героями, пока не готово — слушать нельзя.
+  final n = NarrationScope.read(context);
+  unawaited(n.prepareBook(book));
   final choice = await showBookStage(
     context,
     book: book,
@@ -47,6 +54,11 @@ Future<void> showBookActions(
     fromSpine: fromSpine,
     actions: bookStageActions,
     bottom: const [bookActionDelete],
+    state: StageState(
+      changes: n,
+      enabled: (id) => id != bookActionListen.$1 || !n.preparing(book.id),
+      status: (_) => n.preparing(book.id) ? PreparingBar(cast: n.castOf(book.id)!) : null,
+    ),
   );
   onClosed?.call();
   if (!context.mounted) return;

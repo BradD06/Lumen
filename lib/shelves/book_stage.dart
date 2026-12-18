@@ -22,6 +22,7 @@ Future<String?> showBookStage(
   required List<StageAction> actions,
   List<StageAction> bottom = const [],
   bool fromSpine = true,
+  StageState? state,
 }) {
   HapticFeedback.lightImpact();
   return Navigator.of(context, rootNavigator: true).push<String>(
@@ -38,9 +39,25 @@ Future<String?> showBookStage(
         bottom: bottom,
         fromSpine: fromSpine,
         animation: animation,
+        state: state,
       ),
     ),
   );
+}
+
+/// Что меняется на сцене, пока она открыта: какие кнопки недоступны и что написать
+/// над ними (книга готовится к прослушиванию — полоса прогресса).
+final class StageState {
+  const StageState({required this.changes, required this.enabled, required this.status});
+
+  /// Сообщает, что пора перерисовать кнопки.
+  final Listenable changes;
+
+  /// Можно ли нажать кнопку с этим id.
+  final bool Function(String id) enabled;
+
+  /// Строка над кнопками; `null` — нет.
+  final Widget? Function(BuildContext context) status;
 }
 
 class _BookStage extends StatelessWidget {
@@ -51,6 +68,7 @@ class _BookStage extends StatelessWidget {
     required this.bottom,
     required this.fromSpine,
     required this.animation,
+    this.state,
   });
 
   final Book book;
@@ -61,11 +79,16 @@ class _BookStage extends StatelessWidget {
   final List<StageAction> bottom;
   final bool fromSpine;
   final Animation<double> animation;
+  final StageState? state;
 
   /// Где встаёт книга: по центру сверху, места под кнопки хватает.
   Rect _target(Size screen, EdgeInsets pad) {
     final room = screen.height - pad.top - pad.bottom;
-    final buttons = actions.length * 54.0 + 40 + (bottom.isEmpty ? 0 : bottom.length * 50.0 + 14);
+    final buttons =
+        actions.length * 54.0 +
+        40 +
+        (bottom.isEmpty ? 0 : bottom.length * 50.0 + 14) +
+        (state == null ? 0 : 58);
     var height = math.min(room - buttons - 40, room * .52);
     var width = height * 2 / 3;
     final maxWidth = math.min(screen.width * .62, 300.0);
@@ -155,7 +178,14 @@ class _BookStage extends StatelessWidget {
                   opacity: late,
                   child: SlideTransition(
                     position: Tween(begin: const Offset(0, .08), end: Offset.zero).animate(late),
-                    child: Center(child: _actions(context)),
+                    child: Center(
+                      child: state == null
+                          ? _actions(context)
+                          : ListenableBuilder(
+                              listenable: state!.changes,
+                              builder: (context, _) => _actions(context),
+                            ),
+                    ),
                   ),
                 ),
               ),
@@ -188,6 +218,7 @@ class _BookStage extends StatelessWidget {
             style: const TextStyle(fontSize: 14, color: Graphite.textMuted),
           ),
         const SizedBox(height: 14),
+        if (state?.status(context) case final status?) ...[status, const SizedBox(height: 12)],
         // Первые два — пара крупных кнопок, остальные — строки.
         if (actions.length >= 2)
           Row(
@@ -195,7 +226,11 @@ class _BookStage extends StatelessWidget {
             children: [
               for (final (i, a) in actions.take(2).indexed)
                 Expanded(
-                  child: _BigButton(action: a, primary: i == 0),
+                  child: _BigButton(
+                    action: a,
+                    primary: i == 0,
+                    enabled: state?.enabled(a.$1) ?? true,
+                  ),
                 ),
             ],
           ),
@@ -229,21 +264,24 @@ class _BookStage extends StatelessWidget {
 }
 
 class _BigButton extends StatelessWidget {
-  const _BigButton({required this.action, required this.primary});
+  const _BigButton({required this.action, required this.primary, this.enabled = true});
 
   final StageAction action;
   final bool primary;
+
+  /// Недоступна (книга ещё готовится): бледная и не нажимается.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final (id, label, icon) = action;
     final fg = primary ? Graphite.onAccent : Graphite.text;
-    return Material(
+    final button = Material(
       color: primary ? Graphite.accent : Graphite.glassFillStrong,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => Navigator.of(context).pop(id),
+        onTap: enabled ? () => Navigator.of(context).pop(id) : null,
         child: SizedBox(
           height: 50,
           child: Row(
@@ -260,6 +298,7 @@ class _BigButton extends StatelessWidget {
         ),
       ),
     );
+    return enabled ? button : Opacity(opacity: .38, child: button);
   }
 }
 

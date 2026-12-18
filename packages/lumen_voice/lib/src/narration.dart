@@ -11,8 +11,12 @@ import 'voice_server.dart';
 /// абзацев в нём (как `Chapter.text` и `Chapter.paragraphs`), плюс `id` для места
 /// прослушивания. Своей модели книги у озвучки нет.
 final class NarrationText {
-  NarrationText({required this.id, required this.text, List<TextRange> paragraphs = const []})
-    : blocks = SpeechBlock.paragraphs(text, paragraphs);
+  NarrationText({
+    required this.id,
+    required this.text,
+    List<TextRange> paragraphs = const [],
+    this.title = '',
+  }) : blocks = SpeechBlock.paragraphs(text, paragraphs);
 
   /// Из готовых абзацев: склеиваются через пустую строку, места считаются сами.
   factory NarrationText.fromParagraphs(String id, List<String> paragraphs) {
@@ -29,6 +33,9 @@ final class NarrationText {
   final String id;
   final String text;
   final List<SpeechBlock> blocks;
+
+  /// Название книги: сервер показывает его в своём окне и панели («озвучка «…»»).
+  final String title;
 
   /// Предложения: по ним идёт подсветка, и ими читает системный голос.
   late final List<SpeechPart> sentences = SpeechText.parts(blocks);
@@ -113,6 +120,7 @@ PhraseQueue serverPhraseQueue({
   required String? language,
   String? Function()? book,
   String Function()? cast,
+  String? Function()? title,
   void Function(Object error)? onWaiting,
   void Function(bool loading)? onLoading,
 }) => PhraseQueue(
@@ -128,7 +136,13 @@ PhraseQueue serverPhraseQueue({
         cast: cast?.call() ?? '',
       ),
       part.spoken,
-      () => server.speak(part.spoken, voice: current, language: language, book: heroes),
+      () => server.speak(
+        part.spoken,
+        voice: current,
+        language: language,
+        book: heroes,
+        title: title?.call(),
+      ),
     );
   },
   onWaiting: onWaiting,
