@@ -51,6 +51,14 @@ final class VoiceServer {
   }) : _client = client ?? http.Client(),
        _isOnline = isOnline ?? _probeInternet;
 
+  /// Это устройство для сервера: имя («Mac · MacBook-Pro») и свой номер. Сервер показывает
+  /// в окне и в панели («Люди»), что нейросеть делает для какого устройства.
+  static ({String id, String name})? device;
+
+  /// Кто вошёл в приложении (вход через Google): сервер показывает людей по почте.
+  /// `null` — не вошёл.
+  static ({String email, String name})? account;
+
   final ServerLink link;
   final http.Client _client;
   final Future<bool> Function() _isOnline;
@@ -178,17 +186,20 @@ final class VoiceServer {
   }
 
   /// Звук одной фразы (mp3 или wav). [book] — книга, с героями которой сервер знаком
-  /// ([startCast]): диктор играет реплики героев.
+  /// ([startCast]): диктор играет реплики героев. [title] — её название для окна сервера.
   Future<Uint8List> speak(
     String text, {
     required String voice,
     String? language,
     String? book,
+    String? title,
   }) async {
     final body = <String, String>{'text': text, 'voice': voice};
     final code = VoiceLanguages.code(language);
     if (code != null) body['language'] = code;
     if (book != null && book.isNotEmpty) body['book'] = book;
+    // Только для окна и панели сервера: на звук и кеш не влияет.
+    if (title != null && title.isNotEmpty) body['title'] = title;
     final response = await _send(
       () => _client.post(
         link.speak,
@@ -297,7 +308,17 @@ final class VoiceServer {
 
   void close() => _client.close();
 
-  Map<String, String> get _headers => {if (link.key != null) 'Authorization': 'Bearer ${link.key}'};
+  Map<String, String> get _headers => {
+    if (link.key != null) 'Authorization': 'Bearer ${link.key}',
+    if (device case final d?) ...{
+      'X-Lumen-Device': Uri.encodeComponent(d.name),
+      'X-Lumen-Device-Id': Uri.encodeComponent(d.id),
+    },
+    if (account case final a?) ...{
+      'X-Lumen-User': Uri.encodeComponent(a.email),
+      if (a.name.isNotEmpty) 'X-Lumen-User-Name': Uri.encodeComponent(a.name),
+    },
+  };
 
   Future<http.Response> _send(
     Future<http.Response> Function() request,

@@ -206,6 +206,7 @@ final class Narrator {
             language: _text?.language,
             book: () => _server?.book,
             cast: () => _server?.cast ?? '',
+            title: () => _text?.title,
             onWaiting: _onWaiting,
             onLoading: _onLoading,
           );
