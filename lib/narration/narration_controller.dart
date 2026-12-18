@@ -396,6 +396,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       server: server,
       book: book.id,
       title: book.title,
+      author: book.author,
       voice: _voiceId,
       // Абзацы — строками: сервер ищет реплики героев по абзацам.
       chapters: () => [for (final c in book.chapters) c.paragraphTexts.join('\n')],
