@@ -51,10 +51,14 @@ void main() {
     expect(body, {'text': 'Привет.', 'voice': 'a', 'language': 'ru'});
   });
 
-  test('устройство называет себя серверу, название книги идёт с фразой', () async {
+  test('устройство и почта входа для сервера, название книги идёт с фразой', () async {
     late http.Request seen;
     VoiceServer.device = (id: 'x1', name: 'Mac · Брэд');
-    addTearDown(() => VoiceServer.device = null);
+    VoiceServer.account = (email: 'reader@example.com', name: 'Читатель');
+    addTearDown(() {
+      VoiceServer.device = null;
+      VoiceServer.account = null;
+    });
     final server = VoiceServer(
       link,
       client: MockClient((request) async {
@@ -65,6 +69,8 @@ void main() {
     await server.speak('Привет.', voice: 'a', book: 'b1', title: 'Мастер и Маргарита');
     expect(seen.headers['X-Lumen-Device'], Uri.encodeComponent('Mac · Брэд'));
     expect(seen.headers['X-Lumen-Device-Id'], 'x1');
+    expect(seen.headers['X-Lumen-User'], Uri.encodeComponent('reader@example.com'));
+    expect(seen.headers['X-Lumen-User-Name'], Uri.encodeComponent('Читатель'));
     expect(jsonDecode(seen.body), {
       'text': 'Привет.',
       'voice': 'a',

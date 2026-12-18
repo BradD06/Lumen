@@ -55,6 +55,10 @@ final class VoiceServer {
   /// в окне и в панели («Люди»), что нейросеть делает для какого устройства.
   static ({String id, String name})? device;
 
+  /// Кто вошёл в приложении (вход через Google): сервер показывает людей по почте.
+  /// `null` — не вошёл.
+  static ({String email, String name})? account;
+
   final ServerLink link;
   final http.Client _client;
   final Future<bool> Function() _isOnline;
@@ -309,6 +313,10 @@ final class VoiceServer {
     if (device case final d?) ...{
       'X-Lumen-Device': Uri.encodeComponent(d.name),
       'X-Lumen-Device-Id': Uri.encodeComponent(d.id),
+    },
+    if (account case final a?) ...{
+      'X-Lumen-User': Uri.encodeComponent(a.email),
+      if (a.name.isNotEmpty) 'X-Lumen-User-Name': Uri.encodeComponent(a.name),
     },
   };
 
