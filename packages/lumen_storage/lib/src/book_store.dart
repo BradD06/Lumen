@@ -315,6 +315,8 @@ final class MemoryBookStore implements BookStore {
     }
   }
 
+  DateTime? _lastStamp;
+
   @override
   Future<ReadingProgress> progress(String bookId) async =>
       _progress[bookId] ?? ReadingProgress.empty;
@@ -327,10 +329,16 @@ final class MemoryBookStore implements BookStore {
     ChapterPlace? place,
   }) async {
     if (!_books.containsKey(bookId)) return;
+    // Каждая запись позже прошлой, как метки времени в SQLite.
+    var now = DateTime.now();
+    final last = _lastStamp;
+    if (last != null && !now.isAfter(last)) now = last.add(const Duration(milliseconds: 1));
+    _lastStamp = now;
     _progress[bookId] = (_progress[bookId] ?? ReadingProgress.empty).withChapter(
       chapter,
       fraction,
       place: place,
+      at: now,
     );
   }
 }

@@ -145,6 +145,22 @@ void main() {
     store.close();
   });
 
+  test('время последнего чтения переживает перезапуск: по нему главная выбирает книгу', () async {
+    var store = SqliteBookStore.open(dir.path);
+    await store.save(sample('b1'));
+    await store.save(sample('b2'));
+    expect((await store.progress('b1')).updatedAt, isNull);
+    await store.saveProgress('b1', 0, 0.3);
+    await store.saveProgress('b2', 1, 0.5);
+    await store.saveProgress('b1', 0, 0.4);
+    store.close();
+
+    store = SqliteBookStore.open(dir.path);
+    final (p1, p2) = (await store.progress('b1'), await store.progress('b2'));
+    expect(p1.updatedAt!.isAfter(p2.updatedAt!), isTrue);
+    store.close();
+  });
+
   test('полки: книги и предметы по порядку, переживают перезапуск; книга уходит с полок', () async {
     var store = SqliteBookStore.open(dir.path);
     await store.save(sample('b1'));
