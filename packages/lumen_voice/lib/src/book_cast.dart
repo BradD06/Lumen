@@ -160,6 +160,7 @@ final class CastWatch {
     required this.book,
     required this.title,
     required this.chapters,
+    this.author,
     required this.onChange,
     this.voice,
     this.every = const Duration(seconds: 20),
@@ -168,6 +169,9 @@ final class CastWatch {
   final VoiceServer server;
   final String book;
   final String title;
+
+  /// Автор книги: по названию и автору сервер ищет ударения в именах героев.
+  final String? author;
 
   /// Диктор, которым слушают книгу.
   final String? voice;
@@ -205,6 +209,7 @@ final class CastWatch {
         cast = await server.startCast(
           book,
           title: title,
+          author: author,
           chapters: chapters(),
           voice: voice,
           again: again,

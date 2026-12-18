@@ -225,6 +225,7 @@ final class VoiceServer {
     String book, {
     required String title,
     required List<String> chapters,
+    String? author,
     String? voice,
     bool again = false,
   }) async {
@@ -234,6 +235,8 @@ final class VoiceServer {
         headers: {..._headers, 'Content-Type': 'application/json'},
         body: jsonEncode({
           'title': title,
+          // По названию и автору сервер находит статьи о книге: ударения в именах героев.
+          'author': ?author,
           'chapters': [
             for (final text in chapters) {'text': text},
           ],

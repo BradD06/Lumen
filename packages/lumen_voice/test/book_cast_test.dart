@@ -68,6 +68,7 @@ void main() {
       server: server,
       book: 'b1',
       title: 'Драконья гора',
+      author: 'Анна Свет',
       voice: 'n1',
       chapters: () => ['— Стой! — прорычал дракон.', 'Глава 2'],
       onChange: changes.add,
@@ -76,6 +77,7 @@ void main() {
     watch.stop();
     expect(asked, ['GET /v1/books/b1/cast?voice=n1', 'POST /v1/books/b1/cast']);
     expect(sent!['title'], 'Драконья гора');
+    expect(sent!['author'], 'Анна Свет');
     expect(sent!['chapters'], [
       {'text': '— Стой! — прорычал дракон.'},
       {'text': 'Глава 2'},
