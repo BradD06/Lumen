@@ -136,3 +136,9 @@ Dependencies only go downward (screens → player → voice → core, sync → s
 ## Built with
 
 Flutter · Dart · SQLite · PDFium (pdfrx) · Google Drive · Qwen3-TTS · Onest · Literata · PT Serif
+
+## License
+
+Lumen is free for noncommercial use: personal reading and listening, study, hobby projects, research, and use by schools, charities and other noncommercial organizations. Selling it, offering it as a paid service or using it in a commercial product is not allowed without the author's written permission. The full terms are the [PolyForm Noncommercial License 1.0.0](LICENSE.md).
+
+The fonts in `assets/fonts` are under the SIL Open Font License (see the `OFL*.txt` files next to them).
