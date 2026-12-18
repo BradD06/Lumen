@@ -12,6 +12,7 @@ import 'audio_outputs.dart';
 import 'media_session.dart';
 import 'music.dart';
 import 'prefs.dart';
+import 'ready_notice.dart';
 
 /// Озвучка книги на всё приложение: одна книга играет, пока ходишь по разделам
 /// (мини-плеер над островом), в фоне и с экрана блокировки.
@@ -117,12 +118,31 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   String? _voiceName;
   late bool _systemOnly = _prefs.getBool(_systemKey) ?? false;
 
-  // Герои книги: сервер знакомится с ними по тексту, и диктор учится их играть.
-  CastWatch? _castWatch;
-  BookCast? _cast;
+  // Герои книги: сервер знакомится с ними по тексту, и диктор учится их играть. Книга
+  // готовится с первого открытия (Брэд, 18.12.2026); пока не готова, слушать её нельзя.
+  final _castWatches = <String, CastWatch>{};
+  final _casts = <String, BookCast>{};
+
+  /// Книги, которые готовятся сейчас (их текст нужен, чтобы отправить на сервер).
+  final _preparing = <String, Book>{};
+
+  /// Книги, о готовности которых надо сообщить уведомлением.
+  final _toNotify = <String>{};
 
   /// Что сервер знает о героях открытой книги; `null` — пока ничего.
-  BookCast? get cast => _cast?.book == _castWatch?.book ? _cast : null;
+  BookCast? get cast => _book == null ? null : castOf(_book!.id);
+
+  /// Что сервер знает о героях книги [bookId] для нынешнего диктора.
+  BookCast? castOf(String bookId) => _castWatches.containsKey(bookId) ? _casts[bookId] : null;
+
+  /// Книга ещё готовится: сервер ищет героев или диктор учится их играть. Слушать пока нельзя.
+  bool preparing(String bookId) {
+    final cast = castOf(bookId);
+    return cast != null && _busy(cast);
+  }
+
+  static bool _busy(BookCast cast) =>
+      cast.enabled && (cast.state.busy || cast.state == CastState.needText);
 
   ServerLink? get serverLink => _link;
   ServerState get serverState => _serverState;
@@ -232,6 +252,11 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   @override
   void play() {
     if (_text == null) return;
+    // Книга готовится: экраны показывают, сколько осталось; голос начнёт, когда готово.
+    if (_book != null && preparing(_book!.id)) {
+      notifyListeners();
+      return;
+    }
     narrator.play();
   }
 
@@ -376,23 +401,62 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     );
   }
 
-  /// Познакомить сервер с героями открытой книги (один раз на книгу; потом сервер помнит)
-  /// и следить, как диктор учится их играть: научился — реплики героя дальше в его манере.
+  /// Для тестов: сервер [server] без проверки, диктор [voice].
+  @visibleForTesting
+  void debugUseServer(VoiceServer server, {required String voice}) {
+    _server = server;
+    _voiceId = voice;
+    _watchCast();
+  }
+
+  /// Начать готовить книгу к прослушиванию, как только её открыли (обложка с кнопками):
+  /// сервер знакомится с героями, диктор учится их играть. Уже знакомую книгу сервер
+  /// не читает заново — только скажет, что она готова.
+  Future<void> prepareBook(Book book) async {
+    if (_server == null || _systemOnly) return;
+    var full = book;
+    if (full.chapters.isEmpty) {
+      full = await _store?.book(book.id) ?? book;
+      if (full.chapters.isEmpty) return;
+    }
+    _preparing[full.id] = full;
+    _watchFor(full);
+  }
+
+  /// Следить за героями открытой книги и книг, которые готовятся. Голос или сервер
+  /// сменился — следить заново: у другого диктора свои образцы героев.
   void _watchCast() {
-    final book = _book;
-    final server = _server;
-    if (_castWatch != null &&
-        _castWatch!.book == book?.id &&
-        _castWatch!.voice == _voiceId &&
-        identical(_castWatch!.server, server)) {
+    if (_server == null || _systemOnly) {
+      for (final watch in _castWatches.values) {
+        watch.stop();
+      }
+      _castWatches.clear();
+      _casts.clear();
       return;
     }
-    _castWatch?.stop();
-    _castWatch = null;
-    _cast = null;
-    if (book == null || server == null || _systemOnly) return;
+    final books = {..._preparing};
+    if (_book case final open?) books[open.id] = open;
+    for (final id in _castWatches.keys.toList()) {
+      final watch = _castWatches[id]!;
+      if (watch.voice == _voiceId && identical(watch.server, _server)) continue;
+      watch.stop();
+      _castWatches.remove(id);
+      _casts.remove(id);
+    }
+    for (final book in books.values) {
+      _watchFor(book);
+    }
+  }
+
+  void _watchFor(Book book) {
+    final server = _server;
+    if (server == null || _systemOnly) return;
+    final old = _castWatches[book.id];
+    if (old != null && old.voice == _voiceId && identical(old.server, server)) return;
+    old?.stop();
+    _casts.remove(book.id);
     late final CastWatch watch;
-    watch = _castWatch = CastWatch(
+    watch = _castWatches[book.id] = CastWatch(
       server: server,
       book: book.id,
       title: book.title,
@@ -400,15 +464,24 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       voice: _voiceId,
       // Абзацы — строками: сервер ищет реплики героев по абзацам.
       chapters: () => [for (final c in book.chapters) c.paragraphTexts.join('\n')],
-      onChange: (cast) {
-        if (!identical(_castWatch, watch)) return;
-        final voices = _cast?.version != cast.version;
-        _cast = cast;
-        if (voices) _applyServer();
-        notifyListeners();
-      },
+      onChange: (cast) => _castChanged(book, watch, cast),
     );
     unawaited(watch.start());
+  }
+
+  void _castChanged(Book book, CastWatch watch, BookCast cast) {
+    if (!identical(_castWatches[book.id], watch)) return;
+    final before = _casts[book.id];
+    _casts[book.id] = cast;
+    if (book.id == _book?.id && before?.version != cast.version) _applyServer();
+    if (_busy(cast)) {
+      if (_toNotify.add(book.id)) unawaited(ReadyNotice.ask());
+    } else {
+      // Готово (или не вышло — тогда читает просто диктор): книгу можно слушать.
+      _preparing.remove(book.id);
+      if (_toNotify.remove(book.id)) unawaited(ReadyNotice.bookReady(book.title));
+    }
+    notifyListeners();
   }
 
   void _rememberVoice(VoiceInfo voice) {
@@ -731,7 +804,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     sleep.dispose();
     narrator.dispose();
     live.dispose();
-    _castWatch?.stop();
+    for (final watch in _castWatches.values) {
+      watch.stop();
+    }
     _server?.close();
     super.dispose();
   }
