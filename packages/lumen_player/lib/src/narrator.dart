@@ -195,6 +195,10 @@ final class Narrator {
     if (_text != null) _relayout(_state.offset);
   }
 
+  /// Озвучку на устройстве стёрли: уже приготовленные следующие фразы тоже забыть, иначе
+  /// они доиграли бы по-старому (Брэд, 19.12.2026: «озвучка не очистилась»).
+  void forgetServerAudio() => _queue?.invalidate();
+
   void _makeQueue() {
     final voice = _server;
     _queue = voice == null
