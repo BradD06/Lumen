@@ -343,6 +343,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final folder = cacheFolder;
     if (folder == null) return;
     await (_cache ?? PhraseCache(await folder)).clear();
+    narrator.forgetServerAudio();
   }
 
   /// Проверить сервер ещё раз и обновить список голосов.
