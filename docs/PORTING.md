@@ -23,7 +23,7 @@ ElevenLabs не переносим, пока Брэд не попросит.
 
 - `GET /v1/voices` → `{"voices": [{"id": "a", "name": "…"}]}`
 - `POST /v1/speak` `{"text": "…", "voice": "a", "language": "ru"}` → `audio/mpeg`
-- `GET /v1/voices` отдаёт у голоса ещё `"custom": true`, если он сделан в приложении; `DELETE /v1/voices/<id>` убирает такой голос
+- `GET /v1/voices` отдаёт у голоса ещё `"custom": true`, если он сделан в приложении; `"removable": true`, если его можно убрать (новый сервер: любой, кроме последнего); `DELETE /v1/voices/<id>` убирает голос, файл уходит в `voices/removed`
 - Голос по описанию: `GET /v1/voices/design` → `{"available", "reason", "job"}`; `POST /v1/voices/design` `{"description", "attempt"}` → 202 `{"job", "state", "step", "variants"}`; `GET /v1/voices/design/<job>` — состояние (`queued`, `working`, `ready`, `failed`); `GET …/<job>/<1-3>` — wav варианта; `POST …/<job>/<1-3>` `{"name"}` → `{"voice": {"id", "name"}}`. Сервер старее — 404, приложение просит обновить
 - Герои книги (один диктор играет их по-разному): `GET /v1/books/<книга>/cast?voice=<диктор>` → `{"book", "state", "step", "progress", "version", "enabled", "characters": [{"id", "name", "kind", "gender", "age", "look", "voice", "quote", "lines", "voiced"}]}` (`state`: `reading`, `voicing`, `ready`, `need_text` — прислать текст снова, `failed`; 404 — с книгой не знакомился); `POST /v1/books/<книга>/cast` `{"title", "chapters": [{"text"}], "voice", "again"}` → 202; `voiced` — диктор уже играет героя; в `/v1/speak` поле `"book"`. Сервер старее — 404, реплики как раньше
 - `GET /health`

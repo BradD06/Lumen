@@ -14,7 +14,13 @@ import 'voice_error.dart';
 
 /// Голос, который знает сервер (`GET /v1/voices`).
 final class VoiceInfo {
-  const VoiceInfo({required this.id, required this.name, this.custom = false, this.about = ''});
+  const VoiceInfo({
+    required this.id,
+    required this.name,
+    this.custom = false,
+    this.about = '',
+    bool? removable,
+  }) : removable = removable ?? custom;
 
   final String id;
   final String name;
@@ -22,8 +28,12 @@ final class VoiceInfo {
   /// Короткая подпись: каким голос задуман («Низкий и весомый…»). Пусто — сервер не сказал.
   final String about;
 
-  /// Голос сделан в приложении по описанию: его можно убрать отсюда же.
+  /// Голос сделан в приложении по описанию.
   final bool custom;
+
+  /// Голос можно убрать из приложения. Новый сервер разрешает любой, кроме последнего
+  /// (`removable`), старый — только сделанные в приложении.
+  final bool removable;
 
   @override
   bool operator ==(Object other) =>
@@ -31,10 +41,11 @@ final class VoiceInfo {
       other.id == id &&
       other.name == name &&
       other.custom == custom &&
+      other.removable == removable &&
       other.about == about;
 
   @override
-  int get hashCode => Object.hash(id, name, custom, about);
+  int get hashCode => Object.hash(id, name, custom, about, removable);
 
   @override
   String toString() => 'VoiceInfo($id, $name)';
@@ -88,6 +99,7 @@ final class VoiceServer {
             id: item['id'] as String,
             name: item['name'] as String,
             custom: item['custom'] == true,
+            removable: item['removable'] is bool ? item['removable'] as bool : null,
             about: item['about'] is String ? (item['about'] as String).trim() : '',
           ),
     ];
