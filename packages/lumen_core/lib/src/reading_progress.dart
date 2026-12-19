@@ -23,7 +23,12 @@ final class ChapterPlace {
 
 /// Сколько прочитано в книге: доля каждой главы и глава, где читатель остановился.
 final class ReadingProgress {
-  const ReadingProgress({this.chapters = const {}, this.places = const {}, this.current});
+  const ReadingProgress({
+    this.chapters = const {},
+    this.places = const {},
+    this.current,
+    this.updatedAt,
+  });
 
   static const empty = ReadingProgress();
 
@@ -35,6 +40,10 @@ final class ReadingProgress {
 
   /// Глава, которую открывали последней; `null` — книгу ещё не читали.
   final int? current;
+
+  /// Когда место в книге менялось последний раз (читали или слушали);
+  /// `null` — книгу ещё не открывали. По нему главная выбирает «Продолжить».
+  final DateTime? updatedAt;
 
   /// Доля главы [index]: 0, если её не открывали.
   double of(int index) => chapters[index] ?? 0;
@@ -61,9 +70,12 @@ final class ReadingProgress {
   }
 
   /// Тот же прогресс, где глава [index] прочитана на [fraction] и стала текущей.
-  ReadingProgress withChapter(int index, double fraction, {ChapterPlace? place}) => ReadingProgress(
-    chapters: {...chapters, index: fraction.clamp(0.0, 1.0)},
-    places: place == null ? ({...places}..remove(index)) : {...places, index: place},
-    current: index,
-  );
+  /// [at] — когда это случилось.
+  ReadingProgress withChapter(int index, double fraction, {ChapterPlace? place, DateTime? at}) =>
+      ReadingProgress(
+        chapters: {...chapters, index: fraction.clamp(0.0, 1.0)},
+        places: place == null ? ({...places}..remove(index)) : {...places, index: place},
+        current: index,
+        updatedAt: at ?? updatedAt,
+      );
 }

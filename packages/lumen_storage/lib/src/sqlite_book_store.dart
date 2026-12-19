@@ -441,6 +441,7 @@ final class SqliteBookStore implements BookStore {
             ),
       },
       current: current['chapter_idx'] as int,
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(current['updated_at'] as int),
     );
   }
 

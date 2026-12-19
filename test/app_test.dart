@@ -5,6 +5,8 @@ import 'package:lumen/app.dart';
 import 'package:lumen/screens/home_screen.dart';
 import 'package:lumen/shell/island.dart';
 import 'package:lumen/shell/tabs.dart';
+import 'package:lumen_core/lumen_core.dart';
+import 'package:lumen_storage/lumen_storage.dart';
 
 void main() {
   testWidgets('остров переключает разделы, профиль — кружок в углу', (tester) async {
@@ -112,5 +114,33 @@ void main() {
     expect(greeting(t), 'Добрый вечер');
     expect(russianDate(t), 'Четверг, 26 ноября');
     expect(greeting(DateTime(2026, 1, 1, 3)), 'Доброй ночи');
+  });
+
+  testWidgets('«Продолжить» — книга, которую слушали последней, а не последняя добавленная', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    Book book(String id, String chapter, DateTime added) => Book(
+      id: id,
+      title: 'Книга $id',
+      addedAt: added,
+      chapters: [
+        Chapter.fromParagraphs(id: '$id/0', title: chapter, paragraphs: ['Текст главы.']),
+      ],
+    );
+    // Как после перезапуска: ничего не играет, место сохранено в базе.
+    final store = MemoryBookStore();
+    await store.save(book('old', 'Утро', DateTime(2026, 12, 1)));
+    await store.save(book('new', 'Вечер', DateTime(2026, 12, 18)));
+    await store.saveProgress('new', 0, 0.2);
+    await store.saveProgress('old', 0, 0.5);
+
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Утро · осталось'), findsOneWidget);
+    expect(find.textContaining('Вечер · осталось'), findsNothing);
   });
 }

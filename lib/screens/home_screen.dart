@@ -159,7 +159,7 @@ Future<void> _bookStage(BuildContext context, Book book, Rect rect, {bool front 
 int _minutesLeft(Chapter chapter, double done) =>
     (chapter.text.length * (1 - done.clamp(0.0, 1.0)) / 15 / 60).ceil();
 
-/// «Продолжить»: играющая книга, иначе последняя добавленная из начатых.
+/// «Продолжить»: играющая книга, иначе та, что читали или слушали последней.
 /// Белый круг — слушать (пауза, если книга уже играет), нажатие на карточку — открыть.
 class _ContinueCard extends StatefulWidget {
   const _ContinueCard({required this.books, required this.store});
@@ -175,17 +175,27 @@ class _ContinueCardState extends State<_ContinueCard> {
   Future<(Book, ReadingProgress)?>? _pick;
   List<Book>? _for;
 
+  /// Книга, которую читали или слушали последней (не последняя добавленная:
+  /// после перезапуска главная показывала её, Брэд, 18.12.2026).
   Future<(Book, ReadingProgress)?> _find(List<Book> books) async {
-    final sorted = [...books]
-      ..sort((a, b) => (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)));
-    for (final book in sorted) {
+    (Book, ReadingProgress)? best;
+    for (final book in books) {
       final progress = await widget.store.progress(book.id);
-      if (progress.current != null) {
-        // Книга целиком, с текстом глав: сколько осталось и чем начать озвучку.
-        return (await widget.store.book(book.id) ?? book, progress);
-      }
+      if (progress.current == null) continue;
+      if (best == null || _later(book, progress, best.$1, best.$2)) best = (book, progress);
     }
-    return null;
+    if (best == null) return null;
+    // Книга целиком, с текстом глав: сколько осталось и чем начать озвучку.
+    return (await widget.store.book(best.$1.id) ?? best.$1, best.$2);
+  }
+
+  /// Книгу [a] трогали позже [b]; без времени — та, что добавлена позже.
+  static bool _later(Book a, ReadingProgress pa, Book b, ReadingProgress pb) {
+    final ta = pa.updatedAt, tb = pb.updatedAt;
+    if (ta != null && tb != null && ta != tb) return ta.isAfter(tb);
+    if (ta != null && tb == null) return true;
+    if (ta == null && tb != null) return false;
+    return (a.addedAt ?? DateTime(0)).isAfter(b.addedAt ?? DateTime(0));
   }
 
   @override
