@@ -71,9 +71,12 @@ class _VoiceGalleryState extends State<VoiceGallery> {
               'Убрать голос «${voice.name}»?',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
-            const Text(
-              'Он пропадёт с сервера. Книги, которые он читал, продолжит другой голос.',
-              style: TextStyle(fontSize: 13, height: 1.4, color: Graphite.textMuted),
+            Text(
+              voice.custom
+                  ? 'Он пропадёт с сервера. Книги, которые он читал, продолжит другой голос.'
+                  : 'Он пропадёт из списка голосов. Книги, которые он читал, продолжит другой '
+                        'голос. Файл голоса останется на сервере в папке voices\\removed.',
+              style: const TextStyle(fontSize: 13, height: 1.4, color: Graphite.textMuted),
             ),
             Wrap(
               spacing: 10,
@@ -148,7 +151,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
                     onTap: () => n.chooseVoice(voice),
                     onListen: () => preview.toggle(voice),
                     onFavorite: () => n.toggleFavorite(voice.id),
-                    onRemove: voice.custom ? () => _remove(voice) : null,
+                    onRemove: voice.removable ? () => _remove(voice) : null,
                   ),
                 if (shown.isEmpty && n.voices.isNotEmpty)
                   Padding(

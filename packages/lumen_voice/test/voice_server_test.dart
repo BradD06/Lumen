@@ -215,6 +215,22 @@ void main() {
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
 
+    test('голоса набора можно убрать, если сервер разрешает', () async {
+      final server = VoiceServer(
+        link,
+        client: MockClient(
+          (_) async => json({
+            'voices': [
+              {'id': 'a', 'name': 'Бас', 'custom': false, 'removable': true},
+              {'id': 'c', 'name': 'Мой', 'custom': true, 'removable': false},
+            ],
+          }),
+        ),
+      );
+      final voices = await server.voices();
+      expect(voices.map((v) => v.removable), [true, false]);
+    });
+
     test('свои голоса помечены в списке', () async {
       final server = VoiceServer(
         link,
