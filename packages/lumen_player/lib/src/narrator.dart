@@ -50,7 +50,8 @@ final class NarratorState {
   /// Связь моргнула: голос ждёт сервер и пробует снова.
   final VoiceError? waiting;
 
-  /// Почему читает системный голос, хотя сервер задан; `null` — так и задумано.
+  /// Почему голос сервера остановился (ключ не подошёл, ошибка сервера); `null` — всё в порядке.
+  /// На системный голос при этом не переходим (Брэд, 20.12.2026).
   final VoiceError? fallback;
 
   NarratorState copyWith({
@@ -85,8 +86,9 @@ final class NarratorState {
 ///
 /// Голос сервера читает целыми абзацами (`NarrationText.serverParts`); пока звучит часть,
 /// следующие готовятся (`PhraseQueue`). Сервер на связи, а абзац ещё готовится — ждём его.
-/// Сбой связи, который не прошёл за минуту, или неподходящий ключ — дальше читает системный
-/// голос, а голос сервера возвращается сам, когда сервер снова отвечает.
+/// Сервер не на связи или просыпается — ждём его сколько нужно, на системный голос не
+/// переходим (Брэд, 20.12.2026). Сбой, который сам не пройдёт (неподходящий ключ, ошибка
+/// сервера), останавливает чтение на этом месте и показывает причину.
 ///
 /// Каждая пауза, переход и новая глава — новый «проход» (`_run`): старый цикл, дождавшись
 /// своего звука, видит чужой номер и молча выходит (опоздавшие загрузки).
@@ -95,7 +97,6 @@ final class Narrator {
     required this._player,
     required this._speech,
     this.tick = const Duration(milliseconds: 50),
-    this.serverCheck = const Duration(seconds: 20),
     this.paragraphPause = const Duration(milliseconds: 600),
     this.sentencePause = const Duration(milliseconds: 150),
   });
@@ -105,9 +106,6 @@ final class Narrator {
 
   /// Как часто подсветка смотрит, какое слово звучит.
   final Duration tick;
-
-  /// Как часто после сбоя проверять, ожил ли сервер.
-  final Duration serverCheck;
 
   /// Пауза голоса сервера между абзацами, сверх тишины в конце самой фразы. Как у дикторов
   /// аудиокниг (в ElevenReader между абзацами 0,9–1,5 с, между предложениями 0,4–0,6 с):
@@ -142,10 +140,6 @@ final class Narrator {
   ServerVoice? _server;
   PhraseQueue? _queue;
 
-  /// Сервер не ответил: читает системный голос, пока он не оживёт.
-  var _serverDown = false;
-  Timer? _watch;
-
   List<SpeechPart> _parts = const [];
   var _index = 0;
 
@@ -160,7 +154,7 @@ final class Narrator {
   TextRange? _systemWord;
   Timer? _ticker;
 
-  bool get _wantServer => _server != null && !_serverDown && (_text?.serverVoiceSupports ?? false);
+  bool get _wantServer => _server != null && (_text?.serverVoiceSupports ?? false);
 
   /// Части, которыми сейчас читается глава.
   List<SpeechPart> get parts => _parts;
@@ -187,8 +181,6 @@ final class Narrator {
       }
       return;
     }
-    _serverDown = false;
-    _watch?.cancel();
     _makeQueue();
     _set(_state.copyWith(clearFallback: true, clearWaiting: true));
     // Сервер появился или пропал: та же глава с того же места другим голосом.
@@ -200,6 +192,7 @@ final class Narrator {
   void forgetServerAudio() => _queue?.invalidate();
 
   void _makeQueue() {
+    _queue?.close();
     final voice = _server;
     _queue = voice == null
         ? null
@@ -220,8 +213,6 @@ final class Narrator {
   void load(NarrationText text, {int offset = 0}) {
     _halt();
     _text = text;
-    _serverDown = false;
-    _watch?.cancel();
     // Язык новой главы может быть другим.
     _makeQueue();
     _set(_state.copyWith(playing: false, clearFallback: true, clearWaiting: true));
@@ -272,7 +263,7 @@ final class Narrator {
       _relayout(0);
     }
     final run = ++_run;
-    _set(_state.copyWith(playing: true));
+    _set(_state.copyWith(playing: true, clearFallback: true));
     _startTicker();
     unawaited(_loop(run));
   }
@@ -404,8 +395,8 @@ final class Narrator {
           audio = await _queue!.take(_index);
         } on VoiceError catch (error) {
           if (run != _run) return;
-          _fallBack(error, part.start);
-          continue;
+          _stopOn(error);
+          return;
         }
         if (run != _run || audio == null) return;
         final spoken = SpokenPart(part, audio.words, duration: audio.duration);
@@ -486,41 +477,19 @@ final class Narrator {
     onFinished?.call();
   }
 
-  /// Сервер не помог: дальше читает системный голос с начала этой части.
-  void _fallBack(VoiceError error, int at) {
-    _serverDown = true;
-    _parts = _text!.sentences;
-    _index = SpeechText.indexOf(at, _parts) ?? _parts.length;
-    _startAt = at;
+  /// Сбой, который сам не пройдёт: чтение встаёт на этом месте, причина видна на экране.
+  /// «Слушать» пробует снова.
+  void _stopOn(VoiceError error) {
+    _halt();
     _set(
       _state.copyWith(
-        engine: VoiceEngine.system,
-        fallback: error,
+        playing: false,
         loading: false,
+        sounding: false,
+        fallback: error,
         clearWaiting: true,
       ),
     );
-    // Неподходящий ключ сам не исправится; остальное проверяем, пока сервер не ответит.
-    if (error.kind != VoiceErrorKind.wrongKey) _watchServer();
-  }
-
-  void _watchServer() {
-    _watch?.cancel();
-    final server = _server?.server;
-    if (server == null) return;
-    var asking = false;
-    _watch = Timer.periodic(serverCheck, (_) async {
-      if (asking) return;
-      asking = true;
-      final alive = await server.isReady();
-      asking = false;
-      if (!alive || !identical(_server?.server, server)) return;
-      _watch?.cancel();
-      _serverDown = false;
-      _set(_state.copyWith(clearFallback: true));
-      // Если книга стоит на паузе, голос сервера начнёт со следующего «Слушать».
-      if (!_state.playing) _relayout(_state.offset);
-    });
   }
 
   void _onWaiting(Object error) {
@@ -561,7 +530,7 @@ final class Narrator {
 
   void dispose() {
     _halt();
-    _watch?.cancel();
+    _queue?.close();
     _listeners.clear();
   }
 }

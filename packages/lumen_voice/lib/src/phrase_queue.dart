@@ -13,10 +13,11 @@ typedef PhraseLoader = Future<PhraseAudio> Function(SpeechPart part);
 ///
 /// Каждая `take` — переход: ответ для старого перехода приходит как `null` и ничего не
 /// включит (опоздавшие загрузки). Начатая загрузка не отменяется, она всё равно ляжет в кеш.
-/// Временный сбой (сеть моргнула, сервер запускается) — `onWaiting`, очередь ждёт и пробует
-/// снова около минуты; потом ошибка уходит наверх, и плеер переходит на системный голос.
-/// Сервер на связи, а фраза ещё готовится ([VoiceErrorKind.slow]) — ждём сколько нужно:
-/// качество важнее скорости, системный голос вместо готовящейся фразы не нужен.
+/// Временный сбой (сеть моргнула, сервер просыпается или перезапускается) — `onWaiting`,
+/// очередь ждёт и пробует снова, сколько нужно: паузы растут по `retryDelays`, дальше
+/// повторяется последняя. Системный голос вместо сервера не нужен (Брэд, 20.12.2026: сервер
+/// на арендованной видеокарте после простоя просыпается минуты). Наверх уходят только сбои,
+/// которые сами не пройдут: неподходящий ключ, ошибка сервера.
 final class PhraseQueue {
   PhraseQueue({
     required this.load,
@@ -52,6 +53,7 @@ final class PhraseQueue {
   final void Function(bool loading)? onLoading;
 
   List<SpeechPart> _parts = const [];
+  var _closed = false;
   final _loads = <int, Future<PhraseAudio>>{};
   var _generation = 0;
 
@@ -70,6 +72,14 @@ final class PhraseQueue {
 
   /// Сменили голос: всё приготовленное не годится, со следующей `take` — новый голос.
   void invalidate() {
+    _generation++;
+    _loads.clear();
+  }
+
+  /// Очередь больше не нужна (другой сервер, плеер закрыт): ждущие загрузки перестают
+  /// спрашивать сервер.
+  void close() {
+    _closed = true;
     _generation++;
     _loads.clear();
   }
@@ -101,7 +111,7 @@ final class PhraseQueue {
     final running = _loads[index];
     if (running != null) return running;
     final part = _parts[index];
-    final future = _withRetries(part);
+    final future = _withRetries(part, () => !_closed && _loads.containsKey(index));
     _loads[index] = future;
     // Сбой загрузки, которую никто не ждёт, не должен ронять приложение; провалившуюся
     // загрузку забываем, чтобы следующая `take` попробовала снова.
@@ -116,21 +126,20 @@ final class PhraseQueue {
     return future;
   }
 
-  Future<PhraseAudio> _withRetries(SpeechPart part) async {
+  /// [wanted] — часть ещё нужна: после перехода или смены голоса старая загрузка не
+  /// стучится в сервер бесконечно.
+  Future<PhraseAudio> _withRetries(SpeechPart part, bool Function() wanted) async {
     for (var attempt = 0; ; attempt++) {
       try {
         return await load(part);
       } on VoiceError catch (error) {
-        if (error.kind == VoiceErrorKind.slow) {
-          // Сервер работает над фразой: не считаем попытку, ждём дальше.
-          attempt = -1;
-          onWaiting?.call(error);
-          await _sleep(retryDelays.isEmpty ? Duration.zero : retryDelays.first);
-          continue;
-        }
-        if (!error.isTemporary || attempt >= retryDelays.length) rethrow;
+        if (!error.isTemporary || !wanted()) rethrow;
+        // Сервер работает над фразой: ждём недолго. Не на связи: паузы растут.
+        final delays = retryDelays.isEmpty ? const [Duration.zero] : retryDelays;
+        final slow = error.kind == VoiceErrorKind.slow;
         onWaiting?.call(error);
-        await _sleep(retryDelays[attempt]);
+        await _sleep(slow ? delays.first : delays[attempt.clamp(0, delays.length - 1)]);
+        if (slow) attempt = -1;
       }
     }
   }

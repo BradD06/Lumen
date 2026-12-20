@@ -72,14 +72,14 @@ final class VoiceError implements Exception {
   /// Пояснение под заголовком.
   String get message => switch (kind) {
     VoiceErrorKind.notResponding =>
-      'Сервер голоса не отвечает. Проверьте, что он запущен и доступен из этой сети.',
+      'Сервер голоса не отвечает. Жду его, голос продолжит сам. Проверьте, что сервер запущен.',
     VoiceErrorKind.noInternet =>
       'Нет подключения к интернету. Голос вернётся сам, когда сеть появится.',
     VoiceErrorKind.slow =>
       'Сервер на связи, но эта фраза озвучивается дольше обычного. Жду её, голос продолжит сам.',
     VoiceErrorKind.wrongKey =>
       'Ключ не подходит. Вставьте ссылку с ключом из окна сервера целиком.',
-    VoiceErrorKind.starting => 'Голос на сервере ещё запускается, попробуйте через минуту.',
+    VoiceErrorKind.starting => 'Сервер голоса просыпается. Жду его, голос продолжит сам.',
     VoiceErrorKind.badAddress => 'Не вижу адреса сервера. Вставьте ссылку из окна сервера голоса.',
     VoiceErrorKind.noSound => 'Сервер ответил без звука.',
     VoiceErrorKind.server =>

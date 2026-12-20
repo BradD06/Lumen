@@ -78,8 +78,8 @@ final class FakePlayer implements PhrasePlayer {
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
 
 /// Подождать, пока выполнится условие (звук с сервера идёт через файлы кеша).
-Future<void> until(bool Function() done) async {
-  for (var i = 0; i < 200 && !done(); i++) {
+Future<void> until(bool Function() done, {Duration timeout = const Duration(seconds: 2)}) async {
+  for (var i = 0; i < timeout.inMilliseconds ~/ 10 && !done(); i++) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
 }
@@ -90,7 +90,7 @@ final chapter = NarrationText.fromParagraphs('книга/0', [
 ]);
 
 Narrator narrator(FakeSpeech speech, [FakePlayer? player]) =>
-    Narrator(player: player ?? FakePlayer(), speech: speech, serverCheck: const Duration(hours: 1));
+    Narrator(player: player ?? FakePlayer(), speech: speech);
 
 void main() {
   test('системный голос читает предложения по порядку и сообщает о конце главы', () async {
@@ -220,7 +220,6 @@ void main() {
           Narrator(
               player: player,
               speech: FakeSpeech(),
-              serverCheck: const Duration(hours: 1),
               paragraphPause: const Duration(milliseconds: 400),
               sentencePause: const Duration(milliseconds: 50),
             )
@@ -234,17 +233,40 @@ void main() {
       n.dispose();
     });
 
-    test('ключ не подошёл — дальше читает системный голос', () async {
+    test('ключ не подошёл — чтение встаёт, системный голос не читает', () async {
       final client = MockClient((_) async => http.Response('{"error":"bad key"}', 401));
-      final speech = FakeSpeech()..hold = true;
+      final speech = FakeSpeech();
       final n = narrator(speech, FakePlayer())
         ..setServer(voice(client))
         ..load(chapter);
       n.play();
-      await until(() => speech.said.isNotEmpty);
-      expect(n.state.engine, VoiceEngine.system);
+      await until(() => n.state.fallback != null);
+      expect(n.state.engine, VoiceEngine.server);
       expect(n.state.fallback?.kind, VoiceErrorKind.wrongKey);
-      expect(speech.said, ['Первая фраза здесь.']);
+      expect(n.state.playing, isFalse);
+      expect(speech.said, isEmpty);
+      n.dispose();
+    });
+
+    test('сервер просыпается — ждёт его, а не системный голос', () async {
+      var calls = 0;
+      final client = MockClient((request) async {
+        if (++calls <= 2) return http.Response('{"error":"waking up"}', 503);
+        final text = (jsonDecode(request.body) as Map)['text'] as String;
+        return http.Response.bytes(Uint8List.fromList(utf8.encode(text)), 200);
+      });
+      final speech = FakeSpeech();
+      final player = FakePlayer();
+      final n = narrator(speech, player)
+        ..setServer(voice(client))
+        ..load(chapter);
+      n.play();
+      await until(() => n.state.waiting != null);
+      expect(n.state.waiting?.kind, VoiceErrorKind.starting);
+      await until(() => player.played.isNotEmpty, timeout: const Duration(seconds: 10));
+      expect(player.played.first, 'Первая фраза здесь. Вторая фраза тут.');
+      expect(speech.said, isEmpty);
+      expect(n.state.engine, VoiceEngine.server);
       n.dispose();
     });
   });
