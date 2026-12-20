@@ -580,7 +580,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     final waiting = n.state.waiting;
     if (waiting != null) return '${waiting.title} · жду';
     final fallback = n.state.fallback;
-    if (fallback != null) return '${fallback.title} · читает системный голос';
+    if (fallback != null) return '${fallback.title} · чтение остановлено';
     return null;
   }
 

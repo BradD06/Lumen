@@ -44,33 +44,42 @@ void main() {
     expect(said(await jumped), 'Пять.');
   });
 
-  test('временный сбой: ждёт и пробует снова, потом сдаётся', () async {
+  test('временный сбой: ждёт и пробует снова, пока сервер не ответит', () async {
     var calls = 0;
     final waits = <VoiceError>[];
     final queue = PhraseQueue(
       load: (part) async {
         calls++;
-        if (calls < 3) throw const VoiceError(VoiceErrorKind.notResponding);
+        // Сервер просыпается дольше, чем все паузы вместе: очередь не сдаётся.
+        if (calls < 20) throw const VoiceError(VoiceErrorKind.starting);
         return audio(part.spoken);
       },
       lookahead: 0,
+      retryDelays: const [Duration.zero, Duration.zero],
       sleep: (_) async {},
       onWaiting: waits.add,
     )..start(parts);
-    expect(await queue.take(0), isNotNull);
-    expect(calls, 3);
-    expect(waits, hasLength(2));
+    expect(said(await queue.take(0)), 'Раз.');
+    expect(calls, 20);
+    expect(waits, hasLength(19));
+  });
 
-    final failing = PhraseQueue(
-      load: (_) async => throw const VoiceError(VoiceErrorKind.noInternet),
+  test('закрытая очередь перестаёт спрашивать сервер', () async {
+    var calls = 0;
+    late PhraseQueue queue;
+    queue = PhraseQueue(
+      load: (_) async {
+        if (++calls == 3) queue.close();
+        throw const VoiceError(VoiceErrorKind.noInternet);
+      },
       lookahead: 0,
-      retryDelays: const [Duration.zero, Duration.zero],
       sleep: (_) async {},
     )..start(parts);
     await expectLater(
-      failing.take(0),
+      queue.take(0),
       throwsA(isA<VoiceError>().having((e) => e.kind, 'kind', VoiceErrorKind.noInternet)),
     );
+    expect(calls, 3);
   });
 
   test('фраза ещё готовится: ждёт сколько нужно, на системный голос не сдаётся', () async {
