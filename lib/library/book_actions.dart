@@ -22,8 +22,17 @@ const bookActionEdit = ('look', 'Изменить книгу', editIcon);
 const bookActionShelf = ('shelf', 'На полку…', Icons24.books);
 const bookActionStats = ('stats', 'Статистика книги', statsIcon);
 
-/// «Удалить из библиотеки» — всегда отдельно, в самом низу.
+/// «Удалить из библиотеки» — всегда отдельно, в самом низу. Рядом «Очистить озвучку»
+/// (Брэд, 21.12.2026): озвученные фразы книги хранятся на устройстве, не на сервере.
+const bookActionClearVoice = (
+  'clearVoice',
+  'Очистить озвучку',
+  'M3 10v4M7 7v10M11 9v6M15 9l6 6M21 9l-6 6',
+);
 const bookActionDelete = ('delete', 'Удалить из библиотеки', Icons24.trash);
+
+/// Нижняя группа кнопок книги: всё, что стирает.
+const bookBottomActions = <StageAction>[bookActionClearVoice, bookActionDelete];
 
 const bookStageActions = <StageAction>[
   bookActionRead,
@@ -53,7 +62,7 @@ Future<void> showBookActions(
     from: from,
     fromSpine: fromSpine,
     actions: bookStageActions,
-    bottom: const [bookActionDelete],
+    bottom: bookBottomActions,
     state: StageState(
       changes: n,
       enabled: (id) => id != bookActionListen.$1 || !n.preparing(book.id),
@@ -83,6 +92,8 @@ Future<bool> runBookAction(
       await showToShelf(context, book);
     case 'stats':
       await showBookStats(context, book);
+    case 'clearVoice':
+      await clearBookVoice(context, book);
     case 'delete':
       await removeBook(context, book);
     default:
@@ -94,6 +105,7 @@ Future<bool> runBookAction(
 /// Спросить и убрать книгу из библиотеки. Вернёт `true`, если убрали.
 Future<bool> removeBook(BuildContext context, Book book) async {
   final library = LibraryScope.of(context);
+  final narration = NarrationScope.read(context);
   final ok = await confirm(
     context,
     title: 'Удалить книгу?',
@@ -104,5 +116,24 @@ Future<bool> removeBook(BuildContext context, Book book) async {
   );
   if (!ok) return false;
   await library.store.delete(book.id);
+  await narration.clearBookVoice(book.id);
   return true;
+}
+
+/// Спросить и стереть озвученные фразы книги на этом устройстве.
+Future<void> clearBookVoice(BuildContext context, Book book) async {
+  final narration = NarrationScope.read(context);
+  final bytes = await narration.bookVoiceSize(book.id);
+  if (!context.mounted) return;
+  final size = bytes < 1024 * 1024 ? 'меньше 1 МБ' : '${(bytes / (1024 * 1024)).round()} МБ';
+  final ok = await confirm(
+    context,
+    title: 'Очистить озвучку?',
+    text:
+        'Озвученные фразы «${book.title}» на этом устройстве ($size) сотрутся. Книга, место '
+        'и статистика останутся, а при прослушивании сервер озвучит её заново.',
+    action: 'Очистить',
+  );
+  if (!ok) return;
+  await narration.clearBookVoice(book.id);
 }
