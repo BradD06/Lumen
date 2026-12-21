@@ -48,7 +48,12 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     for (final output in _voiceOutputs) {
       unawaited(output.setVolume(_voiceVolume));
     }
-    sleep = SleepTimer(onFire: pause, onChange: notifyListeners);
+    _sleepFade = SleepFade(
+      state: () => narrator.state,
+      onLevel: _applySleepLevel,
+      onDone: _fellAsleep,
+    );
+    sleep = SleepTimer(onFire: _sleepFade.start, onChange: notifyListeners);
     narrator
       ..setSpeed(_speed)
       ..addListener(_changed)
@@ -90,6 +95,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   final bool keepAwake;
 
   late final SleepTimer sleep;
+
+  /// Таймер сработал: диктор дочитывает фразу, звук плавно стихает.
+  late final SleepFade _sleepFade;
   MediaSession? _media;
   BookStore? _store;
 
@@ -228,6 +236,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final at = offset ?? offsetOfPlace(chapter, place);
     _savedOffset = at;
     narrator.load(text, offset: at.clamp(0, text.text.length));
+    _sleepFade.cancel();
     notifyListeners();
   }
 
@@ -256,8 +265,20 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void _chapterFinished() {
     final book = _book;
     if (book == null) return;
+    final falling = _sleepFade.isOn;
+    final from = _sleepFade.from;
+    _sleepFade.cancel();
+    if (falling && from != null) {
+      // Глава кончилась, пока звук стихал: её конец дослушают в следующий раз.
+      _fadeMusicOut();
+      narrator.jumpTo(from);
+      _saveNow();
+      notifyListeners();
+      return;
+    }
     _store?.saveProgress(book.id, _chapter, 1, place: null);
-    final stop = sleep.chapterEnded();
+    final stop = sleep.chapterEnded() || falling;
+    if (stop) _fadeMusicOut();
     if (_chapter + 1 < book.chapters.length) {
       goToChapter(_chapter + 1, play: !stop);
     } else {
@@ -275,34 +296,43 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       notifyListeners();
       return;
     }
+    _sleepFade.cancel();
     narrator.play();
   }
 
   @override
   void pause() {
     narrator.pause();
+    _sleepFade.cancel();
+    _musicStep = _quickStep;
     _saveNow();
   }
 
   void toggle() => state.playing ? pause() : play();
 
   @override
-  void skip(double seconds) => narrator.skip(seconds);
+  void skip(double seconds) => _move(() => narrator.skip(seconds));
 
   @override
-  void nextPhrase() => narrator.nextPhrase();
+  void nextPhrase() => _move(narrator.nextPhrase);
 
   @override
-  void previousPhrase() => narrator.previousPhrase();
+  void previousPhrase() => _move(narrator.previousPhrase);
 
   /// Перейти к месту главы (например, нажатием на абзац).
-  void jumpTo(int offset) => narrator.jumpTo(offset);
+  void jumpTo(int offset) => _move(() => narrator.jumpTo(offset));
+
+  /// Перемотали, пока звук стихал: громкость возвращается, и книга засыпает с нового места.
+  void _move(void Function() go) {
+    go();
+    if (_sleepFade.isOn) _sleepFade.start();
+  }
 
   /// Доля главы 0…1 (полоса прогресса).
   void seekFraction(double fraction) {
     final text = _text;
     if (text == null) return;
-    narrator.jumpTo((text.text.length * fraction.clamp(0.0, 1.0)).floor());
+    jumpTo((text.text.length * fraction.clamp(0.0, 1.0)).floor());
   }
 
   @override
@@ -684,11 +714,32 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void cancelSleep() => sleep.cancel();
 
   /// Таймер из шторки плеера: минуты, `Duration.zero` — в конце главы, `null` — выключить.
-  void setSleep(Duration? after) => switch (after) {
-    null => cancelSleep(),
-    Duration.zero => sleepAtChapterEnd(),
-    final d => startSleep(d),
-  };
+  void setSleep(Duration? after) {
+    _sleepFade.cancel();
+    switch (after) {
+      case null:
+        cancelSleep();
+      case Duration.zero:
+        sleepAtChapterEnd();
+      case final d:
+        startSleep(d);
+    }
+  }
+
+  /// Таймер сработал: дочитывает фразу или уже стихает.
+  bool get fallingAsleep => _sleepFade.isOn;
+
+  void _applySleepLevel() {
+    _applyVoiceVolume();
+    _updateMusic();
+    if (!_sleepFade.isOn) notifyListeners();
+  }
+
+  void _fellAsleep(int? from) {
+    narrator.pause();
+    if (from != null) narrator.jumpTo(from);
+    _saveNow();
+  }
 
   // ——— Вид читалки ———
 
@@ -714,6 +765,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   // ——— Музыка ———
 
   void setMusic(bool on) {
+    _musicStep = _quickStep;
     _mix = _mix.copyWith(musicOn: on);
     _prefs.setBool(_musicKey, on);
     _updateMusic();
@@ -735,10 +787,14 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void setVoiceVolume(double volume) {
     _voiceVolume = volume.clamp(0.0, 1.0);
     _prefs.setDouble(_voiceVolumeKey, _voiceVolume);
-    for (final output in _voiceOutputs) {
-      unawaited(output.setVolume(_voiceVolume));
-    }
+    _applyVoiceVolume();
     notifyListeners();
+  }
+
+  void _applyVoiceVolume() {
+    for (final output in _voiceOutputs) {
+      unawaited(output.setVolume(_voiceVolume * _sleepFade.level));
+    }
   }
 
   void setTrack(MusicTrack track) {
@@ -748,6 +804,13 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     notifyListeners();
   }
 
+  /// На сколько громкость музыки меняется за шаг (40 мс).
+  static const _quickStep = 0.03;
+  var _musicStep = _quickStep;
+
+  /// Таймер сна остановил книгу в конце главы: музыка стихает так же долго, как голос.
+  void _fadeMusicOut() => _musicStep = _musicLevel * 40 / _sleepFade.duration.inMilliseconds;
+
   /// Музыка играет, пока играет книга; под голосом тише. Громкость меняется плавно.
   /// Приглушение держится всю озвучку, а не по фразам: иначе в паузе между фразами музыка
   /// на миг поднималась и снова опускалась, и на стыках слышался шум. Громче она становится,
@@ -755,13 +818,15 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void _updateMusic() {
     final player = music;
     if (player == null) return;
-    double goal() =>
-        _mix.musicOn && state.playing ? _mix.musicLevel(speaking: state.waiting == null) : 0;
+    if (state.playing) _musicStep = _quickStep;
+    double goal() => _mix.musicOn && state.playing
+        ? _mix.musicLevel(speaking: state.waiting == null) * _sleepFade.level
+        : 0;
     if (_mix.musicOn && state.playing) unawaited(player.play(_track.asset));
     if ((goal() - _musicLevel).abs() < 0.001) return;
     _fader ??= Timer.periodic(const Duration(milliseconds: 40), (timer) {
       final target = goal();
-      _musicLevel += (target - _musicLevel).clamp(-0.03, 0.03);
+      _musicLevel += (target - _musicLevel).clamp(-_musicStep, _musicStep);
       if ((target - _musicLevel).abs() < 0.001) {
         _musicLevel = target;
         timer.cancel();
@@ -858,6 +923,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       _coarse = coarse;
       notifyListeners();
     }
+    // Последним: отсюда книга может встать на паузу, и это вызовет `_changed` ещё раз.
+    _sleepFade.update();
   }
 
   void _showMedia() {
@@ -919,6 +986,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _fader?.cancel();
     _saveTimer?.cancel();
     sleep.dispose();
+    _sleepFade.dispose();
     narrator.dispose();
     live.dispose();
     for (final watch in _castWatches.values) {

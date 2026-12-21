@@ -566,6 +566,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       voiceVolume: n.voiceVolume,
       musicTrack: n.track.index,
       sleepTimer: n.sleep.remaining ?? (n.sleep.endOfChapter ? Duration.zero : null),
+      fallingAsleep: n.fallingAsleep,
       notice: narrated ? _noticeOf(n) : null,
       heroes: narrated ? castSummary(n.cast) : null,
     );
