@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 
-/// Разделы приложения (docs/DESIGN.md). Четыре в острове, по порядку = ⌘1…⌘4 (на Windows Ctrl);
+/// Разделы приложения (docs/DESIGN.md). Три в острове, по порядку = ⌘1…⌘3 (на Windows Ctrl);
 /// «Профиль» — кружок в левом верхнем углу, ⌘, (Брэд, 27.11.2026).
-/// Порядок в острове: Главная, Добавить, Библиотека, Голоса (каталог убран 14.12.2026).
+/// Порядок в острове: Главная, Добавить, Голоса. Библиотека живёт на главной (Брэд, 21.12.2026).
 enum AppTab {
   home(
     'Главная',
@@ -11,15 +11,10 @@ enum AppTab {
   ),
 
   add('Добавить', 'M12 5v14M5 12h14', LogicalKeyboardKey.digit2),
-  library(
-    'Библиотека',
-    'M5 4h3v16H5zM10.5 4h3v16h-3zM16 5.2l2.9-.8 3 15.4-2.9.8z',
-    LogicalKeyboardKey.digit3,
-  ),
   voices(
     'Голоса',
     'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
-    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit3,
   ),
   profile(
     'Профиль',
@@ -38,11 +33,11 @@ enum AppTab {
   final LogicalKeyboardKey key;
 
   /// Разделы в острове, слева направо.
-  static const island = [home, add, library, voices];
+  static const island = [home, add, voices];
 
   bool get inIsland => this != profile;
 
-  /// Подпись клавиши для подсказки: «1» … «4» или «,».
+  /// Подпись клавиши для подсказки: «1» … «3» или «,».
   String get keyLabel => key == LogicalKeyboardKey.comma ? ',' : '${island.indexOf(this) + 1}';
 
   String get iconSvg =>

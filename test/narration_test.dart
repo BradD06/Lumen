@@ -14,6 +14,8 @@ import 'package:lumen_voice/lumen_voice.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
+import 'open_books.dart';
+
 Future<void> _openChapter(WidgetTester tester) async {
   final store = MemoryBookStore();
   final text = [
@@ -24,8 +26,7 @@ Future<void> _openChapter(WidgetTester tester) async {
   ].join('\n\n');
   await store.save(parsePlainText(text, title: 'Тихая ночь').toBook('b1'));
   await tester.pumpWidget(LumenApp(store: store));
-  await tester.tap(find.bySemanticsLabel(AppTab.library.label));
-  await tester.pumpAndSettle();
+  await openBooks(tester);
   // Книга сразу открывается текстом первой главы.
   await tester.tap(find.bySemanticsLabel('Тихая ночь'));
   await tester.pumpAndSettle();

@@ -18,17 +18,25 @@ class TabPage extends StatelessWidget {
     this.overline,
     this.onOverline,
     this.trailing,
+    this.spacing = 22,
+    this.showTitle = true,
     required this.children,
   });
 
   final String title;
   final String? overline;
 
-  /// Нажатие на подпись над заголовком («‹ Библиотека» — назад).
+  /// Нажатие на подпись над заголовком («‹ Главная» — назад).
   final VoidCallback? onOverline;
 
-  /// Кнопка справа от заголовка (вид библиотеки).
+  /// Кнопка справа от заголовка (вид книг).
   final Widget? trailing;
+
+  /// Шаг между блоками.
+  final double spacing;
+
+  /// `false` — заголовок стоит в шапке окна (приветствие на главной).
+  final bool showTitle;
   final List<Widget> children;
 
   /// На Mac кнопки окна лежат поверх приложения (прозрачный заголовок).
@@ -38,62 +46,63 @@ class TabPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top + windowBar;
     return ListView(
-      padding: EdgeInsets.fromLTRB(20, top + 76, 20, 0),
+      padding: EdgeInsets.fromLTRB(20, top + (showTitle ? 76 : 82), 20, 0),
       children: [
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1100),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 22,
+              spacing: spacing,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    if (overline != null)
-                      onOverline == null
-                          ? Text(
-                              overline!,
-                              style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
-                            )
-                          : Semantics(
-                              button: true,
-                              child: InkWell(
-                                onTap: onOverline,
-                                borderRadius: BorderRadius.circular(6),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 4),
-                                  child: Text(
-                                    overline!,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                      color: Graphite.textMuted,
+                if (showTitle)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      if (overline != null)
+                        onOverline == null
+                            ? Text(
+                                overline!,
+                                style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                              )
+                            : Semantics(
+                                button: true,
+                                child: InkWell(
+                                  onTap: onOverline,
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 4),
+                                    child: Text(
+                                      overline!,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        color: Graphite.textMuted,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                    // Крупный жирный заголовок, как в Apple Music (Брэд, 02.12.2026).
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: const TextStyle(
-                              fontSize: 34,
-                              height: 1.15,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.6,
+                      // Крупный жирный заголовок, как в Apple Music (Брэд, 02.12.2026).
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: const TextStyle(
+                                fontSize: 34,
+                                height: 1.15,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.6,
+                              ),
                             ),
                           ),
-                        ),
-                        ?trailing,
-                      ],
-                    ),
-                  ],
-                ),
+                          ?trailing,
+                        ],
+                      ),
+                    ],
+                  ),
                 ...children,
               ],
             ),

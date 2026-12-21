@@ -205,7 +205,7 @@ class _PlaqueSheetState extends State<_PlaqueSheet> {
                 value: _group.place,
                 onChanged: (p) => setState(() => _group = _group.copyWith(place: p)),
               ),
-              _label('Размер'),
+              _label('Размер всех табличек полки'),
               ThickSlider(
                 value: _group.size,
                 label: 'Размер таблички',
