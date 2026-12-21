@@ -76,7 +76,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
         if (shelf.rule == null) ('remove', 'Убрать с полки', 'M5 12h14'),
         bookActionStats,
       ],
-      bottom: const [bookActionDelete],
+      bottom: bookBottomActions,
     );
     if (!mounted) return;
     setState(() => _lifted = null);
