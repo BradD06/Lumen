@@ -39,6 +39,9 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   static const _lastKey = 'sync.last';
   static const _deviceKey = 'sync.device';
 
+  /// Аватарка профиля: имя картинки (сама картинка уходит в облако вместе с настройкой).
+  static const avatarKey = 'profile.avatar';
+
   /// Какие настройки ходят между устройствами. Сервер голоса и его ключ — нет:
   /// ключ живёт только в защищённом хранилище этого устройства.
   static const syncedPrefs = {
@@ -61,6 +64,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     'reader.page.light',
     'library.view',
     'library.shelfTitles',
+    avatarKey,
   };
   static const syncedPrefixes = <String>[];
 
@@ -82,6 +86,9 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   String? get error => _error;
   SyncReport? get lastReport => _report;
   bool get signedIn => _user != null;
+
+  /// В прошлый раз был вход: он восстанавливается или восстановится, когда появится сеть.
+  bool get remembered => CloudProvider.byName(prefs.getString(_providerKey)) != null;
 
   DateTime? get lastSync => DateTime.tryParse(prefs.getString(_lastKey) ?? '');
 
@@ -210,8 +217,11 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
           '$folder${Platform.pathSeparator}sync${Platform.pathSeparator}'
           '${account.provider.name}-${user.id}.gz',
         ),
+        pictureSettings: const {avatarKey},
       ).run();
       settings.flush();
+      final fresh = account.user;
+      if (identical(account, _account) && fresh?.id == _user?.id) _user = fresh ?? _user;
       prefs.setString(_lastKey, DateTime.now().toIso8601String());
       _phase = SyncPhase.done;
       _error = null;
