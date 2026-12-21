@@ -724,10 +724,11 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     );
   }
 
-  /// «Подключить сервер» из окна голоса: вкладка «Голоса» (книга в библиотеке остаётся).
+  /// «Подключить сервер» из окна голоса: «Профиль и настройки», где сервер голоса
+  /// (книга в библиотеке остаётся).
   void _openServer() {
     Navigator.of(context, rootNavigator: true).popUntil((route) => route is! RawDialogRoute);
-    TabSwitcher.of(context)(AppTab.voices);
+    TabSwitcher.of(context)(AppTab.profile);
   }
 
   /// Шторка плеера: всё, что не поместилось на экран; [tab] — открыть на этой вкладке.

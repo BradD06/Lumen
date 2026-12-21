@@ -95,9 +95,9 @@ void main() {
     });
   }
 
-  testWidgets('«Голоса»: не ссылка — понятная ошибка', (tester) async {
+  testWidgets('сервер голоса в настройках: не ссылка — понятная ошибка', (tester) async {
     await tester.pumpWidget(const LumenApp());
-    await tester.tap(find.bySemanticsLabel(AppTab.voices.label));
+    await tester.tap(find.bySemanticsLabel(AppTab.profile.label));
     await tester.pumpAndSettle();
     expect(find.text('Сервер голоса'), findsOneWidget);
     expect(find.text('Не подключён'), findsOneWidget);
@@ -105,7 +105,7 @@ void main() {
     await tester.tap(find.text('Подключить'));
     await tester.pumpAndSettle();
     expect(find.text('Нет адреса сервера'), findsOneWidget);
-    expect(find.text('Системный голос'), findsOneWidget);
+    expect(find.text('Системный голос'), findsWidgets);
   });
 
   test('место экрана текста и место голоса переводятся друг в друга', () {

@@ -205,7 +205,66 @@ void main() {
     expect(loaded.key, 'secret');
     expect(loaded.speak.toString(), 'https://voice.example.ts.net/v1/speak');
     await settings.forget();
-    expect(store.values, isEmpty);
+    expect(await settings.load(), isNull);
+    // Список серверов остаётся, ключ в нём — тоже только в защищённом хранилище.
+    expect(store.values.keys, [VoiceServerSettings.savedName]);
+    expect((await settings.saved()).single.link.key, 'secret');
+  });
+
+  test('домашний и удалённый серверы: список, переключение, удаление', () async {
+    final store = MemorySecretStore();
+    final settings = VoiceServerSettings(store);
+    final home = ServerLink.parse('https://lumen-pc-1.tail2f7748.ts.net/#key=h')!;
+    final local = ServerLink.parse('http://127.0.0.1:8092/#key=l')!;
+    final remote = ServerLink.parse('https://lumen-voice.example.workers.dev/#key=r')!;
+    await settings.save(home);
+    await settings.save(local);
+    var list = await settings.save(remote);
+    expect(list.map((s) => s.name), ['Домашний', 'Домашний 2', 'Удалённый']);
+    expect((await settings.load())!.baseUrl, remote.baseUrl);
+
+    // Тот же адрес с новым ключом — та же запись.
+    list = await settings.save(
+      ServerLink.parse('https://lumen-voice.example.workers.dev/#key=r2')!,
+    );
+    expect(list, hasLength(3));
+    expect(list.last.link.key, 'r2');
+
+    // Переключение — просто сохранить другой как нынешний.
+    await settings.save(list.first.link);
+    expect((await settings.load())!.key, 'h');
+
+    // Убрать нынешний — отключиться от него.
+    list = await settings.remove(list.first);
+    expect(list.map((s) => s.name), ['Домашний 2', 'Удалённый']);
+    expect(await settings.load(), isNull);
+    list = await settings.remove(list.last);
+    expect(list.single.name, 'Домашний 2');
+  });
+
+  test('сервер, заданный до списка, попадает в список', () async {
+    final store = MemorySecretStore()
+      ..values[VoiceServerSettings.addressName] = 'https://voice.example.ts.net'
+      ..values[VoiceServerSettings.keyName] = 'k';
+    final saved = await VoiceServerSettings(store).saved();
+    expect(saved.single.name, 'Домашний');
+    expect(saved.single.link.key, 'k');
+  });
+
+  test('домашний сервер узнаётся по адресу', () {
+    for (final host in [
+      'localhost',
+      '127.0.0.1',
+      '192.168.1.5',
+      '10.0.0.2',
+      '100.101.1.1',
+      'pc.ts.net',
+    ]) {
+      expect(SavedServer.isHome(host), isTrue, reason: host);
+    }
+    for (final host in ['abc.api.runpod.ai', 'x.workers.dev', '8.8.8.8', '100.200.1.1']) {
+      expect(SavedServer.isHome(host), isFalse, reason: host);
+    }
   });
 
   group('голос по описанию', () {

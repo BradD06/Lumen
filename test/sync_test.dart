@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/screens/settings_screen.dart';
 import 'package:lumen/app.dart';
 import 'package:lumen/narration/prefs.dart';
 import 'package:lumen/shell/tabs.dart';
@@ -106,7 +107,16 @@ void main() {
     await tester.pumpWidget(LumenApp(sync: sync));
     await tester.tap(find.bySemanticsLabel(AppTab.profile.label));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Синхронизация'), 200);
+    // Прокрутить сам профиль (в нём ещё поле ссылки сервера со своей прокруткой).
+    await tester.scrollUntilVisible(
+      find.text('Синхронизация'),
+      200,
+      scrollable: find
+          .descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.drag(find.text('Синхронизация'), const Offset(0, -300));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Синхронизация'));
     await tester.pumpAndSettle();
     expect(find.text('Войти через Google'), findsOneWidget);

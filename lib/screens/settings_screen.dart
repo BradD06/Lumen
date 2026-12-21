@@ -1,5 +1,4 @@
 import 'package:lumen_core/lumen_core.dart';
-import 'package:lumen_voice/lumen_voice.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/library_scope.dart';
@@ -9,6 +8,7 @@ import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import '../sync/sync_scope.dart';
 import '../sync/sync_sheet.dart';
+import 'server_card.dart';
 import 'tab_page.dart';
 
 /// Профиль в стиле Apple Music (Брэд, 02.12.2026): плитки с числами сверху,
@@ -59,20 +59,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
+        // Сервер голоса только здесь, не во вкладке «Голоса» (Брэд, 21.12.2026).
+        ServerCard(narration: n),
         SettingsGroup(
           title: 'Озвучка',
           rows: [
-            SettingsRow(
-              label: 'Сервер голоса',
-              value: switch (n.serverState) {
-                ServerState.notSet => 'не подключён',
-                ServerState.connected => 'подключён',
-                ServerState.notResponding => 'не отвечает',
-                ServerState.noInternet => 'нет интернета',
-                ServerState.wrongKey => 'ключ не подходит',
-              },
-              onTap: voices,
-            ),
             SettingsRow(label: 'Голос диктора', value: n.voiceName, onTap: voices),
             // Скорость по кругу, как кнопка скорости в плеере.
             SettingsRow(

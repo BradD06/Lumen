@@ -49,6 +49,10 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
+    // Сервер голоса только в настройках (Брэд, 21.12.2026), здесь — ссылка туда.
+    expect(find.text('Сервер голоса'), findsNothing);
+    await tester.tap(find.text('Открыть настройки'));
+    await tester.pumpAndSettle();
     expect(find.text('Сервер голоса'), findsOneWidget);
   });
 

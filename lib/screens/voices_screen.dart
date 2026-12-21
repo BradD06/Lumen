@@ -1,18 +1,17 @@
-import 'package:flutter/services.dart';
-import 'package:lumen_voice/lumen_voice.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
-import '../narration/narration_sheets.dart';
 import '../narration/voice_preview.dart';
+import '../shell/app_shell.dart';
+import '../shell/tabs.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'tab_page.dart';
 import 'voice_gallery.dart';
 
-/// «Голоса»: цветные карточки и список голосов сервера (`VoiceGallery`), «Создать голос»
-/// и сервер голоса (ссылка из его окна). Без сервера его карточка стоит первой.
+/// «Голоса»: цветные карточки и список голосов сервера (`VoiceGallery`), «Создать голос».
+/// Сервер голоса подключается только в «Профиле и настройках» (Брэд, 21.12.2026); без
+/// сервера здесь одна строка со ссылкой туда.
 class VoicesScreen extends StatefulWidget {
   const VoicesScreen({super.key});
 
@@ -33,193 +32,37 @@ class _VoicesScreenState extends State<VoicesScreen> {
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
     final preview = _preview ??= VoicePreview(n);
-    final connected = n.serverLink != null;
     return TabPage(
       title: 'Голоса',
       children: [
-        if (!connected) _ServerCard(narration: n),
+        if (n.serverLink == null) const _NoServer(),
         VoiceGallery(narration: n, preview: preview),
-        if (connected) _ServerCard(narration: n),
       ],
     );
   }
 }
 
-class _ServerCard extends StatefulWidget {
-  const _ServerCard({required this.narration});
-
-  final NarrationController narration;
+class _NoServer extends StatelessWidget {
+  const _NoServer();
 
   @override
-  State<_ServerCard> createState() => _ServerCardState();
-}
-
-class _ServerCardState extends State<_ServerCard> {
-  final _field = TextEditingController();
-  var _busy = false;
-  VoiceError? _error;
-
-  @override
-  void dispose() {
-    _field.dispose();
-    super.dispose();
-  }
-
-  Future<void> _connect() async {
-    final input = _field.text.trim();
-    if (input.isEmpty) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final error = await widget.narration.connect(input);
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _error = error;
-    });
-    if (error == null) _field.clear();
-  }
-
-  Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text?.trim();
-    if (text == null || text.isEmpty) return;
-    _field.text = text;
-    await _connect();
-  }
-
-  Future<void> _clearCache() async {
-    setState(() => _busy = true);
-    await widget.narration.clearVoiceCache();
-    if (!mounted) return;
-    setState(() => _busy = false);
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('Озвучка на устройстве стёрта: фразы придут с сервера заново')),
-    );
-  }
-
-  Future<void> _check() async {
-    setState(() => _busy = true);
-    await widget.narration.refreshServer();
-    if (mounted) setState(() => _busy = false);
-  }
-
-  static String _status(ServerState state) => switch (state) {
-    ServerState.notSet => 'Не подключён',
-    ServerState.connected => 'Подключён',
-    ServerState.notResponding => 'Не отвечает',
-    ServerState.noInternet => 'Нет интернета',
-    ServerState.wrongKey => 'Ключ не подходит',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final n = widget.narration;
-    final link = n.serverLink;
-    final problem = _error ?? n.serverError;
-    return Glass(
-      radius: 22,
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Сервер голоса',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-                ),
-              ),
-              Text(
-                _status(n.serverState),
-                style: TextStyle(
-                  fontSize: 13,
-                  color: n.serverState == ServerState.connected
-                      ? Graphite.text
-                      : Graphite.textMuted,
-                ),
-              ),
-            ],
-          ),
-          if (link != null)
-            Text(
-              link.baseUrl.host,
-              style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
-            ),
-          if (link == null)
-            const Text(
-              'Голос Lumen читает книги нейроголосом с вашего сервера. Скопируйте ссылку с '
-              'ключом из окна сервера и вставьте её сюда. Без сервера книги читает системный '
-              'голос устройства.',
-              style: TextStyle(fontSize: 13, height: 1.4, color: Graphite.textMuted),
-            ),
-          TextField(
-            controller: _field,
-            enabled: !_busy,
-            autocorrect: false,
-            keyboardType: TextInputType.url,
-            onSubmitted: (_) => _connect(),
-            style: const TextStyle(fontSize: 14),
-            decoration: InputDecoration(
-              hintText: link == null ? 'https://…/#key=…' : 'Новая ссылка сервера',
-              hintStyle: const TextStyle(color: Graphite.textFaint),
-              filled: true,
-              fillColor: Graphite.glassFillStrong,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Graphite.glassBorder),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Graphite.glassBorder),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Graphite.text),
-              ),
-            ),
-          ),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              AccentButton(
-                label: _busy ? 'Проверяю…' : 'Подключить',
-                onPressed: _busy ? null : _connect,
-              ),
-              QuietButton(label: 'Вставить ссылку', onPressed: _busy ? null : _paste),
-              if (link != null) QuietButton(label: 'Проверить', onPressed: _busy ? null : _check),
-              if (link != null)
-                QuietButton(label: 'Очистить озвучку', onPressed: _busy ? null : _clearCache),
-              if (link != null)
-                QuietButton(
-                  label: 'Отключить',
-                  onPressed: _busy
-                      ? null
-                      : () {
-                          setState(() => _error = null);
-                          n.disconnect();
-                        },
-                ),
-            ],
-          ),
-          if (problem != null) ServerProblem(error: problem),
-          if (n.startupError case final error?)
-            Text(
-              'Звук не запустился на этом устройстве: $error',
-              style: const TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
-            ),
-          const Text(
-            'Ключ хранится только в защищённом хранилище системы. «Очистить озвучку» стирает '
-            'фразы, сохранённые на устройстве: нужно после обновления сервера.',
-            style: TextStyle(fontSize: 12, color: Graphite.textFaint),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Glass(
+    radius: 22,
+    padding: const EdgeInsets.all(18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        const Text(
+          'Голоса Lumen приходят с сервера голоса. Подключите его в настройках, а пока книги '
+          'читает системный голос устройства.',
+          style: TextStyle(fontSize: 14, height: 1.4, color: Graphite.textMuted),
+        ),
+        QuietButton(
+          label: 'Открыть настройки',
+          onPressed: () => TabSwitcher.of(context)(AppTab.profile),
+        ),
+      ],
+    ),
+  );
 }

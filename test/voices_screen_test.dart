@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:lumen/narration/audio_outputs.dart';
 import 'package:lumen/narration/narration_controller.dart';
 import 'package:lumen/narration/narration_scope.dart';
+import 'package:lumen/screens/server_card.dart';
 import 'package:lumen/screens/voices_screen.dart';
 import 'package:lumen/theme/graphite.dart';
 import 'package:lumen_player/lumen_player.dart';
@@ -114,6 +115,81 @@ void main() {
     expect(find.descendant(of: row, matching: find.byTooltip('Убрать голос')), findsNothing);
     await tester.pumpWidget(const SizedBox());
     n.dispose();
+  });
+
+  testWidgets('домашний и удалённый сервер: переключение и вход в последний', (tester) async {
+    tester.view.physicalSize = const Size(900, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final folder = (await tester.runAsync(() => Directory.systemTemp.createTemp('servers')))!;
+    final secrets = MemorySecretStore();
+    NarrationController make() => NarrationController(
+      player: _NoPlayer(),
+      speech: _NoSpeech(),
+      secrets: secrets,
+      cacheFolder: Future.value(folder),
+    );
+    final client = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'voices': [
+            {'id': 'a', 'name': 'Тёплый баритон'},
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      ),
+    );
+    Future<void> run(Future<Object?> Function() action) async {
+      var done = false;
+      http.runWithClient(() => action().whenComplete(() => done = true), () => client);
+      for (var i = 0; i < 50 && !done; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(done, isTrue);
+    }
+
+    final n = make();
+    await run(() => n.connect('https://lumen-pc.example.ts.net/#key=h'));
+    await run(() => n.connect('https://lumen-voice.example.workers.dev/#key=r'));
+    expect(n.savedServers.map((s) => s.name), ['Домашний', 'Удалённый']);
+    expect(n.serverLink!.baseUrl.host, 'lumen-voice.example.workers.dev');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: Graphite.theme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: n,
+              builder: (context, _) => ServerCard(narration: n),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Домашний'), findsOneWidget);
+    expect(find.text('Удалённый'), findsOneWidget);
+    expect(find.text('Подключён'), findsOneWidget);
+    expect(tester.getSemantics(find.bySemanticsLabel('Удалённый')), isSemantics(isSelected: true));
+
+    // Переключиться на домашний: он становится нынешним и запоминается.
+    await run(() => n.switchTo(n.savedServers.first));
+    await tester.pump();
+    expect(n.serverLink!.key, 'h');
+    expect(tester.getSemantics(find.bySemanticsLabel('Домашний')), isSemantics(isSelected: true));
+
+    // Новый запуск приложения — сам подключается к домашнему, оба сервера в списке.
+    final again = make();
+    await run(() => again.start());
+    expect(again.serverLink!.baseUrl.host, 'lumen-pc.example.ts.net');
+    expect(again.serverState, ServerState.connected);
+    expect(again.savedServers, hasLength(2));
+
+    await tester.pumpWidget(const SizedBox());
+    n.dispose();
+    again.dispose();
   });
 
   testWidgets('сервер просыпается: ссылка сохраняется, голоса приходят, когда он ответит', (
