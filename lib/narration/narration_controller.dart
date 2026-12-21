@@ -109,6 +109,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   // Сервер голоса.
   ServerLink? _link;
+  List<SavedServer> _saved = const [];
+  var _checking = false;
   VoiceServer? _server;
   PhraseCache? _cache;
   ServerState _serverState = ServerState.notSet;
@@ -145,6 +147,12 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       cast.enabled && (cast.state.busy || cast.state == CastState.needText);
 
   ServerLink? get serverLink => _link;
+
+  /// Серверы, к которым подключались («Домашний», «Удалённый»): переключение одним нажатием.
+  List<SavedServer> get savedServers => _saved;
+
+  /// Сервер сейчас проверяется (подключение или переключение).
+  bool get serverChecking => _checking;
   ServerState get serverState => _serverState;
   VoiceError? get serverError => _serverError;
   List<VoiceInfo> get voices => _voices;
@@ -176,11 +184,20 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   Future<void> start({BookStore? store, MediaSession? media}) async {
     _store ??= store;
     _media = media;
+    _saved = await _settings
+        .saved()
+        .timeout(const Duration(seconds: 5))
+        .catchError((Object _) => const <SavedServer>[]);
+    // При запуске — сервер, к которому подключались последним.
     final link = await _settings
         .load()
         .timeout(const Duration(seconds: 5))
         .catchError((Object _) => null);
-    if (link != null) await _useServer(link, check: true);
+    if (link != null) {
+      await _useServer(link, check: true);
+    } else if (_saved.isNotEmpty) {
+      notifyListeners();
+    }
   }
 
   void attachStore(BookStore store) => _store ??= store;
@@ -314,7 +331,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final server = VoiceServer(link);
     try {
       final voices = await server.voices();
-      await _settings.save(link);
+      _saved = await _settings.save(link);
       await _useServer(link, server: server, voices: voices);
       return null;
     } on VoiceError catch (error) {
@@ -323,12 +340,34 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     }
   }
 
-  /// Забыть сервер: дальше читает системный голос.
+  /// Переключиться на сервер из списка. Он запоминается последним, даже если сейчас
+  /// не отвечает (удалённый может просыпаться несколько минут): голос подождёт его.
+  Future<void> switchTo(SavedServer saved) async {
+    if (cacheFolder == null) return;
+    _saved = await _settings.save(saved.link);
+    _voices = const [];
+    _serverError = null;
+    await _useServer(saved.link, check: true);
+  }
+
+  /// Убрать сервер из списка (если он нынешний — отключиться от него).
+  Future<void> removeSaved(SavedServer saved) async {
+    final current = _link != null && saved.sameAs(_link!);
+    _saved = await _settings.remove(saved);
+    if (current) {
+      await disconnect();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Отключить сервер: дальше читает системный голос. В списке серверов он остаётся.
   Future<void> disconnect() async {
     await _settings.forget();
     _server?.close();
     _server = null;
     _link = null;
+    _checking = false;
     _voices = const [];
     _serverState = ServerState.notSet;
     _serverError = null;
@@ -366,12 +405,22 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _server = made;
     _cache ??= PhraseCache(await folder);
     if (check) {
+      // Новый сервер виден сразу, пока идёт проверка (удалённый может просыпаться долго).
+      _applyServer();
+      _checking = true;
+      notifyListeners();
       try {
         voices = await made.voices();
-      } on VoiceError catch (error) {
+      } catch (error) {
+        // Пока проверяли, могли переключиться на другой сервер: его ответ уже не важен.
+        if (!identical(made, _server)) return;
+        if (error is! VoiceError) rethrow;
         _serverState = error.state;
         _serverError = error;
+      } finally {
+        if (identical(made, _server)) _checking = false;
       }
+      if (!identical(made, _server)) return;
     }
     if (voices != null) {
       _voices = voices;
