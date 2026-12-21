@@ -567,20 +567,23 @@ class _HomeShelf extends StatelessWidget {
   );
 }
 
-/// Полка на главной в том же виде, что в библиотеке: дерево, корешки, один ряд.
+/// Полка на главной в том же виде, что в библиотеке: дерево, корешки. Своя полка — всеми
+/// рядами (Брэд, 21.12.2026: был виден только первый), «Читаю» и «Недавно добавлены» —
+/// одним ([maxRows]).
 /// Без подложки и рамки вокруг (Брэд, 17.12.2026): полка стоит прямо на фоне, как в шкафу.
 Widget _shelfPreview(
   BuildContext context,
   Shelf shelf,
   List<ShelfThing> things,
-  Set<String> finished,
-) => ShelfArt(
+  Set<String> finished, {
+  int? maxRows,
+}) => ShelfArt(
   shelf: shelf,
   things: things,
   finished: finished,
   // Тот же размер, что в шкафу библиотеки (Брэд, 15.12.2026).
   scale: ShelfArt.sizeFor(context),
-  maxRows: 1,
+  maxRows: maxRows,
   onBook: (book, rect) => _bookStage(
     context,
     book,
@@ -616,7 +619,7 @@ class _BooksShelf extends StatelessWidget {
         spacing: 14,
         children: [
           SectionHeader(title: title, onTap: () => TabSwitcher.of(context)(AppTab.library)),
-          _shelfPreview(context, shelf, things, data.finished),
+          _shelfPreview(context, shelf, things, data.finished, maxRows: 1),
         ],
       );
     },

@@ -178,7 +178,8 @@ class ShelfArt extends StatelessWidget {
       final looks = BookLooksScope.maybeOf(context);
       final width = constraints.maxWidth;
       var rows = _rows(width, looks);
-      if (maxRows != null && rows.length > maxRows!) rows = rows.take(maxRows!).toList();
+      final hidden = maxRows != null && rows.length > maxRows!;
+      if (hidden) rows = rows.take(maxRows!).toList();
       if (onRows != null) {
         final count = rows.length;
         WidgetsBinding.instance.addPostFrameCallback((_) => onRows!(count));
@@ -203,8 +204,11 @@ class ShelfArt extends StatelessWidget {
       final inner = width - 28 * scale;
       final placed = [
         for (final hang in shelf.hangs)
-          if (_plankFor(hang, rows.length, planks) case final bottom?)
-            (hang, hangRect(hang, inner, scale).shift(Offset(14 * scale, bottom))),
+          // Украшения скрытых рядов не показывать: иначе все повиснут на последней видимой
+          // доске друг на друге (Брэд, 21.12.2026).
+          if (!hidden || hang.row < rows.length)
+            if (_plankFor(hang, rows.length, planks) case final bottom?)
+              (hang, hangRect(hang, inner, scale).shift(Offset(14 * scale, bottom))),
       ];
       // Что свисает с нижней доски, не должно залезать на то, что ниже полки.
       final height = y - spacing;
