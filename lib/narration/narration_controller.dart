@@ -346,6 +346,22 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     narrator.forgetServerAudio();
   }
 
+  /// «Очистить озвучку» в меню книги и удаление книги: стереть фразы этой книги на устройстве.
+  /// Сервер их долго не хранит, так что книга озвучится заново, когда её послушают.
+  Future<void> clearBookVoice(String bookId) async {
+    final folder = cacheFolder;
+    if (folder == null) return;
+    await (_cache ?? PhraseCache(await folder)).clearBook(bookId);
+    if (_book?.id == bookId) narrator.forgetServerAudio();
+  }
+
+  /// Озвучка книги на этом устройстве, байт.
+  Future<int> bookVoiceSize(String bookId) async {
+    final folder = cacheFolder;
+    if (folder == null) return 0;
+    return (_cache ?? PhraseCache(await folder)).size(book: bookId);
+  }
+
   /// Проверить сервер ещё раз и обновить список голосов.
   Future<void> refreshServer() async {
     final link = _link;

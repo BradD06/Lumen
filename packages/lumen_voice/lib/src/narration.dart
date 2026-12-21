@@ -143,6 +143,7 @@ PhraseQueue serverPhraseQueue({
         book: heroes,
         title: title?.call(),
       ),
+      book: heroes,
     );
   },
   onWaiting: onWaiting,

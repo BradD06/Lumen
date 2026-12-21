@@ -83,4 +83,40 @@ void main() {
     await cache.write('w', PhraseAudio(data: wav));
     expect(File('${dir.path}/w.wav').existsSync(), isTrue);
   });
+
+  test('фразы книги в своей папке, «Очистить озвучку» стирает только их', () async {
+    final cache = PhraseCache(dir);
+    Future<Uint8List> fetch() async => Uint8List(10);
+    await cache.audio('a', 'раз', fetch, book: 'book/1');
+    await cache.audio('b', 'два', fetch, book: 'other');
+    expect(await cache.size(book: 'book/1'), 10);
+    expect(await cache.size(), 20);
+    expect(await cache.has('a', book: 'book/1'), isTrue);
+    await cache.clearBook('book/1');
+    expect(await cache.has('a', book: 'book/1'), isFalse);
+    expect(await cache.has('b', book: 'other'), isTrue);
+    expect(await cache.size(), 10);
+  });
+
+  test('фраза из общей папки (до папок по книгам) находится и для книги', () async {
+    final cache = PhraseCache(dir);
+    await cache.write('old', PhraseAudio(data: Uint8List.fromList([7])));
+    var fetches = 0;
+    final audio = await cache.audio('old', 'т', () async {
+      fetches++;
+      return Uint8List(1);
+    }, book: 'b');
+    expect(fetches, 0);
+    expect(audio.data, [7]);
+  });
+
+  test('предел кеша считает и папки книг', () async {
+    final cache = PhraseCache(dir, limit: 150);
+    await cache.write('x', PhraseAudio(data: Uint8List(100)), book: 'b');
+    await cache.write('y', PhraseAudio(data: Uint8List(100)), book: 'c');
+    File('${dir.path}/books/b/x.mp3').setLastModifiedSync(DateTime(2020));
+    await cache.trim();
+    expect(await cache.has('x', book: 'b'), isFalse);
+    expect(await cache.has('y', book: 'c'), isTrue);
+  });
 }
