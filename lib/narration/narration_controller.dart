@@ -305,6 +305,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   // ——— Сервер голоса и голос диктора ———
 
   /// Подключить сервер по ссылке из его окна. `null` — получилось, иначе текст ошибки.
+  /// Сервер не отвечает или просыпается (на арендованной видеокарте после простоя это
+  /// минуты) — ссылка всё равно сохраняется, а голоса подтянутся сами, когда он ответит.
   Future<VoiceError?> connect(String input) async {
     final link = ServerLink.parse(input);
     if (link == null) return const VoiceError(VoiceErrorKind.badAddress);
@@ -318,10 +320,42 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       await _useServer(link, server: server, voices: voices);
       return null;
     } on VoiceError catch (error) {
-      server.close();
-      return error;
+      if (!error.isTemporary) {
+        server.close();
+        return error;
+      }
+      await _settings.save(link);
+      _serverState = error.state;
+      _serverError = error;
+      await _useServer(link, server: server);
+      unawaited(_waitForVoices(server));
+      return null;
     }
   }
+
+  /// Сервер сохранён, но ещё не ответил: спрашивать голоса, пока не ответит.
+  Future<void> _waitForVoices(VoiceServer server, {Duration every = voicesRetry}) async {
+    while (!_closed && identical(_server, server)) {
+      await Future<void>.delayed(every);
+      if (_closed || !identical(_server, server)) return;
+      try {
+        final voices = await server.voices();
+        if (_closed || !identical(_server, server)) return;
+        await _useServer(server.link, server: server, voices: voices);
+        return;
+      } on VoiceError catch (error) {
+        if (_closed || !identical(_server, server)) return;
+        _serverState = error.state;
+        _serverError = error;
+        notifyListeners();
+        if (!error.isTemporary) return;
+      }
+    }
+  }
+
+  /// Как часто спрашивать голоса у сервера, который ещё просыпается.
+  static const voicesRetry = Duration(seconds: 20);
+  var _closed = false;
 
   /// Забыть сервер: дальше читает системный голос.
   Future<void> disconnect() async {
@@ -799,6 +833,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   @override
   void dispose() {
+    _closed = true;
     _countListening(false);
     _saveNow();
     _fader?.cancel();

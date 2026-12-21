@@ -115,6 +115,52 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     n.dispose();
   });
+
+  testWidgets('сервер просыпается: ссылка сохраняется, голоса приходят, когда он ответит', (
+    tester,
+  ) async {
+    final folder = (await tester.runAsync(() => Directory.systemTemp.createTemp('voices')))!;
+    final n = NarrationController(
+      player: _NoPlayer(),
+      speech: _NoSpeech(),
+      cacheFolder: Future.value(folder),
+    );
+    var awake = false;
+    final client = MockClient(
+      (_) async => awake
+          ? http.Response(
+              jsonEncode({
+                'voices': [
+                  {'id': 'a', 'name': 'Тёплый баритон'},
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            )
+          : http.Response('{"error":"waking up"}', 503),
+    );
+    VoiceErrorOrNull? error = const _Pending();
+    http.runWithClient(
+      () => n.connect('https://voice.example.workers.dev/#key=k').then((e) => error = e),
+      () => client,
+    );
+    for (var i = 0; i < 20 && error is _Pending; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(error, isNull);
+    expect(n.serverLink, isNotNull);
+    expect(n.serverState, ServerState.notResponding);
+    expect(n.voices, isEmpty);
+
+    awake = true;
+    await tester.pump(NarrationController.voicesRetry);
+    for (var i = 0; i < 20 && n.voices.isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(n.voices.map((v) => v.id), ['a']);
+    expect(n.serverState, ServerState.connected);
+    n.dispose();
+  });
 }
 
 final class _NoPlayer implements PhrasePlayer, VoiceVolume {
