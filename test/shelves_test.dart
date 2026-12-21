@@ -565,4 +565,63 @@ void main() {
     expect(tapped?.id, 'g');
     expect(hang, isNull);
   });
+
+  testWidgets('на главной полка видна всеми рядами, украшения — каждое на своей доске', (
+    tester,
+  ) async {
+    final store = await phone(tester);
+    // Предметы шире экрана: полка в несколько рядов.
+    await store.saveShelf(
+      Shelf(
+        id: 's1',
+        name: 'Длинная',
+        onHome: true,
+        items: [
+          const ShelfItem.book('b1'),
+          for (var i = 0; i < 9; i++) const ShelfItem.decor(Decor.plant),
+        ],
+        hangs: const [
+          ShelfHang(id: 'top', kind: HangKind.lights, row: 0, x: 0, length: 1),
+          ShelfHang(id: 'low', kind: HangKind.lights, row: 1, x: 0, length: 1),
+        ],
+      ),
+    );
+    await tester.pumpWidget(LumenApp(store: store));
+    // Огоньки мерцают без конца: pumpAndSettle не дождётся.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    final shelf = find.byWidgetPredicate((w) => w is ShelfArt && w.shelf.id == 's1');
+    final hangs = find.descendant(of: shelf, matching: find.byType(HangArt));
+    expect(hangs, findsNWidgets(2));
+    final tops = [for (final e in hangs.evaluate()) tester.getTopLeft(find.byWidget(e.widget)).dy];
+    // Между досками — целый ряд полки.
+    expect(tops[1] - tops[0], greaterThan(150 * .88));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('в превью украшения скрытых рядов не вешаются на последний видимый', (tester) async {
+    final shelf = Shelf(
+      id: 's1',
+      name: 'Длинная',
+      items: [for (var i = 0; i < 60; i++) const ShelfItem.decor(Decor.plant)],
+      hangs: const [
+        ShelfHang(id: 'top', kind: HangKind.pot, row: 0, x: .3, length: .4),
+        ShelfHang(id: 'low', kind: HangKind.pot, row: 1, x: .3, length: .4),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ShelfArt(
+            shelf: shelf,
+            things: [for (final (i, item) in shelf.items.indexed) ShelfThing(index: i, item: item)],
+            maxRows: 1,
+          ),
+        ),
+      ),
+    );
+    expect([for (final h in tester.widgetList<HangArt>(find.byType(HangArt))) h.hang.id], ['top']);
+  });
 }
