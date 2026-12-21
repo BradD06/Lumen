@@ -347,7 +347,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   }
 
   /// «Очистить озвучку» в меню книги и удаление книги: стереть фразы этой книги на устройстве.
-  /// Сервер их долго не хранит, так что книга озвучится заново, когда её послушают.
+  /// Сервер их не хранит, так что книга озвучится заново, когда её послушают.
   Future<void> clearBookVoice(String bookId) async {
     final folder = cacheFolder;
     if (folder == null) return;
