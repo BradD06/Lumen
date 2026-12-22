@@ -45,7 +45,8 @@ final class PhraseQueue {
   final int lookahead;
   final List<Duration> retryDelays;
 
-  /// Сбой временный, очередь ждёт и пробует снова.
+  /// Сбой временный, очередь ждёт и пробует снова. Только про фразу, которую ждёт плеер:
+  /// пока звучит готовое, сервер может спокойно просыпаться.
   final void Function(VoiceError error)? onWaiting;
 
   /// Звук текущей части ещё не готов (`true`) или уже пришёл (`false`): плеер показывает,
@@ -56,6 +57,10 @@ final class PhraseQueue {
   var _closed = false;
   final _loads = <int, Future<PhraseAudio>>{};
   var _generation = 0;
+
+  /// Какую часть сейчас ждёт плеер и на чём споткнулись загрузки, которые пробуют снова.
+  int? _awaited;
+  final _troubles = <Future<PhraseAudio>, VoiceError>{};
 
   List<SpeechPart> get parts => _parts;
 
@@ -93,12 +98,17 @@ final class PhraseQueue {
     for (var i = index + 1; i <= index + lookahead && i < _parts.length; i++) {
       _ensure(i);
     }
+    _awaited = index;
+    if (_troubles[current] case final error?) onWaiting?.call(error);
     onLoading?.call(true);
     try {
       final audio = await current;
       return generation == _generation ? audio : null;
     } finally {
-      if (generation == _generation) onLoading?.call(false);
+      if (generation == _generation) {
+        _awaited = null;
+        onLoading?.call(false);
+      }
     }
   }
 
@@ -111,7 +121,11 @@ final class PhraseQueue {
     final running = _loads[index];
     if (running != null) return running;
     final part = _parts[index];
-    final future = _withRetries(part, () => !_closed && _loads.containsKey(index));
+    late final Future<PhraseAudio> future;
+    future = _withRetries(part, () => !_closed && _loads.containsKey(index), (error) {
+      _troubles[future] = error;
+      if (_awaited == index && identical(_loads[index], future)) onWaiting?.call(error);
+    }).whenComplete(() => _troubles.remove(future));
     _loads[index] = future;
     // Сбой загрузки, которую никто не ждёт, не должен ронять приложение; провалившуюся
     // загрузку забываем, чтобы следующая `take` попробовала снова.
@@ -128,7 +142,11 @@ final class PhraseQueue {
 
   /// [wanted] — часть ещё нужна: после перехода или смены голоса старая загрузка не
   /// стучится в сервер бесконечно.
-  Future<PhraseAudio> _withRetries(SpeechPart part, bool Function() wanted) async {
+  Future<PhraseAudio> _withRetries(
+    SpeechPart part,
+    bool Function() wanted,
+    void Function(VoiceError error) onTrouble,
+  ) async {
     for (var attempt = 0; ; attempt++) {
       try {
         return await load(part);
@@ -137,7 +155,7 @@ final class PhraseQueue {
         // Сервер работает над фразой: ждём недолго. Не на связи: паузы растут.
         final delays = retryDelays.isEmpty ? const [Duration.zero] : retryDelays;
         final slow = error.kind == VoiceErrorKind.slow;
-        onWaiting?.call(error);
+        onTrouble(error);
         await _sleep(slow ? delays.first : delays[attempt.clamp(0, delays.length - 1)]);
         if (slow) attempt = -1;
       }
