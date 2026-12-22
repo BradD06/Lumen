@@ -64,6 +64,29 @@ void main() {
     expect(waits, hasLength(19));
   });
 
+  test('сервер просыпается, пока звучит готовое: ждём — только дойдя до пустой фразы', () async {
+    final waits = <VoiceError>[];
+    final retry = Completer<void>();
+    var awake = false;
+    final queue = PhraseQueue(
+      load: (part) async {
+        if (part.spoken != 'Раз.' && !awake) throw const VoiceError(VoiceErrorKind.starting);
+        return audio(part.spoken);
+      },
+      lookahead: 1,
+      sleep: (_) => retry.future,
+      onWaiting: waits.add,
+    )..start(parts);
+    expect(said(await queue.take(0)), 'Раз.');
+    await Future<void>.delayed(Duration.zero);
+    expect(waits, isEmpty);
+    final next = queue.take(1);
+    expect(waits, hasLength(1));
+    awake = true;
+    retry.complete();
+    expect(said(await next), 'Два.');
+  });
+
   test('закрытая очередь перестаёт спрашивать сервер', () async {
     var calls = 0;
     late PhraseQueue queue;

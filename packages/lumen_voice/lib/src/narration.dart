@@ -5,6 +5,7 @@ import 'phrase_cache.dart';
 import 'phrase_queue.dart';
 import 'speech_text.dart';
 import 'speech_timing.dart';
+import 'voice_reserve.dart';
 import 'voice_server.dart';
 
 /// Текст для озвучки: глава книги или любой другой текст. Вход — простой текст и места
@@ -111,8 +112,57 @@ final class PlaceKeeper {
   void followed(int offset) => _last = offset;
 }
 
-/// Очередь для голоса сервера: фразы из кеша, а нет — с сервера. [book] — книга, чьи герои
-/// диктор играет по-разному, [cast] — версия этого (`BookCast.version`).
+/// Фраза голосом сервера: из кеша, а нет — с сервера. [book] — книга, чьи герои диктор играет
+/// по-разному, [cast] — версия этого (`BookCast.version`). Очередь диктора и запас впереди
+/// (`VoiceReserve`) просят фразы одинаково, поэтому готовое в запасе подходит диктору.
+final class ServerPhrase implements ReservePhrase {
+  ServerPhrase(
+    this.part, {
+    required this.server,
+    required this.cache,
+    required this.voice,
+    required this.language,
+    this.book,
+    this.cast = '',
+    this.title,
+  });
+
+  final SpeechPart part;
+  final VoiceServer server;
+  final PhraseCache cache;
+  final String voice;
+  final String? language;
+  final String? book;
+  final String cast;
+  final String? title;
+
+  @override
+  late final String key = server.cacheKey(
+    part.spoken,
+    voice: voice,
+    language: language,
+    book: book,
+    cast: cast,
+  );
+
+  @override
+  double get seconds => SpeechText.estimatedSeconds([part]);
+
+  @override
+  Future<bool> has() => cache.has(key, book: book);
+
+  @override
+  Future<void> fetch() => audio();
+
+  Future<PhraseAudio> audio() => cache.audio(
+    key,
+    part.spoken,
+    () => server.speak(part.spoken, voice: voice, language: language, book: book, title: title),
+    book: book,
+  );
+}
+
+/// Очередь для голоса сервера ([ServerPhrase]).
 PhraseQueue serverPhraseQueue({
   required VoiceServer server,
   required PhraseCache cache,
@@ -124,28 +174,16 @@ PhraseQueue serverPhraseQueue({
   void Function(Object error)? onWaiting,
   void Function(bool loading)? onLoading,
 }) => PhraseQueue(
-  load: (part) {
-    final current = voice();
-    final heroes = book?.call();
-    return cache.audio(
-      server.cacheKey(
-        part.spoken,
-        voice: current,
-        language: language,
-        book: heroes,
-        cast: cast?.call() ?? '',
-      ),
-      part.spoken,
-      () => server.speak(
-        part.spoken,
-        voice: current,
-        language: language,
-        book: heroes,
-        title: title?.call(),
-      ),
-      book: heroes,
-    );
-  },
+  load: (part) => ServerPhrase(
+    part,
+    server: server,
+    cache: cache,
+    voice: voice(),
+    language: language,
+    book: book?.call(),
+    cast: cast?.call() ?? '',
+    title: title?.call(),
+  ).audio(),
   onWaiting: onWaiting,
   onLoading: onLoading,
 );

@@ -66,6 +66,58 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       NarrationController(player: _SilentPlayer(), speech: _SilentSpeech())
         ..startupError = startupError;
 
+  /// Запас озвучки впереди: «Слушать» звучит сразу, пока сервер просыпается.
+  late final _reserve = VoiceReserve(
+    ahead: _ahead,
+    isReady: () async => await _server?.isReady() ?? false,
+  );
+
+  /// Предложение, на котором запас проверяли последний раз.
+  Object? _reservedAt;
+
+  /// Главы, уже поделённые на части для голоса сервера.
+  final _chapterParts = Expando<(NarrationText, List<SpeechPart>)>();
+
+  /// Фразы от нынешнего места до конца книги тем же голосом, каким читает диктор.
+  Iterable<ReservePhrase> _ahead() sync* {
+    final book = _book;
+    final voice = _serverVoice;
+    // Пока диктор учится играть героев, каждая фраза ещё сменит озвучку.
+    if (book == null || voice == null || preparing(book.id)) return;
+    var from = state.offset;
+    for (final chapter in book.chapters.skip(_chapter)) {
+      final (text, parts) = _chapterParts[chapter] ??= _split(book, chapter);
+      // Эту главу прочтёт системный голос.
+      if (!text.readableBy(voice.server)) return;
+      for (final part in parts) {
+        if (part.end <= from) continue;
+        yield ServerPhrase(
+          part,
+          server: voice.server,
+          cache: voice.cache,
+          voice: voice.voice,
+          language: text.language,
+          book: voice.book,
+          cast: voice.cast,
+          title: text.title,
+        );
+      }
+      from = 0;
+    }
+  }
+
+  static (NarrationText, List<SpeechPart>) _split(Book book, Chapter chapter) {
+    final text = _narrationText(book, chapter);
+    return (text, text.serverParts(0));
+  }
+
+  static NarrationText _narrationText(Book book, Chapter chapter) => NarrationText(
+    id: chapter.id,
+    text: chapter.text,
+    paragraphs: chapter.paragraphs,
+    title: book.title,
+  );
+
   /// Звук не запустился на этом устройстве: почему (показывается во вкладке «Голоса»).
   String? startupError;
 
@@ -242,17 +294,14 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       return;
     }
     _saveNow();
+    // Запас — только для того, что слушают: новое место доложится после «Слушать».
+    _reserve.cancel();
     final newBook = _book?.id != book.id;
     _book = book;
     _chapter = i;
     if (newBook) _playWhenReady = null;
     final chapter = book.chapters[i];
-    final text = _text = NarrationText(
-      id: chapter.id,
-      text: chapter.text,
-      paragraphs: chapter.paragraphs,
-      title: book.title,
-    );
+    final text = _text = _narrationText(book, chapter);
     final at = offset ?? offsetOfPlace(chapter, place);
     _savedOffset = at;
     narrator.load(text, offset: at.clamp(0, text.text.length));
@@ -276,6 +325,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void close() {
     pause();
     _saveNow();
+    _reserve.cancel();
     _book = null;
     _text = null;
     _media?.clear();
@@ -477,7 +527,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _voices = const [];
     _serverState = ServerState.notSet;
     _serverError = null;
-    narrator.setServer(null);
+    _applyServer();
     _watchCast();
     notifyListeners();
   }
@@ -489,6 +539,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     if (folder == null) return;
     await (_cache ?? PhraseCache(await folder)).clear();
     narrator.forgetServerAudio();
+    _reserve.forget();
   }
 
   /// «Очистить озвучку» в меню книги и удаление книги: стереть фразы этой книги на устройстве.
@@ -497,7 +548,10 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final folder = cacheFolder;
     if (folder == null) return;
     await (_cache ?? PhraseCache(await folder)).clearBook(bookId);
-    if (_book?.id == bookId) narrator.forgetServerAudio();
+    if (_book?.id == bookId) {
+      narrator.forgetServerAudio();
+      _reserve.forget();
+    }
   }
 
   /// Озвучка книги на этом устройстве, байт.
@@ -558,29 +612,40 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     notifyListeners();
   }
 
+  /// Голос сервера, которым читает диктор; `null` — читает системный.
+  ServerVoice? _serverVoice;
+
   void _applyServer() {
     final server = _server;
     final cache = _cache;
     final voice = _voiceId;
     final cast = this.cast;
-    narrator.setServer(
-      server == null || cache == null || voice == null || _systemOnly
-          ? null
-          : ServerVoice(
-              server: server,
-              cache: cache,
-              voice: voice,
-              book: _book?.id,
-              cast: cast?.version ?? (_book == null ? null : _castDone(_book!.id)?.$2) ?? '',
-            ),
-    );
+    final old = _serverVoice;
+    final now = _serverVoice = server == null || cache == null || voice == null || _systemOnly
+        ? null
+        : ServerVoice(
+            server: server,
+            cache: cache,
+            voice: voice,
+            book: _book?.id,
+            cast: cast?.version ?? (_book == null ? null : _castDone(_book!.id)?.$2) ?? '',
+          );
+    // Выбирают голос на паузе: не озвучивать книгу каждым, на который нажали.
+    if (!state.playing && (old?.voice != now?.voice || !identical(old?.server, now?.server))) {
+      _reserve.cancel();
+    }
+    narrator.setServer(now);
   }
 
-  /// Для тестов: сервер [server] без проверки, диктор [voice].
+  /// Для тестов: сервер [server] без проверки, диктор [voice]; с [cache] читает голос сервера.
   @visibleForTesting
-  void debugUseServer(VoiceServer server, {required String voice}) {
+  void debugUseServer(VoiceServer server, {required String voice, PhraseCache? cache}) {
     _server = server;
     _voiceId = voice;
+    if (cache != null) {
+      _cache = cache;
+      _applyServer();
+    }
     _watchCast();
   }
 
@@ -1007,6 +1072,12 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       _saveTimer = Timer(const Duration(seconds: 5), _saveNow);
     }
     _countListening(s.playing);
+    _reserve.listen(s.playing);
+    final place = (_chapter, s.sentence);
+    if (place != _reservedAt) {
+      _reservedAt = place;
+      _reserve.moved();
+    }
     _updateMusic();
     _updateSilence();
     _showMedia();
@@ -1080,6 +1151,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _saveTimer?.cancel();
     sleep.dispose();
     _sleepFade.dispose();
+    _reserve.cancel();
     narrator.dispose();
     live.dispose();
     for (final watch in _castWatches.values) {
