@@ -212,17 +212,21 @@ class _ShelfScreenState extends State<ShelfScreen> {
     }
   }
 
+  /// Размер табличек на полке общий: все одной высоты (Брэд, 21.12.2026).
+  static Shelf _samePlaques(Shelf shelf, double size) =>
+      shelf.copyWith(groups: [for (final g in shelf.groups) g.copyWith(size: size)]);
+
   Future<void> _makeGroup(ShelvesData data, Shelf shelf) async {
     final result = await showPlaque(
       context,
-      ShelfGroup(id: newBookId(), name: ''),
+      ShelfGroup(id: newBookId(), name: '', size: shelf.groups.firstOrNull?.size ?? .5),
       wood: shelf.wood,
       isNew: true,
     );
     if (result is! ShelfGroup || !mounted) return;
     final picked = {..._picked};
     setState(_picked.clear);
-    await _save(data.settled(shelf).grouped(picked, result));
+    await _save(_samePlaques(data.settled(shelf).grouped(picked, result), result.size));
   }
 
   Future<void> _editGroup(ShelvesData data, Shelf shelf, ShelfGroup group) async {
@@ -244,7 +248,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
     if (result == ungroupPlaque) {
       await _save(settled.ungrouped(group.id));
     } else if (result is GroupEdit) {
-      await _save(settled.withGroup(result.group).withGroupBooks(group.id, result.books.toSet()));
+      final edited = settled.withGroup(result.group).withGroupBooks(group.id, result.books.toSet());
+      await _save(_samePlaques(edited, result.group.size));
     }
   }
 
@@ -630,7 +635,7 @@ class _DecorSheet extends StatelessWidget {
         value: shelf.crown,
         onChanged: (v) => onShelf(shelf.copyWith(crown: v)),
       ),
-      SwitchRow(label: 'Показывать на главной', value: shelf.onHome, onChanged: onHome),
+      SwitchRow(label: 'Первой на главной', value: shelf.onHome, onChanged: onHome),
       SwitchRow(
         label: 'Собирать сама: дочитанные',
         value: shelf.rule == ShelfRule.finished,

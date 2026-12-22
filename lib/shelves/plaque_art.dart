@@ -93,13 +93,16 @@ Color plaqueBase(PlaqueStyle style) => switch (style) {
 
 /// Табличка с названием группы книг: латунь, дерево, мел, бумажный ярлык или подсветка.
 class Plaque extends StatelessWidget {
-  const Plaque({super.key, required this.group, this.scale = 1, this.fit, this.limit});
+  const Plaque({super.key, required this.group, this.scale = 1, this.fit, this.limit, this.height});
 
   final ShelfGroup group;
   final double scale;
 
   /// Ширина книг группы: табличка не шире её, надпись переносится ([plaqueSize]).
   final double? fit;
+
+  /// Высота, общая для табличек ряда; `null` — по своей надписи.
+  final double? height;
 
   /// Ширина полки: шире табличка не бывает.
   final double? limit;
@@ -185,7 +188,7 @@ class Plaque extends StatelessWidget {
     return MediaQuery.withNoTextScaling(
       child: Container(
         width: fit == null ? null : size.width,
-        height: size.height,
+        height: height ?? size.height,
         constraints: fit == null ? BoxConstraints(minWidth: 40 * scale * grow) : null,
         padding: EdgeInsets.symmetric(horizontal: _pad(group, scale)),
         decoration: box,

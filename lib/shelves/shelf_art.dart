@@ -139,10 +139,15 @@ class ShelfArt extends StatelessWidget {
   /// Ширина вещи в ряду, как её раскладывает [Row] (в украшении — с рамкой).
   double _slotOf(ShelfThing t, BookLooks? looks) => _widthOf(t, looks) + (editing ? 9 : 0);
 
+  /// Таблички одной полки одинаковой высоты: общий размер — средний по группам.
+  ShelfGroup _even(ShelfGroup g) => shelf.groups.isEmpty
+      ? g
+      : g.copyWith(size: shelf.groups.fold(0.0, (s, x) => s + x.size) / shelf.groups.length);
+
   /// Табличка группы шириной [width] в ряду шириной [rowWidth]: не шире книг группы
   /// (кроме одного длинного слова) и полки.
   Size _plaqueOf(ShelfGroup g, double width, double rowWidth) =>
-      plaqueSize(g, scale, fit: width, limit: rowWidth);
+      plaqueSize(_even(g), scale, fit: width, limit: rowWidth);
 
   /// Предметы чуть крупнее на большой полке.
   static const _decorScale = 1.05;
@@ -216,6 +221,11 @@ class ShelfArt extends StatelessWidget {
       return Stack(
         clipBehavior: Clip.none,
         children: [
+          // На показе украшения висят за книгами и тусклее: обложки и названия всегда
+          // видны целиком. В «Украсить» — поверх, чтобы их можно было взять пальцем.
+          if (!editing)
+            for (final (hang, rect) in placed)
+              _hang(hang, rect, inner, (m) => _moved(hang, rect, m, planks, inner)),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: spacing,
@@ -241,8 +251,9 @@ class ShelfArt extends StatelessWidget {
               if (below > 0) SizedBox(height: math.max(0.0, below - spacing)),
             ],
           ),
-          for (final (hang, rect) in placed)
-            _hang(hang, rect, inner, (m) => _moved(hang, rect, m, planks, inner)),
+          if (editing)
+            for (final (hang, rect) in placed)
+              _hang(hang, rect, inner, (m) => _moved(hang, rect, m, planks, inner)),
           for (final (hang, rect) in placed)
             if (hang.id == selectedHang && _canDrag) ..._handles(hang, rect, inner),
           // Таблички поверх сосулек, гирлянд и снега: их всегда должно быть видно
@@ -264,7 +275,12 @@ class ShelfArt extends StatelessWidget {
 
   Widget _hang(ShelfHang hang, Rect rect, double inner, ShelfHang Function(Offset) moved) {
     final selected = hang.id == selectedHang;
-    final art = HangArt(hang: hang, scale: scale, selected: selected);
+    final art = editing
+        ? HangArt(hang: hang, scale: scale, selected: selected)
+        : Opacity(
+            opacity: .7,
+            child: HangArt(hang: hang, scale: scale, glow: .4),
+          );
     if (onHang == null) {
       return Positioned.fromRect(
         rect: rect,
@@ -407,7 +423,7 @@ class ShelfArt extends StatelessWidget {
     return (
       plaques: plaques,
       top: over == 0 ? 0.0 : over + 6 * scale,
-      bottom: under == 0 ? 0.0 : under - _plank * .55,
+      bottom: under == 0 ? 0.0 : under - _plank,
     );
   }
 
@@ -489,9 +505,9 @@ class ShelfArt extends StatelessWidget {
             dy +
             (group.place == PlaquePlace.over
                 ? layout.top - size.height - 4 * scale
-                : layout.top + _row + _plank * .45),
+                : layout.top + _row),
         height: size.height,
-        child: Center(child: _plaque(group, first, width, rowWidth)),
+        child: Center(child: _plaque(group, first, width, rowWidth, size.height)),
       ),
   ];
 
@@ -509,6 +525,8 @@ class ShelfArt extends StatelessWidget {
         for (final p in plaques)
           if (p.$3.place == place) (p, _plaqueOf(p.$3, p.$2, rowWidth)),
       ];
+      // Таблички ряда одной высоты, даже если у одной надпись в две строки.
+      final height = side.fold(0.0, (h, p) => math.max(h, p.$2.height));
       final lefts = [
         for (final (p, size) in side)
           (p.$1 + p.$2 / 2 - size.width / 2).clamp(0.0, rowWidth - size.width),
@@ -523,14 +541,14 @@ class ShelfArt extends StatelessWidget {
         if (lefts[i] < 0) lefts[i] = 0;
       }
       for (final (i, (p, size)) in side.indexed) {
-        out.add((lefts[i], p, size));
+        out.add((lefts[i], p, Size(size.width, height)));
       }
     }
     return out;
   }
 
-  Widget _plaque(ShelfGroup group, int first, double fit, double limit) {
-    final art = Plaque(group: group, scale: scale, fit: fit, limit: limit);
+  Widget _plaque(ShelfGroup group, int first, double fit, double limit, double height) {
+    final art = Plaque(group: _even(group), scale: scale, fit: fit, limit: limit, height: height);
     if (!editing) return art;
     return LongPressDraggable<_Drag>(
       data: _DragGroup(group.id),

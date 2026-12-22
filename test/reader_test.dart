@@ -11,10 +11,11 @@ import 'package:lumen/screens/book_screen.dart';
 import 'package:lumen/shell/island.dart';
 import 'package:lumen/theme/fading_glass.dart';
 import 'package:lumen/shell/profile_button.dart';
-import 'package:lumen/shell/tabs.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_import/lumen_import.dart';
 import 'package:lumen_storage/lumen_storage.dart';
+
+import 'open_books.dart';
 
 Future<void> _openChapter(WidgetTester tester, String chapter) async {
   final store = MemoryBookStore();
@@ -26,8 +27,7 @@ Future<void> _openChapter(WidgetTester tester, String chapter) async {
   ].join('\n\n');
   await store.save(parsePlainText(text, title: 'Тихая ночь').toBook('b1'));
   await tester.pumpWidget(LumenApp(store: store));
-  await tester.tap(find.bySemanticsLabel(AppTab.library.label));
-  await tester.pumpAndSettle();
+  await openBooks(tester);
   // Книга сразу открывается текстом (впервые — с первой главы); другая глава —
   // через «Главы» в плеере.
   await tester.tap(find.bySemanticsLabel('Тихая ночь'));
@@ -335,8 +335,7 @@ void main() {
       final store = MemoryBookStore();
       await store.save(parsePlainText('Глава 1\n\nРаз.', title: 'Тихая ночь').toBook('b1'));
       await tester.pumpWidget(LumenApp(store: store));
-      await tester.tap(find.bySemanticsLabel(AppTab.library.label));
-      await tester.pumpAndSettle();
+      await openBooks(tester);
       await tester.tap(find.bySemanticsLabel('Тихая ночь'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Слушать').last);

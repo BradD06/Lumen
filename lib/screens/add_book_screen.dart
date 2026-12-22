@@ -94,7 +94,7 @@ class _AddBookScreenState extends State<AddBookScreen> {
 
   void _openLibrary() {
     setState(() => _added = null);
-    TabSwitcher.of(context)(AppTab.library);
+    TabSwitcher.of(context)(AppTab.home);
   }
 
   @override
@@ -283,7 +283,7 @@ class _AddedCard extends StatelessWidget {
             spacing: 10,
             children: [
               Expanded(
-                child: AccentButton(label: 'В библиотеку', onPressed: onOpen),
+                child: AccentButton(label: 'На главную', onPressed: onOpen),
               ),
               Expanded(
                 child: OutlineButton(label: 'Добавить ещё', onPressed: onMore),

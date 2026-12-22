@@ -10,16 +10,17 @@ import '../library/bookcase.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
+import '../narration/prefs.dart';
 import '../shell/app_shell.dart';
-import '../shell/tabs.dart';
 import '../shelves/shelf_screen.dart';
 import '../shelves/shelf_sheets.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'book_screen.dart';
+import 'home_screen.dart' show HomeBody;
 import 'tab_page.dart';
 
-/// Вкладка «Библиотека»: свой стек экранов (список → карточка книги → текст главы),
+/// Вкладка «Главная»: свой стек экранов (главная с библиотекой → полка, текст книги),
 /// чтобы остров оставался внизу.
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
@@ -28,8 +29,8 @@ class LibraryScreen extends StatefulWidget {
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-/// Стек экранов библиотеки: мини-плеер открывает через него играющую книгу.
-final libraryNavigator = GlobalKey<NavigatorState>(debugLabel: 'Библиотека');
+/// Стек экранов главной: мини-плеер открывает через него играющую книгу.
+final libraryNavigator = GlobalKey<NavigatorState>(debugLabel: 'Главная');
 
 /// Открыть в библиотеке книгу на главе `chapter` (нажатие на мини-плеер);
 /// без главы — с места, где остановился (полка на главной).
@@ -38,14 +39,6 @@ void openBookInLibrary(Book book, [int? chapter, BookMode? mode]) {
   if (navigator == null) return;
   navigator.popUntil((route) => route.isFirst);
   navigator.push(bookRoute(book, chapter: chapter, mode: mode));
-}
-
-/// Открыть в библиотеке полку (заголовок «Моей полки» на главной).
-void openShelfInLibrary(String shelfId) {
-  final navigator = libraryNavigator.currentState;
-  if (navigator == null) return;
-  navigator.popUntil((route) => route.isFirst);
-  navigator.push(shelfRoute(shelfId));
 }
 
 /// Переход к полке: экран полки проявляется.
@@ -114,11 +107,20 @@ class _DepthObserver extends NavigatorObserver {
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) => _later();
 }
 
-/// «Поиск» на главной: библиотека открывается с полем поиска в фокусе.
+/// Кружок «Поиск» в шапке: открыть поиск с полем в фокусе.
 final librarySearchRequests = ValueNotifier<int>(0);
 
-/// Что показывает библиотека: разделы и недавние, все книги, авторы, книги автора, дослушанные.
-enum _Section { root, all, authors, author, finished }
+/// Открыта сама главная, а не её раздел: тогда окно показывает шапку с приветствием.
+final homeAtRoot = ValueNotifier<bool>(true);
+
+/// В настройках переключили «Названия полок».
+final shelfTitlesChanges = ValueNotifier<int>(0);
+
+/// Названия над полками на главной; без них полку открывает долгое нажатие.
+bool shelfTitlesOn(Prefs prefs) => prefs.getString('library.shelfTitles') != 'off';
+
+/// Что показывает главная: полки, поиск, все книги, авторы, книги автора, дочитанные.
+enum _Section { root, search, all, authors, author, finished }
 
 class _LibraryList extends StatefulWidget {
   const _LibraryList();
@@ -127,9 +129,8 @@ class _LibraryList extends StatefulWidget {
   State<_LibraryList> createState() => _LibraryListState();
 }
 
-/// Библиотека в стиле Apple Music (Брэд, 02.12.2026): поиск, строки разделов
-/// «Книги · Авторы · Дослушаны» со «›» и сетка «Недавно добавлены». Раздел
-/// открывается на том же месте, сверху «‹ Библиотека» — назад.
+/// Главная вместе с библиотекой (Брэд, 21.12.2026). Раздел («Книги», «Авторы», поиск)
+/// открывается на том же месте, сверху «‹ Главная» — назад.
 class _LibraryListState extends State<_LibraryList> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
@@ -145,7 +146,9 @@ class _LibraryListState extends State<_LibraryList> {
   @override
   void initState() {
     super.initState();
-    librarySearchRequests.addListener(_focusSearch);
+    homeAtRoot.value = true;
+    librarySearchRequests.addListener(_openSearch);
+    shelfTitlesChanges.addListener(_rebuild);
   }
 
   @override
@@ -160,24 +163,31 @@ class _LibraryListState extends State<_LibraryList> {
 
   @override
   void dispose() {
-    librarySearchRequests.removeListener(_focusSearch);
+    librarySearchRequests.removeListener(_openSearch);
+    shelfTitlesChanges.removeListener(_rebuild);
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
   }
 
-  void _focusSearch() {
+  void _rebuild() => setState(() {});
+
+  void _openSearch() {
     if (!mounted) return;
-    setState(() => _section = _Section.root);
+    _search.clear();
+    _open(_Section.search);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFocus.requestFocus();
     });
   }
 
-  void _open(_Section section, [String? author]) => setState(() {
-    _section = section;
-    _author = author;
-  });
+  void _open(_Section section, [String? author]) {
+    setState(() {
+      _section = section;
+      _author = author;
+    });
+    homeAtRoot.value = section == _Section.root;
+  }
 
   /// Дочитанные по месту чтения, поправленные своим статусом книги (Брэд, 16.12.2026).
   Set<String> _withStatus(List<Book> books, Set<String> byPlace) {
@@ -192,7 +202,7 @@ class _LibraryListState extends State<_LibraryList> {
   /// Дочитанные и дослушанные книги (место чтения в конце последней главы).
   Future<Set<String>> _findFinished(List<Book> books) => _library!.store.finishedBooks();
 
-  /// Вид библиотеки (кнопка справа от заголовка); выбор запоминается, сначала — шкаф.
+  /// Вид раздела «Книги» (кнопка справа от заголовка); выбор запоминается.
   LibraryView get _view =>
       LibraryView.parse(NarrationScope.read(context).prefs.getString('library.view'));
 
@@ -201,15 +211,10 @@ class _LibraryListState extends State<_LibraryList> {
     setState(() {});
   }
 
-  /// Названия над полками в шкафу; выключаются в меню вида.
-  bool get _shelfTitles =>
-      NarrationScope.read(context).prefs.getString('library.shelfTitles') != 'off';
-
   Future<void> _pickView(Offset at) async {
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
     final current = _view;
-    final titles = _shelfTitles;
-    final choice = await showMenu<Object>(
+    final choice = await showMenu<LibraryView>(
       context: context,
       color: const Color(0xF2202028),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -230,27 +235,9 @@ class _LibraryListState extends State<_LibraryList> {
               ],
             ),
           ),
-        if (current == LibraryView.bookcase) ...[
-          const PopupMenuDivider(),
-          PopupMenuItem(
-            value: 'titles',
-            child: Row(
-              spacing: 14,
-              children: [
-                SizedBox(width: 18, child: titles ? const LineIcon(Icons24.check, size: 16) : null),
-                const Expanded(child: Text('Названия полок', style: TextStyle(fontSize: 16))),
-              ],
-            ),
-          ),
-        ],
       ],
     );
-    if (!mounted) return;
-    if (choice is LibraryView) _setView(choice);
-    if (choice == 'titles') {
-      NarrationScope.read(context).prefs.setString('library.shelfTitles', titles ? 'off' : 'on');
-      setState(() {});
-    }
+    if (choice != null && mounted) _setView(choice);
   }
 
   void _openShelf(String id) => Navigator.of(context).push(shelfRoute(id));
@@ -267,20 +254,6 @@ class _LibraryListState extends State<_LibraryList> {
       builder: (context, snapshot) {
         final books = snapshot.data;
         if (books == null) return const SizedBox.shrink();
-        if (books.isEmpty) {
-          return TabPage(
-            title: 'Библиотека',
-            children: [
-              EmptyCard(
-                iconPath: AppTab.library.iconPath,
-                title: 'Книг пока нет',
-                text: 'Здесь будут все ваши книги с цветными обложками, поиском по названию и автору.',
-                action: 'Добавить книгу',
-                onAction: () => TabSwitcher.of(context)(AppTab.add),
-              ),
-            ],
-          );
-        }
         if (!identical(_finishedFor, books)) {
           _finishedFor = books;
           _finished = _findFinished(books);
@@ -296,25 +269,71 @@ class _LibraryListState extends State<_LibraryList> {
     );
   }
 
+  /// Главная остаётся под открытым разделом: по «‹ Главная» она на том же месте
+  /// прокрутки, и полки не загружаются заново.
   Widget _page(List<Book> books, Set<String> finished) {
-    final back = _section == _Section.root
-        ? null
-        : () => _open(_section == _Section.author ? _Section.authors : _Section.root);
+    final home = _section == _Section.root;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(
+          offstage: !home,
+          child: TickerMode(enabled: home, child: _home(books, finished)),
+        ),
+        if (!home) _sectionPage(books, finished),
+      ],
+    );
+  }
+
+  Widget _home(List<Book> books, Set<String> finished) => HomeBody(
+    books: books,
+    store: _library!.store,
+    titles: shelfTitlesOn(NarrationScope.read(context).prefs),
+    onOpenShelf: _openShelf,
+    rows: _Rows(
+      rows: [
+        (Icons24.books, 'Книги', books.length, () => _open(_Section.all)),
+        (Icons24.person, 'Авторы', _authorsOf(books).length, () => _open(_Section.authors)),
+        (Icons24.check, 'Дочитаны', finished.length, () => _open(_Section.finished)),
+        (Icons24.newShelf, 'Новая полка', null, _newShelf),
+      ],
+    ),
+  );
+
+  Widget _sectionPage(List<Book> books, Set<String> finished) {
+    void back() => _open(_section == _Section.author ? _Section.authors : _Section.root);
     final authors = _authorsOf(books);
     switch (_section) {
       case _Section.all:
         final sorted = [...books]
           ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
         return TabPage(
+          key: const PageStorageKey('all'),
           title: 'Книги',
-          overline: '‹ Библиотека',
+          overline: '‹ Главная',
           onOverline: back,
-          children: [_BookGrid(books: sorted)],
+          trailing: Builder(
+            builder: (button) => GlassIconButton(
+              icon: _view.icon,
+              label: 'Вид книг: ${_view.label}',
+              onPressed: () {
+                final box = button.findRenderObject()! as RenderBox;
+                _pickView(box.localToGlobal(box.size.bottomRight(Offset.zero)));
+              },
+            ),
+          ),
+          children: [
+            switch (_view) {
+              LibraryView.covers => _BookGrid(books: sorted),
+              LibraryView.list => _BookList(books: sorted),
+            },
+          ],
         );
       case _Section.authors:
         return TabPage(
+          key: const PageStorageKey('authors'),
           title: 'Авторы',
-          overline: '‹ Библиотека',
+          overline: '‹ Главная',
           onOverline: back,
           children: [
             SettingsGroup(
@@ -332,6 +351,7 @@ class _LibraryListState extends State<_LibraryList> {
         );
       case _Section.author:
         return TabPage(
+          key: PageStorageKey('author-$_author'),
           title: _author ?? '',
           overline: '‹ Авторы',
           onOverline: back,
@@ -350,8 +370,9 @@ class _LibraryListState extends State<_LibraryList> {
             if (finished.contains(b.id)) b,
         ];
         return TabPage(
+          key: const PageStorageKey('finished'),
           title: 'Дочитаны',
-          overline: '‹ Библиотека',
+          overline: '‹ Главная',
           onOverline: back,
           children: [
             if (done.isEmpty)
@@ -367,75 +388,31 @@ class _LibraryListState extends State<_LibraryList> {
               _BookGrid(books: done),
           ],
         );
-      case _Section.root:
-        break;
-    }
-    final query = _search.text;
-    final found = _filter(books, query);
-    final recent = [...books]
-      ..sort((a, b) => (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)));
-    final view = _view;
-    final searching = query.trim().isNotEmpty;
-    return TabPage(
-      title: 'Библиотека',
-      // «Новая полка» — рядом с кнопкой вида, в шкафу (Брэд, 15.12.2026).
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 10,
-        children: [
-          if (view == LibraryView.bookcase && !searching)
-            GlassIconButton(icon: Icons24.newShelf, label: 'Новая полка', onPressed: _newShelf),
-          Builder(
-            builder: (button) => GlassIconButton(
-              icon: view.icon,
-              label: 'Вид библиотеки: ${view.label}',
-              onPressed: () {
-                final box = button.findRenderObject()! as RenderBox;
-                _pickView(box.localToGlobal(box.size.bottomRight(Offset.zero)));
-              },
-            ),
-          ),
-        ],
-      ),
-      children: [
-        _SearchField(controller: _search, focus: _searchFocus),
-        if (searching) ...[
-          if (found.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: Text(
-                'Ничего не нашлось',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Graphite.textMuted),
-              ),
-            )
-          else
-            _BookGrid(books: found),
-        ] else
-          switch (view) {
-            LibraryView.bookcase => LibraryBookcase(titles: _shelfTitles, onOpenShelf: _openShelf),
-            LibraryView.covers => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 22,
-              children: [
-                _Rows(
-                  rows: [
-                    (Icons24.books, 'Книги', books.length, () => _open(_Section.all)),
-                    (Icons24.person, 'Авторы', authors.length, () => _open(_Section.authors)),
-                    (Icons24.check, 'Дочитаны', finished.length, () => _open(_Section.finished)),
-                  ],
+      case _Section.search:
+        final found = _filter(books, _search.text);
+        return TabPage(
+          key: const PageStorageKey('search'),
+          title: 'Поиск',
+          overline: '‹ Главная',
+          onOverline: back,
+          children: [
+            _SearchField(controller: _search, focus: _searchFocus),
+            if (found.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Text(
+                  'Ничего не нашлось',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Graphite.textMuted),
                 ),
-                const SectionHeader(title: 'Недавно добавлены'),
-                _BookGrid(books: recent.take(12).toList()),
-              ],
-            ),
-            LibraryView.list => _BookList(
-              books: [...books]
-                ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase())),
-            ),
-          },
-      ],
-    );
+              )
+            else
+              _BookGrid(books: found),
+          ],
+        );
+      case _Section.root:
+        return const SizedBox.shrink();
+    }
   }
 
   static String _authorOf(Book b) {
@@ -468,7 +445,8 @@ class _LibraryListState extends State<_LibraryList> {
 class _Rows extends StatelessWidget {
   const _Rows({required this.rows});
 
-  final List<(String, String, int, VoidCallback)> rows;
+  /// Без числа — действие («Новая полка»).
+  final List<(String, String, int?, VoidCallback)> rows;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -478,24 +456,28 @@ class _Rows extends StatelessWidget {
         for (final (i, (icon, label, count, onTap)) in rows.indexed)
           Semantics(
             button: true,
-            label: '$label, $count',
+            label: count == null ? label : '$label, $count',
             excludeSemantics: true,
             child: InkWell(
               onTap: onTap,
               borderRadius: BorderRadius.circular(10),
               child: Container(
-                height: 52,
+                height: 56,
                 decoration: BoxDecoration(
                   border: i == rows.length - 1
                       ? null
                       : const Border(bottom: BorderSide(color: Graphite.line)),
                 ),
                 child: Row(
-                  spacing: 14,
+                  spacing: 16,
                   children: [
                     LineIcon(icon, size: 22),
                     Expanded(child: Text(label, style: const TextStyle(fontSize: 19))),
-                    Text('$count', style: const TextStyle(fontSize: 15, color: Graphite.textFaint)),
+                    if (count != null)
+                      Text(
+                        '$count',
+                        style: const TextStyle(fontSize: 15, color: Graphite.textFaint),
+                      ),
                     const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
                   ],
                 ),

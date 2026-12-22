@@ -8,6 +8,8 @@ import 'package:lumen/shell/tabs.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 
+import 'open_books.dart';
+
 void main() {
   testWidgets('остров переключает разделы, профиль — кружок в углу', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
@@ -15,15 +17,14 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(const LumenApp());
+    await tester.pumpAndSettle();
     for (final tab in AppTab.values) {
       expect(find.bySemanticsLabel(tab.label), findsOneWidget);
     }
     expect(find.text('Здесь будет «Читаю»'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
-    await tester.pumpAndSettle();
-    expect(find.text('Книг пока нет'), findsOneWidget);
-
+    // Библиотека — часть главной (Брэд, 21.12.2026).
+    expect(find.bySemanticsLabel('Библиотека'), findsNothing);
     // Каталога книг нет: пользователь добавляет свои книги сам (Брэд, 14.12.2026).
     expect(find.bySemanticsLabel('Каталог'), findsNothing);
 
@@ -37,16 +38,17 @@ void main() {
 
   testWidgets('кнопка на главной открывает «Добавить книгу»', (tester) async {
     await tester.pumpWidget(const LumenApp());
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Добавить книгу').first);
     await tester.pumpAndSettle();
     expect(find.text('Выберите файл книги'), findsOneWidget);
   });
 
-  testWidgets('Ctrl+4 открывает «Голоса» (на Mac — ⌘4)', (tester) async {
+  testWidgets('Ctrl+3 открывает «Голоса» (на Mac — ⌘3)', (tester) async {
     await tester.pumpWidget(const LumenApp());
     await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     // Сервер голоса только в настройках (Брэд, 21.12.2026), здесь — ссылка туда.
@@ -69,7 +71,7 @@ void main() {
     await tester.pump(IslandMetrics.move ~/ 2);
     final middle = bubbleX();
     expect(middle, greaterThan(IslandMetrics.centerOf(AppTab.home) + 10));
-    expect(middle, lessThan(IslandMetrics.centerOf(AppTab.voices) - 10));
+    expect(middle, lessThan(IslandMetrics.centerOf(AppTab.voices) - 5));
 
     await tester.pumpAndSettle();
     expect(bubbleX(), closeTo(IslandMetrics.centerOf(AppTab.voices), 0.5));
@@ -103,14 +105,33 @@ void main() {
     expect(x, closeTo(IslandMetrics.centerOf(AppTab.add), 0.5));
   });
 
-  testWidgets('порядок острова: Главная, Добавить, Библиотека, Голоса', (tester) async {
+  testWidgets('порядок острова: Главная, Добавить, Голоса', (tester) async {
     await tester.pumpWidget(const LumenApp());
-    final order = ['Главная', 'Добавить', 'Библиотека', 'Голоса'];
+    final order = ['Главная', 'Добавить', 'Голоса'];
     expect(AppTab.island.map((t) => t.label), order);
     final xs = [for (final label in order) tester.getCenter(find.bySemanticsLabel(label)).dx];
     for (var i = 1; i < xs.length; i++) {
       expect(xs[i], greaterThan(xs[i - 1]));
     }
+  });
+
+  testWidgets('шапка главной: приветствие и цель дня; в разделе её нет', (tester) async {
+    final store = MemoryBookStore();
+    await store.save(const Book(id: 'a', title: 'Мёртвые души', author: 'Гоголь'));
+    await store.addReadingTime(DateTime.now(), 60 * 12);
+    await tester.pumpWidget(LumenApp(store: store));
+    await tester.pumpAndSettle();
+    final ring = find.bySemanticsLabel('Цель дня: 12 из 30 минут');
+    expect(ring, findsOneWidget);
+    await tester.tap(ring);
+    await tester.pumpAndSettle();
+    expect(find.text('12 из 30 мин сегодня'), findsOneWidget);
+    await tester.tapAt(const Offset(400, 20));
+    await tester.pumpAndSettle();
+
+    await openBooks(tester);
+    expect(find.text('‹ Главная'), findsOneWidget);
+    expect(ring.hitTestable(), findsNothing);
   });
 
   test('приветствие и дата по-русски', () {

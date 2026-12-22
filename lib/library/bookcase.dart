@@ -7,12 +7,9 @@ import '../theme/graphite.dart';
 import 'book_actions.dart';
 import 'widgets.dart';
 
-/// Как показывать библиотеку (кнопка справа от заголовка; Брэд, 14.12.2026).
+/// Как показывать раздел «Книги» (кнопка справа от заголовка).
 enum LibraryView {
-  /// Шкаф: все полки одна под другой, внизу книги без полки.
-  bookcase('case', 'Шкаф', Icons24.books),
-
-  /// Обложки: разделы и сетка недавних книг.
+  /// Обложки сеткой.
   covers('books', 'Обложки', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'),
 
   /// Список: строки с маленькой обложкой.
@@ -24,30 +21,29 @@ enum LibraryView {
   final String label;
   final String icon;
 
-  /// Вид, пока читатель ничего не выбирал. Тесты, которые открывают книгу из сетки,
-  /// ставят здесь обложки (test/flutter_test_config.dart).
-  static LibraryView initial = bookcase;
-
-  /// Старое «Полки» открывает шкаф.
-  static LibraryView parse(String? key) => switch (key) {
-    'books' => covers,
-    'list' => list,
-    'case' || 'shelves' => bookcase,
-    _ => initial,
-  };
+  /// Прежний «Шкаф» — теперь сама главная, «Книги» открываются обложками.
+  static LibraryView parse(String? key) => key == list.key ? list : covers;
 }
 
-/// Шкаф библиотеки: каждая полка целиком (все ряды, группы с табличками),
+/// Шкаф на главной: каждая полка целиком (все ряды, группы с табличками),
 /// название над ней ведёт на экран полки; внизу книги, которых нет ни на одной полке.
 /// Нажатие на книгу — та же сцена, что на экране полки.
 class LibraryBookcase extends StatefulWidget {
-  const LibraryBookcase({super.key, required this.onOpenShelf, this.titles = true});
+  const LibraryBookcase({
+    super.key,
+    required this.onOpenShelf,
+    this.titles = true,
+    this.afterFirst,
+  });
 
   final ValueChanged<String> onOpenShelf;
 
   /// Названия над полками; без них шкаф идёт сплошь, а полку открывает долгое
   /// нажатие на неё (Брэд, 14.12.2026).
   final bool titles;
+
+  /// Что стоит после первой своей полки («Читаю»); пустое место занимать не должно.
+  final Widget? afterFirst;
 
   @override
   State<LibraryBookcase> createState() => _LibraryBookcaseState();
@@ -99,7 +95,7 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
             shelf.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.3),
           ),
         ),
         Text('$count', style: const TextStyle(fontSize: 15, color: Graphite.textFaint)),
@@ -135,7 +131,7 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
+      spacing: 16,
       children: [
         real
             ? Semantics(
@@ -158,12 +154,26 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
   Widget build(BuildContext context) => ShelvesBuilder(
     builder: (context, data) {
       final rest = loose(data);
+      // Первой — полка с «Первой на главной», остальные в своём порядке.
+      final shelves = [
+        ...data.shelves.where((s) => s.onHome),
+        ...data.shelves.where((s) => !s.onHome),
+      ];
+      final all = [
+        for (final (i, shelf) in shelves.indexed) ...[
+          _shelf(data, shelf, real: true),
+          if (i == 0) ?widget.afterFirst,
+        ],
+        if (shelves.isEmpty) ?widget.afterFirst,
+        if (rest.items.isNotEmpty) _shelf(data, rest, real: false),
+      ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: widget.titles ? 34 : 22,
         children: [
-          for (final shelf in data.shelves) _shelf(data, shelf, real: true),
-          if (rest.items.isNotEmpty) _shelf(data, rest, real: false),
+          for (final part in all)
+            identical(part, widget.afterFirst)
+                ? part
+                : Padding(padding: const EdgeInsets.only(bottom: 32), child: part),
           if (data.books.isEmpty && data.shelves.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 24),

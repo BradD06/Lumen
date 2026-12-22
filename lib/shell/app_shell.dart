@@ -2,9 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../library/widgets.dart';
 import '../screens/add_book_screen.dart';
-import '../screens/home_screen.dart';
+import '../screens/home_screen.dart' show HomeHeader;
 import '../screens/library_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/voices_screen.dart';
@@ -16,7 +15,7 @@ import 'mini_player.dart';
 import 'profile_button.dart';
 import 'tabs.dart';
 
-/// Корень окна: четыре раздела и плавающий остров внизу.
+/// Корень окна: три раздела и плавающий остров внизу.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -27,8 +26,11 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   AppTab _tab = AppTab.home;
 
-  /// В библиотеке открыта книга или глава: тогда в углу «Назад», а не профиль.
+  /// На главной открыта книга или глава: тогда в углу «Назад», а не профиль.
   final _bookOpen = ValueNotifier<bool>(false);
+
+  /// Видна шапка главной: открыта сама главная, а не её раздел и не книга.
+  bool get _homeHeader => _tab == AppTab.home && homeAtRoot.value && !_bookOpen.value;
 
   @override
   void dispose() {
@@ -51,7 +53,7 @@ class _AppShellState extends State<AppShell> {
     final top = MediaQuery.paddingOf(context).top + TabPage.windowBar;
     return CallbackShortcuts(
       bindings: {
-        // ⌘1…⌘4 — разделы острова, ⌘, — профиль.
+        // ⌘1…⌘3 — разделы острова, ⌘, — профиль.
         for (final tab in AppTab.values) _cmd(tab.key): () => _select(tab),
         _cmd(LogicalKeyboardKey.keyO): () => _select(AppTab.add),
       },
@@ -68,9 +70,8 @@ class _AppShellState extends State<AppShell> {
                     child: IndexedStack(
                       index: _tab.index,
                       children: const [
-                        HomeScreen(),
-                        AddBookScreen(),
                         LibraryScreen(),
+                        AddBookScreen(),
                         VoicesScreen(),
                         SettingsScreen(),
                       ],
@@ -83,11 +84,19 @@ class _AppShellState extends State<AppShell> {
                     left: 0,
                     right: 0,
                     top: 0,
-                    height: top + ProfileButton.top + ProfileButton.size / 2 + 30,
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: _bookOpen,
-                      builder: (context, bookOpen, glass) =>
-                          Visibility(visible: !(bookOpen && _tab == AppTab.library), child: glass!),
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([_bookOpen, homeAtRoot]),
+                      builder: (context, glass) => Visibility(
+                        visible: !(_bookOpen.value && _tab == AppTab.home),
+                        // Под приветствием стекло плотное на всю высоту строки.
+                        child: SizedBox(
+                          height:
+                              top +
+                              ProfileButton.top +
+                              (_homeHeader ? ProfileButton.size + 24 : ProfileButton.size / 2 + 30),
+                          child: glass,
+                        ),
+                      ),
                       child: const FadingGlass(fadeEdge: AxisDirection.down),
                     ),
                   ),
@@ -99,7 +108,7 @@ class _AppShellState extends State<AppShell> {
                     child: ValueListenableBuilder<bool>(
                       valueListenable: _bookOpen,
                       builder: (context, bookOpen, button) {
-                        final hidden = bookOpen && _tab == AppTab.library;
+                        final hidden = bookOpen && _tab == AppTab.home;
                         return IgnorePointer(
                           ignoring: hidden,
                           child: ExcludeSemantics(
@@ -118,30 +127,31 @@ class _AppShellState extends State<AppShell> {
                       ),
                     ),
                   ),
-                  // Поиск — кружок справа вверху главной, как в Apple Music: открывает
-                  // поиск в библиотеке.
-                  // Кружок есть всегда (прячется вне главной), чтобы остров не
-                  // перестраивался при смене раздела.
+                  // Шапка главной: приветствие, цель дня и поиск. В разделах главной
+                  // («Книги», «Авторы», поиск) и в открытой книге её нет.
+                  // Она есть всегда (прячется), чтобы остров не перестраивался.
                   Positioned(
+                    left: ProfileButton.left + ProfileButton.size + 12,
                     right: ProfileButton.left,
                     top: top + ProfileButton.top,
-                    child: IgnorePointer(
-                      ignoring: _tab != AppTab.home,
-                      child: ExcludeSemantics(
-                        excluding: _tab != AppTab.home,
-                        child: AnimatedOpacity(
-                          opacity: _tab == AppTab.home ? 1 : 0,
-                          duration: const Duration(milliseconds: 160),
-                          child: GlassIconButton(
-                            icon: Icons24.search,
-                            label: 'Поиск',
-                            onPressed: () {
-                              _select(AppTab.library);
-                              librarySearchRequests.value++;
-                            },
+                    height: ProfileButton.size,
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([_bookOpen, homeAtRoot]),
+                      builder: (context, header) {
+                        final hidden = !_homeHeader;
+                        return IgnorePointer(
+                          ignoring: hidden,
+                          child: ExcludeSemantics(
+                            excluding: hidden,
+                            child: AnimatedOpacity(
+                              opacity: hidden ? 0 : 1,
+                              duration: const Duration(milliseconds: 160),
+                              child: header,
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
+                      child: HomeHeader(onSearch: () => librarySearchRequests.value++),
                     ),
                   ),
                   // Мини-плеер над островом, пока книга играет, на любой ширине окна
@@ -153,7 +163,7 @@ class _AppShellState extends State<AppShell> {
                     child: ValueListenableBuilder<bool>(
                       valueListenable: _bookOpen,
                       builder: (context, bookOpen, player) {
-                        final hidden = bookOpen && _tab == AppTab.library;
+                        final hidden = bookOpen && _tab == AppTab.home;
                         return IgnorePointer(
                           ignoring: hidden,
                           child: ExcludeSemantics(
@@ -178,7 +188,7 @@ class _AppShellState extends State<AppShell> {
                     child: ValueListenableBuilder<bool>(
                       valueListenable: _bookOpen,
                       builder: (context, bookOpen, island) {
-                        final hidden = bookOpen && _tab == AppTab.library;
+                        final hidden = bookOpen && _tab == AppTab.home;
                         return IgnorePointer(
                           ignoring: hidden,
                           child: ExcludeSemantics(
@@ -223,7 +233,7 @@ double islandClearance(BuildContext context) =>
     islandBottom(context) + IslandMetrics.height + IslandMetrics.lift;
 
 /// Даёт экранам переключить раздел (например, «Добавить книгу» с главной)
-/// и сказать окну, что в библиотеке открыта книга.
+/// и сказать окну, что на главной открыта книга.
 class TabSwitcher extends InheritedWidget {
   const TabSwitcher({
     super.key,
@@ -234,7 +244,7 @@ class TabSwitcher extends InheritedWidget {
 
   final ValueChanged<AppTab> select;
 
-  /// `true`, пока в библиотеке открыта карточка книги или текст главы.
+  /// `true`, пока на главной открыта карточка книги или текст главы.
   final ValueNotifier<bool> bookOpen;
 
   static ValueChanged<AppTab> of(BuildContext context) =>

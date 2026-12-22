@@ -4,13 +4,14 @@ import 'package:lumen/app.dart';
 import 'package:lumen/library/book_cover.dart';
 import 'package:lumen/library/chapter_content.dart';
 import 'package:lumen/library/library_scope.dart';
-import 'package:lumen/shell/tabs.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_import/lumen_import.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 
+import 'open_books.dart';
+
 void main() {
-  testWidgets('добавленная книга видна в библиотеке и сразу открывается текстом', (tester) async {
+  testWidgets('добавленная книга видна в «Книгах» и сразу открывается текстом', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -23,8 +24,7 @@ void main() {
     await store.save(book);
 
     await tester.pumpWidget(LumenApp(store: store));
-    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
-    await tester.pumpAndSettle();
+    await openBooks(tester);
     expect(find.text('Тихая ночь'), findsWidgets);
 
     // Списка глав нет: сразу текст первой главы.
@@ -45,7 +45,7 @@ void main() {
     expect(find.textContaining('Наступило утро.'), findsOneWidget);
   });
 
-  testWidgets('строки разделов сразу под поиском, даже с «чёлкой» iPhone', (tester) async {
+  testWidgets('найденные книги сразу под поиском, даже с «чёлкой» iPhone', (tester) async {
     tester.view.physicalSize = const Size(1179, 2556);
     tester.view.devicePixelRatio = 3;
     tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
@@ -55,13 +55,14 @@ void main() {
     final store = MemoryBookStore();
     await store.save(const Book(id: 'a', title: 'Мёртвые души', author: 'Гоголь'));
     await tester.pumpWidget(LumenApp(store: store));
-    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Поиск'));
     await tester.pumpAndSettle();
 
     final search = tester.getRect(find.byType(TextField));
-    final rows = tester.getRect(find.text('Книги').last);
-    // Поле 46 pt, текст в нём по центру: от текста до строк разделов — обычный зазор.
-    expect(rows.top - search.bottom, lessThan(50));
+    final cover = tester.getRect(find.byType(BookCover).last);
+    // Поле 46 pt, текст в нём по центру: от текста до обложек — обычный зазор.
+    expect(cover.top - search.bottom, lessThan(50));
   });
 
   testWidgets('поиск по названию и автору', (tester) async {
@@ -69,7 +70,8 @@ void main() {
     await store.save(const Book(id: 'a', title: 'Мёртвые души', author: 'Гоголь'));
     await store.save(const Book(id: 'b', title: 'Капитанская дочка', author: 'Пушкин'));
     await tester.pumpWidget(LumenApp(store: store));
-    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Поиск'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'мертвые');
@@ -142,8 +144,7 @@ void main() {
     await store.addReadingTime(day, 600, bookId: 'b1', listening: true);
 
     await tester.pumpWidget(LumenApp(store: store));
-    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
-    await tester.pumpAndSettle();
+    await openBooks(tester);
     await tester.tap(find.bySemanticsLabel('Тихая ночь'));
     await tester.pumpAndSettle();
     for (final label in ['Читать', 'Слушать', 'Изменить книгу', 'На полку…', 'Статистика книги']) {
@@ -178,9 +179,8 @@ void main() {
     final store = MemoryBookStore();
     await store.save(parsePlainText('Глава 1\n\nРаз.', title: 'Тихая ночь').toBook('b1'));
     await tester.pumpWidget(LumenApp(store: store));
-    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel(RegExp('^Вид библиотеки')));
+    await openBooks(tester);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Вид книг')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Список').last);
     await tester.pumpAndSettle();

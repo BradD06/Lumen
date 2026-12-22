@@ -7,7 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import '../library/book_cover.dart';
 import '../library/book_actions.dart';
 import '../library/book_infos.dart';
+import '../library/bookcase.dart';
 import '../library/library_scope.dart';
+import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
@@ -15,77 +17,68 @@ import '../shelves/shelf_art.dart';
 import '../shelves/shelves_data.dart';
 import '../theme/graphite.dart';
 import 'book_screen.dart' show BookMode;
-import 'library_screen.dart' show openBookInLibrary, openShelfInLibrary;
+import 'library_screen.dart' show openBookInLibrary;
 import 'tab_page.dart';
 
-/// Главная в стиле Apple Music (Брэд, 02.12.2026): крупный заголовок, карточка
-/// «Продолжить» и полка недавно добавленных книг со стрелкой «›».
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+/// Главная (Брэд, 21.12.2026: вместе с библиотекой): «Продолжить», свои полки и «Читаю»,
+/// книги без полки, внизу «Книги», «Авторы», «Дочитаны» и «Новая полка». Приветствие,
+/// цель дня и поиск — в шапке ([HomeHeader]).
+class HomeBody extends StatelessWidget {
+  const HomeBody({
+    super.key,
+    required this.books,
+    required this.store,
+    required this.titles,
+    required this.onOpenShelf,
+    required this.rows,
+  });
+
+  final List<Book> books;
+  final BookStore store;
+
+  /// Названия над полками.
+  final bool titles;
+  final ValueChanged<String> onOpenShelf;
+  final Widget rows;
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  Library? _library;
-  Stream<List<Book>>? _books;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final library = LibraryScope.of(context);
-    if (library != _library) {
-      _library = library;
-      _books = library.store.watchBooks();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<Book>>(
-      stream: _books,
-      builder: (context, snapshot) {
-        final books = snapshot.data ?? const <Book>[];
-        return TabPage(
-          // Как в Apple Music: просто «Главная», поиск — кружок справа вверху
-          // (Брэд, 02.12.2026).
-          title: 'Главная',
+  Widget build(BuildContext context) => TabPage(
+    title: 'Главная',
+    showTitle: false,
+    children: [
+      if (books.isEmpty)
+        EmptyCard(
+          iconPath: Icons24.books,
+          title: 'Здесь будет «Читаю»',
+          text: 'Добавьте книгу, и с главной можно будет продолжить читать или слушать с того же места.',
+          action: 'Добавить книгу',
+          onAction: () => TabSwitcher.of(context)(AppTab.add),
+        )
+      else
+        // Каждый блок сам держит отступ 32 под собой: пустой не оставляет дыры.
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (books.isEmpty)
-              EmptyCard(
-                iconPath: AppTab.library.iconPath,
-                title: 'Здесь будет «Читаю»',
-                text: 'Добавьте книгу, и с главной можно будет продолжить читать или слушать с того же места.',
-                action: 'Добавить книгу',
-                onAction: () => TabSwitcher.of(context)(AppTab.add),
-              )
-            else ...[
-              _ContinueCard(books: books, store: _library!.store),
-              _GoalCard(store: _library!.store),
-              const _HomeShelf(),
-              _StartedShelf(books: books, store: _library!.store),
-              _BooksShelf(title: 'Недавно добавлены', id: 'home-recent', books: _recent(books)),
-            ],
+            _ContinueCard(books: books, store: store),
+            LibraryBookcase(
+              titles: titles,
+              onOpenShelf: onOpenShelf,
+              afterFirst: _StartedShelf(books: books, store: store, title: titles),
+            ),
+            rows,
           ],
-        );
-      },
-    );
-  }
-
-  static List<Book> _recent(List<Book> books) {
-    final sorted = [...books]
-      ..sort((a, b) => (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)));
-    return sorted.take(12).toList();
-  }
+        ),
+    ],
+  );
 }
 
 /// Полка «Читаю»: начатые и не дочитанные книги (читаемые и слушаемые).
 class _StartedShelf extends StatefulWidget {
-  const _StartedShelf({required this.books, required this.store});
+  const _StartedShelf({required this.books, required this.store, required this.title});
 
   final List<Book> books;
   final BookStore store;
+  final bool title;
 
   @override
   State<_StartedShelf> createState() => _StartedShelfState();
@@ -133,15 +126,17 @@ class _StartedShelfState extends State<_StartedShelf> {
       builder: (context, snapshot) {
         final books = snapshot.data ?? const <Book>[];
         if (books.isEmpty) return const SizedBox.shrink();
-        return _BooksShelf(title: 'Читаю', id: 'home-reading', books: books);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 32),
+          child: _ReadingShelf(books: books, title: widget.title),
+        );
       },
     );
   }
 }
 
-/// Открыть книгу из главной: раздел «Библиотека», книга с места чтения.
+/// Открыть книгу из главной с места чтения.
 void _openBook(BuildContext context, Book book, [int? chapter, BookMode? mode]) {
-  TabSwitcher.of(context)(AppTab.library);
   openBookInLibrary(book, chapter, mode);
 }
 
@@ -286,32 +281,49 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 700;
+    final buttons = Row(
+      spacing: 8,
+      children: [
+        for (final (i, button) in [
+          AccentButton(label: playing ? 'Пауза' : 'Слушать', onPressed: onPlay ?? onTap),
+          QuietButton(label: 'Читать', onPressed: onRead),
+        ].indexed)
+          wide ? button : Expanded(flex: i == 0 ? 3 : 2, child: button),
+      ],
+    );
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 3,
       children: [
         Text(
-          overline.toUpperCase(),
+          overline,
           style: const TextStyle(
-            fontSize: 12,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
             color: Graphite.textMuted,
           ),
         ),
+        const SizedBox(height: 8),
         Text(
           book.title,
-          maxLines: 2,
+          maxLines: 3,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: wide ? 24 : 17, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            fontSize: wide ? 32 : 24,
+            height: 1.15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -.4,
+          ),
         ),
-        Text(
-          detail,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
-        ),
-        const SizedBox(height: 6),
+        if (book.author case final author?) ...[
+          const SizedBox(height: 8),
+          Text(
+            author,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, color: Graphite.textMuted),
+          ),
+        ],
+        const SizedBox(height: 16),
         ClipRRect(
           borderRadius: BorderRadius.circular(2),
           child: LinearProgressIndicator(
@@ -321,56 +333,153 @@ class _Card extends StatelessWidget {
             backgroundColor: Graphite.track,
           ),
         ),
-        // Пара кнопок, как «Play / Shuffle» в Apple Music: читать страницами или слушать.
-        SizedBox(height: wide ? 14 : 10),
-        Row(
-          spacing: 10,
-          children: [
-            if (wide) ...[
-              AccentButton(label: 'Читать', onPressed: onRead),
-              QuietButton(label: playing ? 'Пауза' : 'Слушать', onPressed: onPlay ?? onTap),
-            ] else ...[
-              Expanded(
-                child: AccentButton(label: 'Читать', onPressed: onRead),
-              ),
-              Expanded(
-                child: QuietButton(
-                  label: playing ? 'Пауза' : 'Слушать',
-                  onPressed: onPlay ?? onTap,
-                ),
-              ),
-            ],
-          ],
+        const SizedBox(height: 8),
+        Text(
+          detail,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
         ),
+        if (wide) ...[const SizedBox(height: 24), buttons],
       ],
     );
-    return Semantics(
+    final card = Semantics(
       container: true,
       label: '$overline: ${book.title}',
       child: Material(
         color: Graphite.glassFill,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(24),
           side: const BorderSide(color: Graphite.hairlineBorder),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: EdgeInsets.all(wide ? 20 : 14),
-            child: Row(
-              spacing: wide ? 22 : 14,
+            padding: EdgeInsets.all(wide ? 24 : 16),
+            child: Column(
+              spacing: 16,
               children: [
-                SizedBox(
-                  width: wide ? 120 : 64,
-                  child: BookCover(book: book, radius: 10, titleSize: wide ? 14 : 9),
+                Row(
+                  spacing: wide ? 32 : 16,
+                  children: [
+                    SizedBox(
+                      width: wide ? 200 : 136,
+                      child: BookCover(book: book, radius: 12, titleSize: wide ? 21 : 15),
+                    ),
+                    Expanded(child: info),
+                  ],
                 ),
-                Expanded(child: info),
+                if (!wide) buttons,
               ],
             ),
           ),
         ),
       ),
+    );
+    return Padding(padding: const EdgeInsets.only(bottom: 32), child: card);
+  }
+}
+
+/// Шапка главной справа от профиля: приветствие с датой, кольцо цели дня и поиск.
+class HomeHeader extends StatefulWidget {
+  const HomeHeader({super.key, required this.onSearch});
+
+  final VoidCallback onSearch;
+
+  @override
+  State<HomeHeader> createState() => _HomeHeaderState();
+}
+
+class _HomeHeaderState extends State<HomeHeader> {
+  BookStore? _store;
+  Future<ReadingDays>? _days;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Минуты идут, пока книга играет или листается, а приветствие меняется со временем дня.
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() => _days = _store?.readingDays());
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final store = LibraryScope.of(context).store;
+    if (store != _store) {
+      _store = store;
+      _days = store.readingDays();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _openGoal() => showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    backgroundColor: Graphite.background,
+    constraints: const BoxConstraints(maxWidth: 520),
+    builder: (_) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+        child: _GoalCard(store: _store!),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    return Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: MediaQuery.withClampedTextScaling(
+            // Строка высотой с кружок профиля: крупный шрифт системы из неё не вылезает.
+            maxScaleFactor: 1,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    greeting(now),
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      height: 1.15,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -.5,
+                    ),
+                  ),
+                ),
+                Text(
+                  russianDate(now),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, height: 1.3, color: Graphite.textMuted),
+                ),
+              ],
+            ),
+          ),
+        ),
+        FutureBuilder<ReadingDays>(
+          future: _days,
+          builder: (context, snapshot) => _GoalRing(
+            minutes: (snapshot.data ?? ReadingDays.empty).minutesOn(now),
+            onTap: _openGoal,
+          ),
+        ),
+        GlassIconButton(icon: Icons24.search, label: 'Поиск', onPressed: widget.onSearch),
+      ],
     );
   }
 }
@@ -399,6 +508,54 @@ String russianDate(DateTime t) {
     'декабря',
   ];
   return '${days[t.weekday - 1]}, ${t.day} ${months[t.month - 1]}';
+}
+
+/// Цель дня в шапке: маленькое кольцо с минутами, нажатие — неделя и дни подряд.
+class _GoalRing extends StatelessWidget {
+  const _GoalRing({required this.minutes, required this.onTap});
+
+  final int minutes;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Цель дня',
+    child: Semantics(
+      button: true,
+      label: 'Цель дня: $minutes из ${_GoalCard.goalMinutes} минут',
+      excludeSemantics: true,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: 44,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CircularProgressIndicator(
+                  value: (minutes / _GoalCard.goalMinutes).clamp(0.0, 1.0),
+                  strokeWidth: 3,
+                  strokeCap: StrokeCap.round,
+                  color: Graphite.amber,
+                  backgroundColor: Graphite.track,
+                ),
+                Center(
+                  child: MediaQuery.withNoTextScaling(
+                    child: Text(
+                      '$minutes',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Цель дня (30 минут чтения или слушания): янтарное кольцо, дни подряд и неделя точками.
@@ -540,73 +697,20 @@ class _GoalCardState extends State<_GoalCard> {
   );
 }
 
-/// «Моя полка» на главной: полка с «Показывать на главной», иначе первая.
-class _HomeShelf extends StatelessWidget {
-  const _HomeShelf();
+/// «Читаю» полкой (Брэд, 15.12.2026): полки нет в базе, она только для показа, как
+/// «Без полки» в шкафу; один ряд, того же размера, что остальные полки.
+class _ReadingShelf extends StatelessWidget {
+  const _ReadingShelf({required this.books, required this.title});
 
-  @override
-  Widget build(BuildContext context) => ShelvesBuilder(
-    builder: (context, data) {
-      if (data.shelves.isEmpty) return const SizedBox.shrink();
-      final shelf = data.shelves.firstWhere((s) => s.onHome, orElse: () => data.shelves.first);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
-        children: [
-          SectionHeader(
-            title: shelf.name,
-            onTap: () {
-              TabSwitcher.of(context)(AppTab.library);
-              openShelfInLibrary(shelf.id);
-            },
-          ),
-          _shelfPreview(context, shelf, data.thingsOf(shelf), data.finished),
-        ],
-      );
-    },
-  );
-}
-
-/// Полка на главной в том же виде, что в библиотеке: дерево, корешки. Своя полка — всеми
-/// рядами (Брэд, 21.12.2026: был виден только первый), «Читаю» и «Недавно добавлены» —
-/// одним ([maxRows]).
-/// Без подложки и рамки вокруг (Брэд, 17.12.2026): полка стоит прямо на фоне, как в шкафу.
-Widget _shelfPreview(
-  BuildContext context,
-  Shelf shelf,
-  List<ShelfThing> things,
-  Set<String> finished, {
-  int? maxRows,
-}) => ShelfArt(
-  shelf: shelf,
-  things: things,
-  finished: finished,
-  // Тот же размер, что в шкафу библиотеки (Брэд, 15.12.2026).
-  scale: ShelfArt.sizeFor(context),
-  maxRows: maxRows,
-  onBook: (book, rect) => _bookStage(
-    context,
-    book,
-    rect,
-    front: things.firstWhere((t) => t.book?.id == book.id).item.front,
-  ),
-);
-
-/// «Читаю» и «Недавно добавлены» полками (Брэд, 15.12.2026): полки нет в базе,
-/// она только для показа, как «Без полки» в шкафу.
-class _BooksShelf extends StatelessWidget {
-  const _BooksShelf({required this.title, required this.id, required this.books});
-
-  final String title;
-  final String id;
   final List<Book> books;
+  final bool title;
 
   @override
   Widget build(BuildContext context) => ShelvesBuilder(
     builder: (context, data) {
       final shelf = Shelf(
-        id: id,
-        name: title,
+        id: 'home-reading',
+        name: 'Читаю',
         crown: false,
         items: [for (final b in books) ShelfItem.book(b.id)],
       );
@@ -616,10 +720,17 @@ class _BooksShelf extends StatelessWidget {
       ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
+        spacing: 16,
         children: [
-          SectionHeader(title: title, onTap: () => TabSwitcher.of(context)(AppTab.library)),
-          _shelfPreview(context, shelf, things, data.finished, maxRows: 1),
+          if (title) const SectionHeader(title: 'Читаю'),
+          ShelfArt(
+            shelf: shelf,
+            things: things,
+            finished: data.finished,
+            scale: ShelfArt.sizeFor(context),
+            maxRows: 1,
+            onBook: (book, rect) => _bookStage(context, book, rect, front: false),
+          ),
         ],
       );
     },

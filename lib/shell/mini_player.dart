@@ -37,7 +37,7 @@ class MiniPlayer extends StatelessWidget {
     final s = n.state;
     final chapter = book.chapters[n.chapterIndex];
     void open() {
-      TabSwitcher.of(context)(AppTab.library);
+      TabSwitcher.of(context)(AppTab.home);
       openBookInLibrary(book, n.chapterIndex);
     }
 

@@ -65,13 +65,22 @@ double _depth(ShelfHang h, double scale) {
 
 /// Украшение на краю доски. Гирлянды мерцают, снег падает — если [animate].
 class HangArt extends StatefulWidget {
-  const HangArt({super.key, required this.hang, required this.scale, this.selected = false});
+  const HangArt({
+    super.key,
+    required this.hang,
+    required this.scale,
+    this.selected = false,
+    this.glow = 1,
+  });
 
   final ShelfHang hang;
   final double scale;
 
   /// Его сейчас настраивают: обведено.
   final bool selected;
+
+  /// Сила света гирлянд и звезды: на показе полки приглушена, чтобы не спорить с обложками.
+  final double glow;
 
   /// Тесты выключают мерцание и снег: иначе экран никогда не успокоится.
   static bool animate = true;
@@ -126,6 +135,7 @@ class _HangArtState extends State<HangArt> with SingleTickerProviderStateMixin {
             scale: widget.scale,
             time: clock == null || reduce ? null : clock,
             selected: widget.selected,
+            glow: widget.glow,
             box: box.biggest,
           ),
         ),
@@ -136,8 +146,16 @@ class _HangArtState extends State<HangArt> with SingleTickerProviderStateMixin {
 
 /// Рисует одно украшение в его прямоугольнике ([hangRect]); свет и снежинки — ниже него.
 class HangPainter extends CustomPainter {
-  HangPainter({required this.hang, required this.scale, this.time, this.selected = false, this.box})
-    : super(repaint: time);
+  HangPainter({
+    required this.hang,
+    required this.scale,
+    this.time,
+    this.selected = false,
+    this.box,
+    this.glow = 1,
+  }) : super(repaint: time);
+
+  final double glow;
 
   /// Размер, где рисуется (для нажатия по самому украшению).
   final Size? box;
@@ -220,8 +238,8 @@ class HangPainter extends CustomPainter {
         ..blendMode = BlendMode.screen
         ..shader = RadialGradient(
           colors: [
-            glowColor.withValues(alpha: .17),
-            glowColor.withValues(alpha: .08),
+            glowColor.withValues(alpha: .17 * glow),
+            glowColor.withValues(alpha: .08 * glow),
             glowColor.withValues(alpha: 0),
           ],
           stops: const [0, .55, 1],
@@ -252,7 +270,7 @@ class HangPainter extends CustomPainter {
           ..blendMode = BlendMode.screen
           ..shader = RadialGradient(
             colors: [
-              color.withValues(alpha: .5 * bright),
+              color.withValues(alpha: .5 * bright * glow),
               color.withValues(alpha: 0),
             ],
           ).createShader(Rect.fromCircle(center: bulb, radius: 20 * scale)),
@@ -501,7 +519,7 @@ class HangPainter extends CustomPainter {
         ..blendMode = BlendMode.screen
         ..shader = RadialGradient(
           colors: [
-            color.withValues(alpha: .4 * bright),
+            color.withValues(alpha: .4 * bright * glow),
             color.withValues(alpha: 0),
           ],
         ).createShader(Rect.fromCircle(center: c, radius: 40 * scale)),
@@ -540,6 +558,7 @@ class HangPainter extends CustomPainter {
   bool shouldRepaint(HangPainter old) =>
       old.hang != hang ||
       old.scale != scale ||
+      old.glow != glow ||
       old.selected != selected ||
       old.time != time ||
       old.box != box;

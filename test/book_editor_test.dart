@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/app.dart';
 import 'package:lumen/library/book_editor.dart';
-import 'package:lumen/shell/tabs.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_import/lumen_import.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'open_books.dart';
 
 void main() {
   final editorList = find
@@ -30,8 +31,7 @@ void main() {
 
   Future<void> openEditor(WidgetTester tester, MemoryBookStore store) async {
     await tester.pumpWidget(LumenApp(store: store));
-    await tester.tap(find.bySemanticsLabel(AppTab.library.label));
-    await tester.pumpAndSettle();
+    await openBooks(tester);
     await tester.longPress(find.bySemanticsLabel('Тихая ночь').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Изменить книгу'));
