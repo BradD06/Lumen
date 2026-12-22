@@ -54,7 +54,9 @@ class MiniPlayer extends StatelessWidget {
       valueListenable: n.live,
       builder: (context, live, _) => _Bar(value: text.progressAt(live.offset)),
     );
-    final subtitle = s.waiting?.title ?? chapter.title;
+    final subtitle = n.preparing(book.id)
+        ? 'Готовлю книгу к прослушиванию'
+        : s.waiting?.title ?? chapter.title;
     final body = SizedBox(
       height: height,
       child: Stack(
