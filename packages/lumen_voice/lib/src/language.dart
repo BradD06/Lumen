@@ -128,14 +128,16 @@ const _stopwords = {
   'nl': {'de', 'het', 'een', 'en', 'van', 'niet', 'ik', 'dat', 'is', 'zijn', 'met', 'op'},
 };
 
-/// Языки, которые читает голос сервера (Qwen3-TTS). Остальные книги читает системный голос.
+/// Языки, которые читает голос сервера. Остальные книги читает системный голос.
 abstract final class VoiceLanguages {
+  /// Их читает Qwen3-TTS, то есть любой сервер. Что он умеет сверх того (украинский), сервер
+  /// говорит сам: `VoiceServer.languages`.
   static const supported = {'ru', 'en', 'de', 'fr', 'es', 'it', 'pt', 'zh', 'ja', 'ko'};
 
   /// Язык книги по силам голосу сервера; неизвестный язык считается русским.
-  static bool supports(String? language) {
+  static bool supports(String? language, [Set<String> known = supported]) {
     if (language == null || language.length < 2) return true;
-    return supported.contains(language.substring(0, 2).toLowerCase());
+    return known.contains(language.substring(0, 2).toLowerCase());
   }
 
   /// Код для запроса к серверу: две буквы или `null`.

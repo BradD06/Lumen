@@ -82,6 +82,11 @@ final class VoiceServer {
   static const speakTimeout = Duration(minutes: 15);
   static const requestTimeout = Duration(seconds: 20);
 
+  /// Языки, которые читает этот сервер. Новый сервер называет их вместе с голосами ([voices]):
+  /// к языкам Qwen добавляется украинский. Старый сервер или ещё не спрашивали — только языки Qwen.
+  Set<String> get languages => _languages;
+  var _languages = VoiceLanguages.supported;
+
   Future<List<VoiceInfo>> voices() async {
     final response = await _send(() => _client.get(link.voices, headers: _headers), requestTimeout);
     final Object? json;
@@ -89,6 +94,10 @@ final class VoiceServer {
       json = jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
       return const [];
+    }
+    if (json case {'languages': final List<Object?> known}) {
+      final codes = known.whereType<String>().toSet();
+      if (codes.isNotEmpty) _languages = codes;
     }
     final list = json is Map ? json['voices'] : null;
     if (list is! List) return const [];

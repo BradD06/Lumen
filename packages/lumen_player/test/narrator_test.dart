@@ -210,6 +210,24 @@ void main() {
       n.dispose();
     });
 
+    test('сервер назвал украинский — глава переходит от системного голоса к нему', () async {
+      final client = MockClient((request) async {
+        if (request.url.path == '/v1/voices') {
+          return http.Response('{"voices": [], "languages": ["ru", "uk"]}', 200);
+        }
+        return http.Response.bytes([1], 200);
+      });
+      final server = voice(client);
+      final n = narrator(FakeSpeech(), FakePlayer())
+        ..setServer(server)
+        ..load(NarrationText(id: 'uk/0', text: 'Її ім’я було Марія. Він її любив і чекав.'));
+      expect(n.state.engine, VoiceEngine.system);
+      await server.server.voices();
+      n.setServer(server);
+      expect(n.state.engine, VoiceEngine.server);
+      n.dispose();
+    });
+
     test('между абзацами пауза абзаца', () async {
       final client = MockClient((request) async {
         final text = (jsonDecode(request.body) as Map)['text'] as String;

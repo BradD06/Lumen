@@ -43,8 +43,8 @@ final class NarrationText {
   /// Язык текста («ru», «en»…), `null` — не понять.
   late final String? language = SpeechText.language(sentences);
 
-  /// Голос сервера знает этот язык; иначе читает системный голос.
-  bool get serverVoiceSupports => VoiceLanguages.supports(language);
+  /// Сервер [server] знает этот язык; иначе читает системный голос.
+  bool readableBy(VoiceServer server) => VoiceLanguages.supports(language, server.languages);
 
   /// Части для голоса сервера: всегда целые абзацы, ради цельной интонации (Брэд, 17.12.2026:
   /// сначала качество, скорость потом). Чтение с середины абзаца начинается с нужного слова
