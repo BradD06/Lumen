@@ -154,7 +154,10 @@ final class Narrator {
   TextRange? _systemWord;
   Timer? _ticker;
 
-  bool get _wantServer => _server != null && (_text?.serverVoiceSupports ?? false);
+  bool get _wantServer {
+    final server = _server?.server;
+    return server != null && (_text?.readableBy(server) ?? false);
+  }
 
   /// Части, которыми сейчас читается глава.
   List<SpeechPart> get parts => _parts;
@@ -178,6 +181,10 @@ final class Narrator {
       // Диктор научился играть ещё одного героя — тоже: дальнейшие реплики уже в его манере.
       if (old.voice != voice.voice || old.book != voice.book || old.cast != voice.cast) {
         _queue?.invalidate();
+      }
+      // Сервер ответил и назвал свои языки: украинскую главу теперь читает он, а не системный голос.
+      if (_text != null && _wantServer != (_state.engine == VoiceEngine.server)) {
+        _relayout(_state.offset);
       }
       return;
     }

@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lumen_voice/lumen_voice.dart';
 import 'package:test/test.dart';
 
@@ -41,10 +45,27 @@ void main() {
     expect(VoiceLanguages.code('?'), isNull);
   });
 
-  test('текст на незнакомом языке читает системный голос', () {
+  test('украинский читает сервер, который его назвал, а старый сервер — нет', () async {
     final ukrainian = NarrationText(id: 'b/0', text: 'Ще не вмерла України і слава, і воля.');
+    final russian = NarrationText(id: 'b/1', text: 'Привет, как дела?');
     expect(ukrainian.language, 'uk');
-    expect(ukrainian.serverVoiceSupports, isFalse);
-    expect(NarrationText(id: 'b/1', text: 'Привет, как дела?').serverVoiceSupports, isTrue);
+
+    VoiceServer server(Map<String, Object> answer) => VoiceServer(
+      ServerLink.parse('https://voice.example/#key=k')!,
+      client: MockClient((_) async => http.Response(jsonEncode(answer), 200)),
+    );
+    final old = server({'voices': <Object>[]});
+    await old.voices();
+    expect(ukrainian.readableBy(old), isFalse);
+    expect(russian.readableBy(old), isTrue);
+
+    final fresh = server({
+      'voices': <Object>[],
+      'languages': ['ru', 'en', 'uk'],
+    });
+    expect(ukrainian.readableBy(fresh), isFalse, reason: 'сервер ещё не ответил');
+    await fresh.voices();
+    expect(ukrainian.readableBy(fresh), isTrue);
+    expect(russian.readableBy(fresh), isTrue);
   });
 }

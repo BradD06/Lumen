@@ -633,9 +633,21 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _toNotify.remove(bookId);
   }
 
+  /// Украинскую книгу читает другой голос сервера, героев он играть не умеет: готовить их незачем,
+  /// «Слушать» начинает сразу.
+  static bool _plainVoice(Book book) {
+    for (final chapter in book.chapters) {
+      final text = chapter.text;
+      if (text.trim().length < 200) continue; // титул, посвящение
+      return detectLanguage(text.length > 4000 ? text.substring(0, 4000) : text) == 'uk';
+    }
+    return false;
+  }
+
   void _watchFor(Book book) {
     final server = _server;
     if (server == null || _systemOnly || _noCast.contains(_castKey(book.id))) return;
+    if (_plainVoice(book)) return;
     final old = _castWatches[book.id];
     if (old != null && old.voice == _voiceId && identical(old.server, server)) return;
     _forget(book.id);

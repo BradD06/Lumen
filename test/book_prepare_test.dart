@@ -88,6 +88,23 @@ void main() {
     n.dispose();
   });
 
+  testWidgets('украинскую книгу героями не готовят: её читает другой голос', (tester) async {
+    final f = fake();
+    final n = controller(f.server);
+    final ukrainian = Book(
+      id: 'uk1',
+      title: 'Тіні забутих предків',
+      chapters: [
+        Chapter(title: '1', text: 'Іван був дев’ятнадцятою дитиною в гуцульській родині. ' * 5),
+      ],
+    );
+    await n.prepareBook(ukrainian);
+    await tester.pump();
+    expect(n.preparing('uk1'), isFalse);
+    expect(f.asked, isEmpty);
+    n.dispose();
+  });
+
   testWidgets('пауза, пока книга готовится: голос сам не начнёт', (tester) async {
     final f = fake();
     final n = controller(f.server)
