@@ -154,6 +154,8 @@ final class BookCast {
 /// Знакомит сервер с героями одной книги (для диктора [voice]) и следит, как идут дела. Текст книги уходит на
 /// сервер один раз (или ещё раз, если сервер его потерял); пока сервер работает, состояние
 /// спрашивается каждые [every]. [onChange] — новое состояние (новый голос героя, готово).
+/// Сервер не ответил — [onError]; после [maxErrors] неудач подряд (или ошибки, которая сама
+/// не пройдёт) вопросы прекращаются: иначе они без конца будили бы арендованную видеокарту.
 final class CastWatch {
   CastWatch({
     required this.server,
@@ -162,6 +164,8 @@ final class CastWatch {
     required this.chapters,
     this.author,
     required this.onChange,
+    this.onError,
+    this.retryFailed = true,
     this.voice,
     this.every = const Duration(seconds: 20),
   });
@@ -179,9 +183,20 @@ final class CastWatch {
   /// Текст глав по порядку; спрашивается, только когда его надо отправить.
   final List<String> Function() chapters;
   final void Function(BookCast cast) onChange;
+
+  /// Сервер не ответил; `last` — больше не спрашиваем.
+  final void Function(VoiceError error, {required bool last})? onError;
+
+  /// Прошлая попытка не вышла: попробовать ещё раз. `false` — уже пробовали, хватит.
+  final bool retryFailed;
   final Duration every;
 
+  /// Сколько неудач подряд терпим: с паузой в шесть [every] это около десяти минут,
+  /// удалённый сервер успевает проснуться.
+  static const maxErrors = 5;
+
   BookCast? _cast;
+  var _errors = 0;
   Timer? _timer;
   bool _stopped = false;
   bool _sent = false;
@@ -203,7 +218,7 @@ final class CastWatch {
       cast = await server.bookCast(book, voice: voice);
       if (_stopped) return;
       final resend = cast == null || cast.state == CastState.needText;
-      final again = cast?.state == CastState.failed && !_sent;
+      final again = cast?.state == CastState.failed && !_sent && retryFailed;
       if (resend || again) {
         _sent = true;
         cast = await server.startCast(
@@ -215,9 +230,14 @@ final class CastWatch {
           again: again,
         );
       }
-    } on VoiceError {
-      // Старый сервер без героев (404 на отправку) или нет связи: читает диктор, спросим позже.
+      _errors = 0;
+    } on VoiceError catch (error) {
+      if (_stopped) return;
+      // Старый сервер без героев (404 на отправку) или нет связи: читает просто диктор.
       cast = null;
+      final last = !error.isTemporary || ++_errors >= maxErrors;
+      if (last) stop();
+      onError?.call(error, last: last);
     }
     if (_stopped) return;
     if (cast != null) {

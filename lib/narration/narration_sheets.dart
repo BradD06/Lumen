@@ -218,7 +218,7 @@ class _CastList extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: Text(switch (cast?.state) {
-            null => 'Сервер ещё не знакомился с героями этой книги.',
+            null => 'Сервер познакомится с героями один раз, когда нажмёте «Слушать».',
             CastState.reading || CastState.needText =>
               cast!.step.isEmpty ? 'Сервер читает книгу и ищет героев.' : '${cast.step}.',
             CastState.voicing =>
@@ -230,6 +230,7 @@ class _CastList extends StatelessWidget {
                   : 'Играть героев выключено на сервере: реплики звучат как раньше.',
           }, style: note),
         ),
+        if (cast?.state == CastState.failed) _row(title: 'Попробовать снова', onTap: n.retryCast),
         for (final c in cast?.characters ?? const <CastCharacter>[])
           _row(
             title: c.name,

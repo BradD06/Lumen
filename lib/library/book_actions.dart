@@ -53,9 +53,7 @@ Future<void> showBookActions(
   bool fromSpine = false,
   VoidCallback? onClosed,
 }) async {
-  // Первое открытие книги: сервер знакомится с героями, пока не готово — слушать нельзя.
   final n = NarrationScope.read(context);
-  unawaited(n.prepareBook(book));
   final choice = await showBookStage(
     context,
     book: book,
@@ -65,8 +63,7 @@ Future<void> showBookActions(
     bottom: bookBottomActions,
     state: StageState(
       changes: n,
-      enabled: (id) => id != bookActionListen.$1 || !n.preparing(book.id),
-      status: (_) => n.preparing(book.id) ? PreparingBar(cast: n.castOf(book.id)!) : null,
+      status: (_) => n.preparing(book.id) ? PreparingBar(cast: n.castOf(book.id)) : null,
     ),
   );
   onClosed?.call();
@@ -85,6 +82,8 @@ Future<bool> runBookAction(
     case 'read':
       open(BookMode.read);
     case 'listen':
+      // Героев книги готовят отсюда, а не при открытии окна (Брэд, 22.12.2026).
+      unawaited(NarrationScope.read(context).prepareBook(book));
       open(BookMode.listen);
     case 'look':
       await showBookEditor(context, book);

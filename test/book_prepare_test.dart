@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lumen/narration/narration_controller.dart';
+import 'package:lumen/narration/prefs.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_player/lumen_player.dart';
 import 'package:lumen_voice/lumen_voice.dart';
@@ -15,53 +17,129 @@ void main() {
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
 
-  testWidgets('первое открытие: книга готовится, слушать нельзя; готово — можно', (tester) async {
-    var sent = 0;
+  const book = Book(
+    id: 'b1',
+    title: 'Душа Демона',
+    chapters: [Chapter(title: 'Глава 1', text: '— Храм? — спросил Крас.')],
+  );
+
+  /// Сервер, который ещё не знает книгу; [state] — что он скажет, когда её получит.
+  ({VoiceServer server, List<String> asked, void Function(String) state}) fake({int? fail}) {
+    final asked = <String>[];
     var state = 'voicing';
     final server = VoiceServer(
       ServerLink.parse('https://voice.example.ts.net/#key=k')!,
       client: MockClient((request) async {
-        if (request.url.path != '/v1/books/b1/cast') return json({'error': 'нет'}, 404);
-        if (request.method == 'POST') {
-          sent++;
-          return json({'book': 'b1', 'state': 'reading', 'progress': 0.1}, 202);
+        asked.add(request.method);
+        if (fail != null) return json({'error': 'нет'}, fail);
+        if (request.method == 'GET' && !asked.contains('POST') && state == 'voicing') {
+          return json({'error': 'не знакомы'}, 404);
         }
-        if (sent == 0) return json({'error': 'не знакомы'}, 404);
         return json({
           'book': 'b1',
           'state': state,
           'progress': state == 'ready' ? 1 : 0.5,
           'step': 'Диктор учится играть: Крас (2 из 8)',
+          'version': state == 'ready' ? 'v1' : '',
         });
       }),
     );
-    final n = NarrationController(player: _NoPlayer(), speech: _NoSpeech());
-    n.debugUseServer(server, voice: 'h');
-    const book = Book(
-      id: 'b1',
-      title: 'Душа Демона',
-      chapters: [Chapter(title: 'Глава 1', text: '— Храм? — спросил Крас.')],
-    );
+    return (server: server, asked: asked, state: (value) => state = value);
+  }
 
-    await n.prepareBook(book);
-    await tester.pump();
-    expect(sent, 1, reason: 'незнакомая книга уходит на сервер один раз');
-    expect(n.preparing('b1'), isTrue);
-    expect(n.castOf('b1')!.progress, .1);
+  NarrationController controller(VoiceServer server, [Prefs? prefs]) =>
+      NarrationController(player: _NoPlayer(), speech: _LongSpeech(), prefs: prefs)
+        ..debugUseServer(server, voice: 'h');
 
-    await tester.pump(const Duration(seconds: 21));
-    expect(n.preparing('b1'), isTrue);
-    expect(n.castOf('b1')!.step, contains('Крас'));
-
-    // Книгу открыли в плеере, пока готовится: голос не начинает.
+  testWidgets('герои готовятся только после «Слушать», готово — голос начинает сам', (
+    tester,
+  ) async {
+    final f = fake();
+    final n = controller(f.server);
     n.open(book, 0);
+    await tester.pump(const Duration(seconds: 30));
+    expect(f.asked, isEmpty, reason: 'открыли книгу — сервер не трогаем');
+
     n.play();
+    expect(n.preparing('b1'), isTrue);
+    await tester.pump();
+    expect(f.asked, ['GET', 'POST']);
+    expect(n.castOf('b1')!.step, contains('Крас'));
     expect(n.state.playing, isFalse);
 
-    state = 'ready';
+    f.state('ready');
     await tester.pump(const Duration(seconds: 21));
     expect(n.preparing('b1'), isFalse);
-    expect(sent, 1);
+    expect(n.state.playing, isTrue);
+    expect(f.asked.where((m) => m == 'POST'), hasLength(1));
+    n.dispose();
+  });
+
+  testWidgets('«Слушать» в окне книги готовит её, но сам голос не начинает', (tester) async {
+    final f = fake();
+    final n = controller(f.server);
+    await n.prepareBook(book);
+    await tester.pump();
+    expect(n.preparing('b1'), isTrue);
+    f.state('ready');
+    await tester.pump(const Duration(seconds: 21));
+    expect(n.preparing('b1'), isFalse);
+    expect(n.state.playing, isFalse);
+    n.dispose();
+  });
+
+  testWidgets('пауза, пока книга готовится: голос сам не начнёт', (tester) async {
+    final f = fake();
+    final n = controller(f.server)
+      ..open(book, 0)
+      ..play();
+    await tester.pump();
+    n.pause();
+    f.state('ready');
+    await tester.pump(const Duration(seconds: 21));
+    expect(n.preparing('b1'), isFalse);
+    expect(n.state.playing, isFalse);
+    n.dispose();
+  });
+
+  testWidgets('не вышло — второй раз сама не готовится, голос начинает сразу', (tester) async {
+    final prefs = MemoryPrefs();
+    final f = fake();
+    final first = controller(f.server, prefs)
+      ..open(book, 0)
+      ..play();
+    await tester.pump();
+    f.state('failed');
+    await tester.pump(const Duration(seconds: 21));
+    expect(first.state.playing, isTrue);
+    first.dispose();
+
+    final again = fake()..state('failed');
+    final n = controller(again.server, prefs)
+      ..open(book, 0)
+      ..play();
+    expect(n.state.playing, isTrue, reason: 'ответа сервера не ждём');
+    await tester.pump(const Duration(minutes: 5));
+    expect(again.asked, ['GET'], reason: 'спросили один раз, заново не готовим');
+
+    n.retryCast();
+    await tester.pump();
+    expect(again.asked, ['GET', 'GET', 'POST']);
+    n.dispose();
+  });
+
+  testWidgets('сервер спит: вопросы о героях прекращаются, голос ждёт сервер сам', (tester) async {
+    final f = fake(fail: 503);
+    final n = controller(f.server)
+      ..open(book, 0)
+      ..play();
+    await tester.pump();
+    expect(n.preparing('b1'), isFalse);
+    expect(n.state.playing, isTrue);
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(minutes: 2));
+    }
+    expect(f.asked, hasLength(CastWatch.maxErrors));
     n.dispose();
   });
 }
@@ -78,14 +156,20 @@ final class _NoPlayer implements PhrasePlayer {
   Future<void> stop() async {}
 }
 
-final class _NoSpeech implements SystemSpeech {
+/// Читает, пока не остановят.
+final class _LongSpeech implements SystemSpeech {
+  var _speaking = Completer<bool>();
+
   @override
   Future<bool> speak(
     String text, {
     String? language,
     double speed = 1,
     void Function(int start, int end)? onWord,
-  }) async => false;
+  }) => _speaking.future;
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async {
+    if (!_speaking.isCompleted) _speaking.complete(false);
+    _speaking = Completer<bool>();
+  }
 }

@@ -567,17 +567,20 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       musicTrack: n.track.index,
       sleepTimer: n.sleep.remaining ?? (n.sleep.endOfChapter ? Duration.zero : null),
       fallingAsleep: n.fallingAsleep,
-      notice: narrated ? _noticeOf(n) : null,
-      heroes: narrated ? castSummary(n.cast) : null,
+      notice: _preparingNotice(n) ?? (narrated ? _noticeOf(n) : null),
+      heroes: castSummary(n.castOf(widget.book.id)),
     );
   }
 
+  /// Герои книги готовятся: виден и до первой фразы, сразу после «Слушать».
+  String? _preparingNotice(NarrationController n) {
+    if (!n.preparing(widget.book.id)) return null;
+    final cast = n.castOf(widget.book.id);
+    const text = 'Книга готовится к прослушиванию';
+    return cast == null ? text : '$text · ${(cast.progress * 100).round()}%';
+  }
+
   static String? _noticeOf(NarrationController n) {
-    final book = n.book;
-    if (book != null && n.preparing(book.id)) {
-      final cast = n.castOf(book.id)!;
-      return 'Книга готовится к прослушиванию · ${(cast.progress * 100).round()}%';
-    }
     final waiting = n.state.waiting;
     if (waiting != null) return '${waiting.title} · жду';
     final fallback = n.state.fallback;

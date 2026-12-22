@@ -45,16 +45,13 @@ Future<String?> showBookStage(
   );
 }
 
-/// Что меняется на сцене, пока она открыта: какие кнопки недоступны и что написать
-/// над ними (книга готовится к прослушиванию — полоса прогресса).
+/// Что меняется на сцене, пока она открыта: что написать над кнопками
+/// (книга готовится к прослушиванию — полоса прогресса).
 final class StageState {
-  const StageState({required this.changes, required this.enabled, required this.status});
+  const StageState({required this.changes, required this.status});
 
   /// Сообщает, что пора перерисовать кнопки.
   final Listenable changes;
-
-  /// Можно ли нажать кнопку с этим id.
-  final bool Function(String id) enabled;
 
   /// Строка над кнопками; `null` — нет.
   final Widget? Function(BuildContext context) status;
@@ -226,11 +223,7 @@ class _BookStage extends StatelessWidget {
             children: [
               for (final (i, a) in actions.take(2).indexed)
                 Expanded(
-                  child: _BigButton(
-                    action: a,
-                    primary: i == 0,
-                    enabled: state?.enabled(a.$1) ?? true,
-                  ),
+                  child: _BigButton(action: a, primary: i == 0),
                 ),
             ],
           ),
@@ -264,24 +257,21 @@ class _BookStage extends StatelessWidget {
 }
 
 class _BigButton extends StatelessWidget {
-  const _BigButton({required this.action, required this.primary, this.enabled = true});
+  const _BigButton({required this.action, required this.primary});
 
   final StageAction action;
   final bool primary;
-
-  /// Недоступна (книга ещё готовится): бледная и не нажимается.
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final (id, label, icon) = action;
     final fg = primary ? Graphite.onAccent : Graphite.text;
-    final button = Material(
+    return Material(
       color: primary ? Graphite.accent : Graphite.glassFillStrong,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: enabled ? () => Navigator.of(context).pop(id) : null,
+        onTap: () => Navigator.of(context).pop(id),
         child: SizedBox(
           height: 50,
           child: Row(
@@ -298,7 +288,6 @@ class _BigButton extends StatelessWidget {
         ),
       ),
     );
-    return enabled ? button : Opacity(opacity: .38, child: button);
   }
 }
 
