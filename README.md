@@ -83,7 +83,7 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 ### 🪟 Design «Графит»
 - A dark graphite look on every platform: a flat dark-grey background, glass panels, black, grey and white only, with amber just for the spoken word and progress. Book covers and pictures stay in full color.
 - Big bold titles and paired white / grey buttons, in the manner of Apple Music.
-- A floating glass island at the bottom with three sections: Home (with your whole library), Add, Voices (⌘1…⌘3, Ctrl on Windows). The profile is a round glass button in the top-left corner; inside a book the island hides and a back button takes its place.
+- A floating glass island at the bottom with three sections: Home (with your whole library), Add, Voices (⌘1…⌘3, Ctrl on Windows). The profile is a round button in the top-left corner with your avatar: your own photo, your Google photo or your initial; inside a book the island hides and a back button takes its place.
 - Details: [docs/DESIGN.md](docs/DESIGN.md) (in Russian).
 
 <p align="center">

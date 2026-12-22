@@ -30,6 +30,7 @@ final class _Device {
   final int Function() clock;
 
   Future<SyncReport> sync() => LibrarySync(
+    pictureSettings: const {'avatar'},
     store: store,
     remote: remote,
     settings: settings,
@@ -61,6 +62,8 @@ Book _book(String id, String title) => Book(
 );
 
 void main() {
+  _avatar();
+
   late Directory dir;
   late MemoryRemote remote;
   late int now;
@@ -304,5 +307,22 @@ void main() {
     now += 1000;
     await mac.sync();
     expect(await mac.store.watchWorlds().first, isEmpty);
+  });
+}
+
+void _avatar() {
+  test('аватарка: настройка приходит вместе с картинкой', () async {
+    final dir = Directory.systemTemp.createTempSync('lumen-avatar');
+    addTearDown(() => dir.delete(recursive: true));
+    final remote = MemoryRemote();
+    final mac = _Device('mac', remote, dir, clock: () => 1000);
+    final phone = _Device('phone', remote, dir, clock: () => 2000);
+    final pic = await mac.store.savePicture([1, 2, 3]);
+    mac.settings.values['avatar'] = pic;
+    await mac.sync();
+    expect(remote.files.keys, contains(LibrarySync.pictureFile(pic)));
+    await phone.sync();
+    expect(phone.settings.values['avatar'], pic);
+    expect(await phone.store.readPicture(pic), [1, 2, 3]);
   });
 }

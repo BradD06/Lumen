@@ -9,20 +9,24 @@ import 'package:http/http.dart' as http;
 import 'drive_remote.dart';
 import 'sync_remote.dart';
 
-/// Кто вошёл: id аккаунта Google, почта и имя.
+/// Кто вошёл: id аккаунта Google, почта, имя и ссылка на фото.
 final class CloudUser {
-  const CloudUser({required this.id, this.email, this.name});
+  const CloudUser({required this.id, this.email, this.name, this.photo});
 
   final String id;
   final String? email;
   final String? name;
 
-  Map<String, Object?> toJson() => {'id': id, 'email': ?email, 'name': ?name};
+  /// Ссылка на фото аккаунта.
+  final String? photo;
+
+  Map<String, Object?> toJson() => {'id': id, 'email': ?email, 'name': ?name, 'photo': ?photo};
 
   factory CloudUser.fromJson(Map<String, Object?> json) => CloudUser(
     id: json['id'] as String,
     email: json['email'] as String?,
     name: json['name'] as String?,
+    photo: json['photo'] as String?,
   );
 }
 
@@ -143,8 +147,30 @@ final class GoogleDesktopAuth {
     if (_access != null && DateTime.now().isBefore(_expires)) return _access!;
     final refresh = _refresh;
     if (refresh == null) throw const SyncRemoteException('Не выполнен вход', signedOut: true);
-    await _token({'refresh_token': refresh, 'grant_type': 'refresh_token'});
+    final json = await _token({'refresh_token': refresh, 'grant_type': 'refresh_token'});
+    await _refreshUser(json['id_token'] as String?);
     return _access!;
+  }
+
+  /// С новым токеном Google обычно присылает и свежие имя с фото: так фото появляется
+  /// у тех, кто вошёл до аватарок, и обновляется, если его сменили.
+  Future<void> _refreshUser(String? idToken) async {
+    final old = user;
+    if (idToken == null || old == null || _refresh == null) return;
+    final CloudUser fresh;
+    try {
+      fresh = _userOf(idToken);
+    } on Object {
+      return;
+    }
+    if (fresh.id != old.id || fresh.photo == null || fresh.photo == old.photo) return;
+    final next = user = CloudUser(
+      id: old.id,
+      email: fresh.email ?? old.email,
+      name: fresh.name ?? old.name,
+      photo: fresh.photo,
+    );
+    await vault.write(jsonEncode({'refresh': _refresh, 'user': next.toJson()}));
   }
 
   Future<void> signOut() async {
@@ -199,6 +225,7 @@ final class GoogleDesktopAuth {
       id: payload['sub'] as String? ?? 'google',
       email: payload['email'] as String?,
       name: payload['name'] as String?,
+      photo: payload['picture'] as String?,
     );
   }
 

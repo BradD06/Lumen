@@ -55,6 +55,7 @@ final class LibrarySync {
     required this.settings,
     required this.deviceId,
     required this.baseFile,
+    this.pictureSettings = const {},
     int Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
 
@@ -67,6 +68,9 @@ final class LibrarySync {
 
   /// Состояние после прошлой синхронизации; у каждого аккаунта свой файл.
   final File baseFile;
+
+  /// Настройки, в которых лежит имя картинки (аватарка): картинка ходит вместе с ними.
+  final Set<String> pictureSettings;
   final int Function() _clock;
 
   static const stateFile = 'state.gz';
@@ -111,7 +115,7 @@ final class LibrarySync {
           ? BookInfo.fromJson(value.value! as Map).pictures
           : key.startsWith('shelf/')
           ? shelfFromJson(key.substring(6), value.value! as Map).pictures
-          : const <String>{};
+          : _settingPictures(key, value.value);
       for (final pic in pictures) {
         final name = pictureFile(pic);
         if (files.contains(name)) continue;
@@ -419,6 +423,11 @@ final class LibrarySync {
     final prefs = <String, Object>{};
     for (final MapEntry(:key, :value) in merged.records.entries) {
       if (key.startsWith('pref/') && changed(key) && value.value != null) {
+        for (final pic in _settingPictures(key, value.value)) {
+          if (store.picturePath(pic) != null || !files.contains(pictureFile(pic))) continue;
+          final bytes = await remote.read(pictureFile(pic));
+          if (bytes != null) await store.savePicture(bytes, extension: pic.split('.').last);
+        }
         prefs[key.substring(5)] = value.value!;
       }
     }
@@ -428,6 +437,14 @@ final class LibrarySync {
     }
     return (books: books, changes: changes);
   }
+
+  Set<String> _settingPictures(String key, Object? value) =>
+      key.startsWith('pref/') &&
+          pictureSettings.contains(key.substring(5)) &&
+          value is String &&
+          isPictureName(value)
+      ? {value}
+      : const {};
 
   /// Файл картинки вида книги в облаке.
   static String pictureFile(String name) => 'pic-$name';

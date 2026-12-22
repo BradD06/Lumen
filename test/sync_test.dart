@@ -28,6 +28,9 @@ final class _FakeAccount implements CloudAccount {
   String? get unavailableReason => ready ? null : 'Скоро';
 
   @override
+  CloudUser? get user => null;
+
+  @override
   Future<CloudUser?> restore() async => null;
 
   @override

@@ -4,13 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import 'library/library_scope.dart';
 import 'narration/narration_controller.dart';
 import 'narration/narration_scope.dart';
+import 'profile/avatar.dart';
+import 'profile/avatar_controller.dart' show PhotoFetcher;
 import 'shell/app_shell.dart';
 import 'sync/sync_controller.dart';
 import 'sync/sync_scope.dart';
 import 'theme/graphite.dart';
 
 class LumenApp extends StatelessWidget {
-  const LumenApp({super.key, this.store, this.narration, this.sync});
+  const LumenApp({super.key, this.store, this.narration, this.sync, this.photoFetcher});
 
   /// Библиотека книг; `null` — в памяти (тесты).
   final BookStore? store;
@@ -21,6 +23,9 @@ class LumenApp extends StatelessWidget {
   /// Синхронизация устройств; `null` — без неё (тесты).
   final SyncController? sync;
 
+  /// Чем качать фото профиля Google; `null` — из сети.
+  final PhotoFetcher? photoFetcher;
+
   @override
   Widget build(BuildContext context) {
     return LibraryScope(
@@ -29,11 +34,14 @@ class LumenApp extends StatelessWidget {
         controller: narration,
         child: SyncScope(
           controller: sync,
-          child: MaterialApp(
-            title: 'Lumen',
-            debugShowCheckedModeBanner: false,
-            theme: Graphite.theme(),
-            home: const AppShell(),
+          child: AvatarScope(
+            fetch: photoFetcher,
+            child: MaterialApp(
+              title: 'Lumen',
+              debugShowCheckedModeBanner: false,
+              theme: Graphite.theme(),
+              home: const AppShell(),
+            ),
           ),
         ),
       ),

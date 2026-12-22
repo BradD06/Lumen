@@ -2,13 +2,18 @@ import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/library_scope.dart';
+import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
+import '../profile/avatar.dart';
+import '../profile/avatar_sheet.dart';
 import '../reader/narration_controls.dart' show NarrationView;
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
+import '../sync/sync_controller.dart';
 import '../sync/sync_scope.dart';
 import '../sync/sync_sheet.dart';
 import 'library_screen.dart' show shelfTitlesChanges, shelfTitlesOn;
+import '../theme/graphite.dart';
 import 'server_card.dart';
 import 'tab_page.dart';
 
@@ -43,8 +48,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     void voices() => TabSwitcher.of(context)(AppTab.voices);
     final sync = SyncScope.of(context);
     return TabPage(
-      title: 'Профиль и настройки',
+      title: _ProfileHeader.untitled,
+      showTitle: false,
       children: [
+        const _ProfileHeader(),
         StreamBuilder<List<Book>>(
           stream: _books,
           builder: (context, snapshot) => Row(
@@ -112,6 +119,97 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SettingsRow(label: 'О приложении', value: SettingsScreen.version, last: true),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// Верх профиля (Брэд, 21.12.2026): большое фото с кнопкой-камерой, имя и облако.
+/// Нажатие на фото — «Фото профиля».
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader();
+
+  static const untitled = 'Профиль и настройки';
+  static const _camera = 'M4 8h4l1.5-2h5L16 8h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6';
+
+  static String _cloud(SyncController sync) {
+    if (!sync.signedIn) {
+      return sync.phase == SyncPhase.failed ? 'Нужно войти ещё раз' : 'Вход не выполнен';
+    }
+    final state = switch (sync.phase) {
+      SyncPhase.syncing => 'синхронизирую…',
+      SyncPhase.offline => 'нет связи',
+      SyncPhase.failed => 'ошибка синхронизации',
+      _ => 'синхронизация включена',
+    };
+    return '${sync.provider?.title ?? ''} · $state';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final avatar = AvatarScope.of(context);
+    final sync = SyncScope.of(context);
+    final photo = avatar.photo;
+    final user = avatar.user;
+    return Column(
+      children: [
+        Tooltip(
+          message: 'Изменить фото',
+          excludeFromSemantics: true,
+          child: Semantics(
+            button: true,
+            label: 'Изменить фото',
+            child: FocusRing(
+              radius: 52,
+              onActivate: () => showAvatarSheet(context),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => showAvatarSheet(context),
+                child: ExcludeSemantics(
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      AvatarCircle(
+                        size: 104,
+                        photo: photo == null ? null : MemoryImage(photo),
+                        letter: avatar.letter,
+                      ),
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Graphite.accent,
+                            border: Border.all(
+                              color: Graphite.background,
+                              width: 3,
+                              strokeAlign: BorderSide.strokeAlignOutside,
+                            ),
+                          ),
+                          child: const LineIcon(_camera, size: 18, color: Graphite.onAccent),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          user?.name ?? user?.email ?? untitled,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 24, height: 1.2, fontWeight: FontWeight.w700),
+        ),
+        if (sync != null) ...[
+          const SizedBox(height: 2),
+          Text(_cloud(sync), style: const TextStyle(fontSize: 14, color: Graphite.textMuted)),
+        ],
       ],
     );
   }

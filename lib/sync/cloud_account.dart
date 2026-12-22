@@ -39,6 +39,9 @@ abstract interface class CloudAccount {
   /// Вход с прошлого раза, без окон; `null` — не входили.
   Future<CloudUser?> restore();
 
+  /// Кто вошёл сейчас: имя и фото могут обновиться при работе с облаком.
+  CloudUser? get user;
+
   /// Войти (открывает окно или браузер).
   Future<CloudUser> signIn();
   Future<void> signOut();
@@ -110,7 +113,14 @@ final class GoogleAccount implements CloudAccount {
   );
 
   static CloudUser _userOf(GoogleSignInAccount a) =>
-      CloudUser(id: a.id, email: a.email, name: a.displayName);
+      CloudUser(id: a.id, email: a.email, name: a.displayName, photo: a.photoUrl);
+
+  @override
+  CloudUser? get user {
+    if (_desktop) return available ? _desktopAuth.user : null;
+    final account = _account;
+    return account == null ? null : _userOf(account);
+  }
 
   @override
   Future<CloudUser?> restore() async {
@@ -182,6 +192,9 @@ final class AppleAccount implements CloudAccount {
     if (!(Platform.isIOS || Platform.isMacOS)) return 'iCloud есть только на Mac, iPhone и iPad';
     return 'Вход с Apple ID ещё не готов в этой версии';
   }
+
+  @override
+  CloudUser? get user => null;
 
   @override
   Future<CloudUser?> restore() async => null;
