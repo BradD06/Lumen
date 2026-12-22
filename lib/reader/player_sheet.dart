@@ -582,7 +582,11 @@ class _SleepTab extends StatelessWidget {
     final left = view.sleepTimer;
     final choices = [_off, ...SleepTimer.choices, Duration.zero];
     // Идущий таймер не совпадает ни с одним пунктом: подсвечиваем только «выкл» и «глава».
-    final selected = left == null ? _off : (left == Duration.zero ? Duration.zero : null);
+    final selected = switch (left) {
+      null => view.fallingAsleep ? null : _off,
+      Duration.zero => Duration.zero,
+      _ => null,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -601,7 +605,8 @@ class _SleepTab extends StatelessWidget {
           ),
         ),
         Text(switch (left) {
-          null => 'Книга остановится сама в выбранное время.',
+          null when view.fallingAsleep => 'Дочитываю фразу и плавно стихаю.',
+          null => 'В выбранное время книга дочитает фразу и плавно стихнет.',
           Duration.zero => 'Пауза в конце этой главы.',
           final d => 'Пауза через ${d.inMinutes + 1} мин.',
         }, style: const TextStyle(fontSize: 12, color: Graphite.textFaint)),

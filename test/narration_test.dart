@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/app.dart';
 import 'package:lumen/narration/audio_outputs.dart';
@@ -143,6 +145,96 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('таймер сна: дочитывает фразу, стихает, пауза; «Слушать» — с места затухания', (
+    tester,
+  ) async {
+    final speech = _HeldSpeech();
+    final c = _sleepy(speech);
+    c.setVoiceVolume(0.8);
+    c.play();
+    await tester.pump(const Duration(milliseconds: 100));
+    c.startSleep(const Duration(minutes: 5));
+    await tester.pump(const Duration(minutes: 5));
+    // Время вышло посреди фразы: она звучит как звучала.
+    expect(c.fallingAsleep, isTrue);
+    expect(c.state.playing, isTrue);
+    await tester.pump(const Duration(seconds: 20));
+    expect(speech.volume, 0.8);
+    expect(speech.said, 1);
+
+    await speech.next(tester);
+    await tester.pump(const Duration(seconds: 6));
+    expect(speech.volume, inExclusiveRange(0.1, 0.4));
+    expect(c.state.playing, isTrue);
+    await speech.next(tester);
+    await tester.pump(const Duration(seconds: 7));
+    // Системный голос встаёт на границе фразы.
+    expect(c.state.playing, isTrue);
+    await speech.next(tester);
+    expect(c.state.playing, isFalse);
+    expect(c.fallingAsleep, isFalse);
+    expect(speech.said, 3);
+    expect(speech.volume, 0.8, reason: 'громкость вернулась для следующего раза');
+    expect(c.state.offset, c.text!.sentences[1].start);
+    expect(c.chapterIndex, 0);
+    c.dispose();
+  });
+
+  testWidgets('таймер сна: перемотка и «Слушать» возвращают громкость', (tester) async {
+    final speech = _HeldSpeech();
+    final c = _sleepy(speech);
+    c.play();
+    await tester.pump(const Duration(milliseconds: 100));
+    c.startSleep(const Duration(minutes: 5));
+    await tester.pump(const Duration(minutes: 5));
+    await speech.next(tester);
+    await tester.pump(const Duration(seconds: 6));
+    expect(speech.volume, lessThan(0.5));
+    c.nextPhrase();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(speech.volume, 1);
+    expect(c.fallingAsleep, isTrue);
+    await speech.next(tester);
+    await tester.pump(const Duration(seconds: 6));
+    expect(speech.volume, lessThan(0.5));
+    c.pause();
+    c.play();
+    await tester.pump(const Duration(seconds: 30));
+    expect(speech.volume, 1);
+    expect(c.fallingAsleep, isFalse);
+    expect(c.state.playing, isTrue);
+    c.dispose();
+  });
+
+  testWidgets('таймер сна: глава кончилась раньше — следующая сама не начинается', (tester) async {
+    for (final faded in [false, true]) {
+      final speech = _HeldSpeech();
+      final c = _sleepy(speech);
+      c.play();
+      await tester.pump(const Duration(milliseconds: 100));
+      // Предпоследняя или последняя фраза главы.
+      final sentences = c.text!.sentences;
+      final last = sentences.last.start;
+      c.jumpTo(faded ? sentences[sentences.length - 2].start : last);
+      await tester.pump(const Duration(milliseconds: 100));
+      c.startSleep(const Duration(minutes: 5));
+      await tester.pump(const Duration(minutes: 5));
+      await speech.next(tester);
+      if (faded) {
+        await tester.pump(const Duration(seconds: 3));
+        await speech.next(tester);
+      }
+      expect(c.state.playing, isFalse, reason: 'стихал: $faded');
+      expect(c.fallingAsleep, isFalse);
+      // Конец главы звучал тихо — его дослушают; иначе ждёт следующая глава.
+      expect(c.chapterIndex, faded ? 0 : 1);
+      expect(c.state.offset, faded ? last : 0);
+      await tester.pump(const Duration(seconds: 30));
+      expect(c.state.playing, isFalse);
+      c.dispose();
+    }
+  });
+
   test('громкость диктора отдельно от музыки и запоминается', () {
     final prefs = MemoryPrefs();
     final player = _NoPlayer();
@@ -191,4 +283,51 @@ final class _NoSpeech implements SystemSpeech, VoiceVolume {
   }) async => false;
   @override
   Future<void> stop() async {}
+}
+
+/// Книга из двух коротких глав.
+NarrationController _sleepy(_HeldSpeech speech) {
+  final book = parsePlainText(
+    [
+      for (var c = 1; c <= 2; c++) ...[
+        'Глава $c',
+        for (var p = 0; p < 6; p++) 'Фраза номер $p главы $c звучит спокойно.',
+      ],
+    ].join('\n\n'),
+    title: 'Сон',
+  ).toBook('sleep');
+  return NarrationController(player: _NoPlayer(), speech: speech)..open(book, 0);
+}
+
+/// Голос, который договаривает фразу, когда скажет тест.
+final class _HeldSpeech implements SystemSpeech, VoiceVolume {
+  double volume = -1;
+  var said = 0;
+  Completer<bool>? _done;
+
+  Future<void> next(WidgetTester tester) async {
+    _done!.complete(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  @override
+  Future<void> setVolume(double volume) async => this.volume = volume;
+  @override
+  Future<bool> speak(
+    String text, {
+    String? language,
+    double speed = 1,
+    void Function(int start, int end)? onWord,
+  }) {
+    said++;
+    onWord?.call(0, 3);
+    return (_done = Completer<bool>()).future;
+  }
+
+  @override
+  Future<void> stop() async {
+    final done = _done;
+    if (done != null && !done.isCompleted) done.complete(false);
+  }
 }
