@@ -91,12 +91,9 @@ jobs:
     name: Сборка macOS и iOS
     needs: test
     # Не macos-latest: тем машинам (arm64) GitHub с 23.12.2026 часто не находит места.
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-26-intel
+    # Обычно 15 минут; зависшая сборка не держит проверку часами.
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, macos-15, macos-14, macos-26-intel, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -105,6 +102,6 @@ jobs:
           channel: stable
           cache: true
       - name: macOS
-        run: flutter build macos --release -v
+        run: flutter build macos --release
       - name: iOS (без подписи)
         run: flutter build ios --release --no-codesign
