@@ -4,6 +4,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Ключ для Google Play лежит вне проекта (репозиторий публичный); путь к его описанию даёт
+// tool/release/build_stores.sh. Без него сборка подписана отладочным ключом — для своих телефонов.
+val storeKeys = System.getenv("LUMEN_ANDROID_KEYS")?.let { path ->
+    java.util.Properties().apply { java.io.File(path).reader().use { load(it) } }
+}
+
 android {
     namespace = "io.github.bradd06.lumen"
     compileSdk = flutter.compileSdkVersion
@@ -17,7 +23,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "io.github.bradd06.lumen"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -31,11 +36,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (storeKeys != null) {
+            create("store") {
+                storeFile = java.io.File(storeKeys.getProperty("storeFile"))
+                storePassword = storeKeys.getProperty("storePassword")
+                keyAlias = storeKeys.getProperty("keyAlias")
+                keyPassword = storeKeys.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (storeKeys != null) "store" else "debug")
         }
     }
 }

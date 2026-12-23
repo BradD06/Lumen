@@ -58,7 +58,7 @@ Client ID проекта `Lumen` (Desktop, iOS, Web) уже вписаны в `l
 
 ## Apple ID и iCloud (выключено)
 
-Заготовка: `AppleAccount` в `lib/sync/cloud_account.dart`, флаг `SyncConfig.appleEnabled = false`. В окне кнопка «Войти с Apple ID» серая с подписью «Скоро». Движок (`LibrarySync`) тот же, нужен только свой `SyncRemote`.
+Заготовка: `AppleAccount` в `lib/sync/cloud_account.dart`, флаг `SyncConfig.appleEnabled = false`. Кнопка «Войти с Apple ID» в окне скрыта, пока вход выключен. Движок (`LibrarySync`) тот же, нужен только свой `SyncRemote`.
 
 Когда будет платный аккаунт разработчика Apple ($99 в год):
 

@@ -82,6 +82,28 @@ void main() {
     phone.dispose();
   });
 
+  test('«Удалить данные из облака»: облако пустое, вход закончен', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final cloud = MemoryRemote();
+    final dir = await Directory.systemTemp.createTemp('lumen-sync-delete');
+    addTearDown(() => dir.delete(recursive: true));
+    final sync = SyncController(
+      store: MemoryBookStore(),
+      prefs: MemoryPrefs()..setDouble('narration.speed', 1.5),
+      folder: dir.path,
+      accounts: [_FakeAccount(cloud)],
+    );
+    addTearDown(sync.dispose);
+    await sync.signIn(CloudProvider.google);
+    await sync.syncNow();
+    expect(cloud.files, isNotEmpty);
+    expect(await sync.deleteCloud(), isNull);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(cloud.files, isEmpty);
+    expect(sync.signedIn, isFalse);
+    expect(File('${dir.path}/sync/google-u1.gz').existsSync(), isFalse);
+  });
+
   test('подпись последней синхронизации', () {
     final now = DateTime(2026, 12, 14, 12);
     expect(lastSyncLabel(null, now), 'Ещё не синхронизировали');
@@ -91,9 +113,7 @@ void main() {
     );
   });
 
-  testWidgets('в профиле строка «Синхронизация» открывает вход через Google и Apple', (
-    tester,
-  ) async {
+  testWidgets('в профиле строка «Синхронизация» открывает вход через Google', (tester) async {
     tester.view.physicalSize = const Size(1179, 2556);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -123,7 +143,7 @@ void main() {
     await tester.tap(find.text('Синхронизация'));
     await tester.pumpAndSettle();
     expect(find.text('Войти через Google'), findsOneWidget);
-    expect(find.text('Войти с Apple ID'), findsOneWidget);
-    expect(find.text('Скоро'), findsOneWidget);
+    // Apple ID ещё не подключён: кнопки «скоро» в магазине быть не должно.
+    expect(find.text('Войти с Apple ID'), findsNothing);
   });
 }

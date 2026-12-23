@@ -10,6 +10,7 @@ Lumen озвучивает текстовые книги нейроголосо�
 - [docs/PORTING.md](docs/PORTING.md) — что переносим из Lumen_exemple, API сервера голоса и подвохи.
 - [docs/SYNC.md](docs/SYNC.md) — синхронизация устройств через Google (Apple ID — заготовка), ключи входа.
 - [docs/RUNNING.md](docs/RUNNING.md) — установка и запуск на Mac, iPhone, Windows, Android; что делать при ошибках. Меняешь требования к сборке — обнови его.
+- [docs/RELEASE.md](docs/RELEASE.md) — выпуск в App Store и Google Play: сборка, ключи, правила магазинов.
 
 ## Правила владельца
 

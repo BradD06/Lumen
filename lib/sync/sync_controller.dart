@@ -152,6 +152,37 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Стереть всё, что Lumen хранит в облаке пользователя, и выйти. Книги на устройстве
+  /// остаются. `null` — получилось, иначе что пошло не так.
+  Future<String?> deleteCloud() async {
+    final account = _account;
+    final user = _user;
+    if (account == null || user == null) return 'Вход не выполнен';
+    // Чтобы синхронизация не записала данные снова, пока они удаляются.
+    _stop();
+    _again = false;
+    await _current;
+    try {
+      final remote = account.remote();
+      for (final name in await remote.list()) {
+        await remote.delete(name);
+      }
+      final base = _baseFile(account, user);
+      if (await base.exists()) await base.delete();
+    } on Object catch (e) {
+      _begin();
+      return e is SyncRemoteException ? e.message : 'Не получилось удалить: $e';
+    }
+    await signOut();
+    prefs.setString(_lastKey, '');
+    return null;
+  }
+
+  File _baseFile(CloudAccount account, CloudUser user) => File(
+    '$folder${Platform.pathSeparator}sync${Platform.pathSeparator}'
+    '${account.provider.name}-${user.id}.gz',
+  );
+
   void _begin() {
     _stop();
     _timer = Timer.periodic(const Duration(minutes: 5), (_) => unawaited(syncNow()));
@@ -213,10 +244,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
         remote: account.remote(),
         settings: settings,
         deviceId: _deviceId,
-        baseFile: File(
-          '$folder${Platform.pathSeparator}sync${Platform.pathSeparator}'
-          '${account.provider.name}-${user.id}.gz',
-        ),
+        baseFile: _baseFile(account, user),
         pictureSettings: const {avatarKey},
       ).run();
       settings.flush();

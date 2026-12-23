@@ -1,7 +1,7 @@
 name: lumen
 description: "Lumen: озвучка текстовых книг нейроголосом"
 publish_to: none
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.14.0
@@ -18,6 +18,8 @@ workspace:
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
   material_ui: ^1.1.0
   flutter_svg: ^2.2.0
@@ -54,6 +56,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/music/
+    # Лицензии шрифтов (OFL) — в «О приложении» → «Лицензии».
+    - assets/fonts/OFL.txt
+    - assets/fonts/OFL-Literata.txt
+    - assets/fonts/OFL-PTSerif.txt
   fonts:
     - family: Onest
       fonts:

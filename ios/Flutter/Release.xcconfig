@@ -1,1 +1,3 @@
 #include "Generated.xcconfig"
+// Команда разработчика для App Store: DEVELOPMENT_TEAM = XXXXXXXXXX (файл не в git).
+#include? "Team.xcconfig"

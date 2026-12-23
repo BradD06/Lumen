@@ -6,10 +6,12 @@ import 'package:lumen_voice/lumen_voice.dart';
 import 'app.dart';
 import 'library/library_scope.dart';
 import 'narration/narration_scope.dart';
+import 'screens/about_group.dart';
 import 'sync/open_sync.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerFontLicenses();
   final library = await openLibrary();
   final narration = await openNarration();
   final sync = await openSync(library, narration);

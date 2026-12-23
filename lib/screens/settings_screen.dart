@@ -14,6 +14,7 @@ import '../sync/sync_scope.dart';
 import '../sync/sync_sheet.dart';
 import 'library_screen.dart' show shelfTitlesChanges, shelfTitlesOn;
 import '../theme/graphite.dart';
+import 'about_group.dart';
 import 'server_card.dart';
 import 'tab_page.dart';
 
@@ -21,8 +22,6 @@ import 'tab_page.dart';
 /// ниже группы строк со стрелкой «›».
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
-
-  static const version = '0.1.0';
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -115,10 +114,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 shelfTitlesChanges.value++;
                 setState(() {});
               },
+              last: true,
             ),
-            const SettingsRow(label: 'О приложении', value: SettingsScreen.version, last: true),
           ],
         ),
+        const AboutGroup(),
       ],
     );
   }

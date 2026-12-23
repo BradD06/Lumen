@@ -36,6 +36,7 @@ Future<NarrationController> openNarration() async {
       secrets: SecureSecretStore(),
       prefs: prefs,
       cacheFolder: folder('phrases'),
+      asksConsent: true,
       keepAwake: Platform.isIOS || Platform.isAndroid,
     );
   } catch (error, stack) {

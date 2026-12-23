@@ -60,6 +60,39 @@ class _SyncPanelState extends State<SyncPanel> {
     });
   }
 
+  Future<void> _deleteCloud(SyncController sync) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Удалить данные из облака?'),
+        content: const Text(
+          'Скрытая папка Lumen в вашем облаке станет пустой, и это устройство выйдет из '
+          'аккаунта. Книги и полки на этом устройстве останутся. На других устройствах '
+          'выйдите из синхронизации раньше, иначе они запишут свои данные снова.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Graphite.danger),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final error = await sync.deleteCloud();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _message = error ?? 'Данные Lumen удалены из облака';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final sync = SyncScope.of(context);
@@ -138,14 +171,21 @@ class _SyncPanelState extends State<SyncPanel> {
                 ),
               ],
             ),
+            TextButton(
+              onPressed: _busy ? null : () => _deleteCloud(sync),
+              style: TextButton.styleFrom(foregroundColor: Graphite.danger),
+              child: Text(_busy ? 'Удаляю…' : 'Удалить данные из облака'),
+            ),
           ] else ...[
             if (sync.error != null) Text(sync.error!, style: muted.copyWith(color: Graphite.text)),
             for (final provider in CloudProvider.values)
-              _SignInButton(
-                account: sync.accountFor(provider),
-                busy: _busy,
-                onPressed: () => _signIn(sync, provider),
-              ),
+              // Облако, которого в этой версии нет, не показываем: App Store не пропускает «скоро».
+              if (provider != CloudProvider.apple || sync.accountFor(provider).available)
+                _SignInButton(
+                  account: sync.accountFor(provider),
+                  busy: _busy,
+                  onPressed: () => _signIn(sync, provider),
+                ),
           ],
           if (_message != null) Text(_message!, style: muted.copyWith(color: Graphite.text)),
         ],

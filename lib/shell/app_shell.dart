@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../narration/narration_controller.dart';
+import '../narration/narration_scope.dart';
+import '../narration/text_consent.dart';
 import '../screens/add_book_screen.dart';
 import '../screens/home_screen.dart' show HomeHeader;
 import '../screens/library_screen.dart';
@@ -32,8 +35,34 @@ class _AppShellState extends State<AppShell> {
   /// Видна шапка главной: открыта сама главная, а не её раздел и не книга.
   bool get _homeHeader => _tab == AppTab.home && homeAtRoot.value && !_bookOpen.value;
 
+  NarrationController? _narration;
+  bool _asking = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final n = NarrationScope.read(context);
+    if (identical(n, _narration)) return;
+    _narration?.consentAsked.removeListener(_askConsent);
+    _narration = n..consentAsked.addListener(_askConsent);
+  }
+
+  /// «Слушать» впервые: спросить, можно ли отправлять текст книги серверу голоса.
+  Future<void> _askConsent() async {
+    if (_asking || !mounted) return;
+    _asking = true;
+    try {
+      final allowed = await showTextConsent(context);
+      if (allowed == null || !mounted) return;
+      allowed ? _narration?.allowServerText() : _narration?.declineServerText();
+    } finally {
+      _asking = false;
+    }
+  }
+
   @override
   void dispose() {
+    _narration?.consentAsked.removeListener(_askConsent);
     _bookOpen.dispose();
     super.dispose();
   }
