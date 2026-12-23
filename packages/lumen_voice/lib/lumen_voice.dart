@@ -2,7 +2,10 @@
 library;
 
 export 'src/book_cast.dart';
-export 'src/language.dart' show VoiceLanguages, detectLanguage;
+
+export 'package:lumen_core/lumen_core.dart' show detectLanguage;
+
+export 'src/language.dart' show VoiceLanguages;
 export 'src/narration.dart';
 export 'src/phrase_cache.dart';
 export 'src/phrase_queue.dart';

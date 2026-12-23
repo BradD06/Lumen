@@ -1,6 +1,5 @@
 import 'package:lumen_core/lumen_core.dart';
 
-import 'language.dart';
 import 'sentences.dart';
 
 /// Кусок главы: абзац, заголовок или код. `start` — место в тексте главы в UTF-16,
@@ -191,7 +190,8 @@ abstract final class SpeechText {
   }
 
   /// Язык главы, чтобы выбрать голос: «ru», «en»… `null` — не понять.
-  static String? language(List<SpeechPart> parts) {
+  /// [book] — язык всей книги, если по главе не понять (`detectLanguage`).
+  static String? language(List<SpeechPart> parts, {String? book}) {
     final sample = StringBuffer();
     for (final part in parts) {
       if (part.isHeading || part.spoken == codeNotice) continue;
@@ -200,12 +200,16 @@ abstract final class SpeechText {
         ..write(' ');
       if (sample.length > 2000) break;
     }
-    return detectLanguage(sample.toString());
+    return detectLanguage(sample.toString(), book: book);
   }
 
-  /// Примерно сколько секунд займут части при обычной скорости: ~15 знаков в секунду.
+  /// Примерно сколько секунд займут части при обычной скорости: ~15 знаков в секунду. Иероглифов — около 5:
+  /// каждый — целый слог или слово.
   static double estimatedSeconds(Iterable<SpeechPart> parts, {double rate = 1}) {
-    final characters = parts.fold<int>(0, (sum, p) => sum + p.spoken.length);
+    final characters = parts.fold<int>(
+      0,
+      (sum, p) => sum + p.spoken.length + 2 * _ideographs.allMatches(p.spoken).length,
+    );
     return characters / (15 * (rate < 0.1 ? 0.1 : rate));
   }
 
@@ -221,7 +225,7 @@ abstract final class SpeechText {
       if (_isLowSurrogate(text.codeUnitAt(limit))) limit--;
       var cut = -1;
       for (var i = limit - 1; i > start; i--) {
-        if (',;:—–'.contains(text[i])) {
+        if (',;:—–、，；：'.contains(text[i])) {
           cut = i + 1;
           break;
         }
@@ -310,6 +314,7 @@ abstract final class SpeechText {
   static bool hasWords(String text) => _wordChar.hasMatch(text);
 
   static final _lineBreaks = RegExp('[\n\r\u000B\u000C\u0085  ]');
+  static final _ideographs = RegExp('[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]');
   static final _footnote = RegExp(r'\[\d{1,3}\]');
   static final _spaces = RegExp(r'\s+');
   static final _pageNumber = RegExp(r'^[\d\s.\-–—]+$');

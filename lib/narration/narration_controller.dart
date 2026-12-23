@@ -117,7 +117,23 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     text: chapter.text,
     paragraphs: chapter.paragraphs,
     title: book.title,
+    bookLanguage: _language(book),
   );
+
+  static final _languages = Expando<String>();
+
+  /// Язык книги по её тексту: от него зависит, каким голосом сервер её читает. Записанный
+  /// у книги — только если по тексту не понять.
+  static String _language(Book book) => _languages[book] ??= () {
+    final sample = StringBuffer();
+    for (final chapter in book.chapters) {
+      final text = chapter.text;
+      if (text.trim().length < 200) continue; // титул, посвящение
+      sample.writeln(text.length > 2000 ? text.substring(0, 2000) : text);
+      if (sample.length > 6000) break;
+    }
+    return detectLanguage(sample.toString(), book: book.language) ?? book.language;
+  }();
 
   /// Звук не запустился на этом устройстве: почему (показывается во вкладке «Голоса»).
   String? startupError;
@@ -706,16 +722,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _toNotify.remove(bookId);
   }
 
-  /// Украинскую книгу читает другой голос сервера, героев он играть не умеет: готовить их незачем,
+  /// Героев диктор играет только по-русски: остальные книги готовить незачем,
   /// «Слушать» начинает сразу.
-  static bool _plainVoice(Book book) {
-    for (final chapter in book.chapters) {
-      final text = chapter.text;
-      if (text.trim().length < 200) continue; // титул, посвящение
-      return detectLanguage(text.length > 4000 ? text.substring(0, 4000) : text) == 'uk';
-    }
-    return false;
-  }
+  static bool _plainVoice(Book book) => _language(book) != 'ru';
 
   void _watchFor(Book book) {
     final server = _server;

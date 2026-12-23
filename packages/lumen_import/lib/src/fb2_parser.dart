@@ -64,7 +64,7 @@ ImportedBook parseFb2(List<int> bytes, {required String fallbackTitle}) {
   return ImportedBook(
     title: title.isEmpty ? fallbackTitle : title,
     author: author,
-    language: lang.isEmpty ? guessLanguage(sample) : lang.split(RegExp('[-_]')).first.toLowerCase(),
+    language: guessLanguage(sample, stated: lang),
     chapters: chapters,
     cover: cover?.$1,
     coverExtension: cover?.$2,

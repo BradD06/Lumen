@@ -183,6 +183,12 @@ final class FlutterSystemSpeech implements SystemSpeech, VoiceVolume {
     'ja' => 'ja-JP',
     'zh' => 'zh-CN',
     'ko' => 'ko-KR',
+    'nl' => 'nl-NL',
+    'cs' => 'cs-CZ',
+    'ro' => 'ro-RO',
+    'sv' => 'sv-SE',
+    'tr' => 'tr-TR',
+    'hu' => 'hu-HU',
     _ => 'ru-RU',
   };
 
