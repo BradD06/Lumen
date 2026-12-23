@@ -210,21 +210,44 @@ void main() {
       n.dispose();
     });
 
-    test('сервер назвал украинский — глава переходит от системного голоса к нему', () async {
+    test('украинскую главу читает сервер: ждёт, пока он проснётся и назовёт языки', () async {
+      var asks = 0;
       final client = MockClient((request) async {
         if (request.url.path == '/v1/voices') {
-          return http.Response('{"voices": [], "languages": ["ru", "uk"]}', 200);
+          // Сначала сервер спит, и посредник отдаёт старую копию списка.
+          return ++asks < 3
+              ? http.Response('{"voices": []}', 200, headers: {'x-lumen-copy': '1'})
+              : http.Response('{"voices": [], "languages": ["ru", "uk"]}', 200);
         }
-        return http.Response.bytes([1], 200);
+        final text = (jsonDecode(request.body) as Map)['text'] as String;
+        return http.Response.bytes(Uint8List.fromList(utf8.encode(text)), 200);
       });
-      final server = voice(client);
-      final n = narrator(FakeSpeech(), FakePlayer())
-        ..setServer(server)
+      final speech = FakeSpeech();
+      final player = FakePlayer();
+      final n = narrator(speech, player)
+        ..setServer(voice(client))
         ..load(NarrationText(id: 'uk/0', text: 'Її ім’я було Марія. Він її любив і чекав.'));
-      expect(n.state.engine, VoiceEngine.system);
-      await server.server.voices();
-      n.setServer(server);
       expect(n.state.engine, VoiceEngine.server);
+      n.play();
+      await until(() => player.played.isNotEmpty);
+      expect(speech.said, isEmpty);
+      n.dispose();
+    });
+
+    test('сервер украинского не знает — главу читает системный голос', () async {
+      final paths = <String>[];
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        return http.Response('{"voices": []}', 200);
+      });
+      final speech = FakeSpeech();
+      final n = narrator(speech, FakePlayer())
+        ..setServer(voice(client))
+        ..load(NarrationText(id: 'uk/0', text: 'Її ім’я було Марія. Він її любив і чекав.'))
+        ..play();
+      await until(() => speech.said.isNotEmpty);
+      expect(n.state.engine, VoiceEngine.system);
+      expect(paths, isNot(contains('/v1/speak')));
       n.dispose();
     });
 
