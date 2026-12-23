@@ -26,6 +26,10 @@ final class _Gateway {
   bool online = true;
   bool storeDown = false;
 
+  /// Видеокарта спит, а копии списка голосов ещё нет.
+  bool voicesAsleep = false;
+  bool speaks = false;
+
   Map<String, Object?> _new(int used) => {
     'id': 'id${accounts.length}',
     'plan': 'free',
@@ -74,6 +78,7 @@ final class _Gateway {
           ..['until'] = DateTime(2027, 1, 23).millisecondsSinceEpoch;
         return json(200, {'account': account});
       case 'GET /v1/voices':
+        if (voicesAsleep) return json(503, {'error': 'просыпается'});
         return json(200, {
           'voices': [
             {'id': 'a', 'name': 'Тёплый баритон', 'removable': true},
@@ -81,6 +86,9 @@ final class _Gateway {
           'languages': ['ru'],
         });
       case 'POST /v1/speak':
+        if (speaks) {
+          return json(200, {'audio': base64Encode(utf8.encode('звук')), 'words': <Object>[]});
+        }
         return json(402, {'error': 'Бесплатные часы на этот месяц закончились'});
     }
     return json(404, {'error': 'нет'});
@@ -116,7 +124,7 @@ final class _App {
     : purchases = _Store(supported: store),
       narration = NarrationController(
         player: _NoPlayer(),
-        speech: _NoSpeech(),
+        speech: speech,
         secrets: secrets,
         cacheFolder: Future.value(folder),
       ) {
@@ -131,6 +139,7 @@ final class _App {
 
   final _Gateway gateway;
   final MemorySecretStore secrets;
+  static final speech = _NoSpeech();
   final _Store purchases;
   final NarrationController narration;
   late final AccountController account;
@@ -188,6 +197,72 @@ void main() {
     expect(gateway.accounts, hasLength(1));
     expect(again.narration.onBuiltIn, isTrue);
     again.dispose();
+  });
+
+  // Брэд, 23.12.2026: 5 часов — это голос Lumen, а не голос устройства.
+  test('«Слушать» до первого ответа ждёт голос Lumen, голос устройства молчит', () async {
+    _App.speech.said = 0;
+    gateway
+      ..online = false
+      ..speaks = true;
+    final app = _App(gateway, secrets, folder);
+    await app.start();
+    await app.run(() async {
+      app.narration
+        ..open(_book, 0)
+        ..play();
+    });
+    expect(app.narration.state.playing, isTrue);
+    expect(app.narration.waitingText, 'Жду голос Lumen, начнёт сам');
+    expect(app.narration.voiceName, 'Голос Lumen');
+    gateway.online = true;
+    for (var i = 0; i < 5; i++) {
+      await app.run(() async {});
+    }
+    expect(gateway.requests.map((r) => r.url.path), contains('/v1/speak'));
+    expect(_App.speech.said, 0);
+    app.dispose();
+  });
+
+  test('аккаунт есть, а голоса ещё спят: тоже ждёт; системный — только по выбору', () async {
+    _App.speech.said = 0;
+    gateway.voicesAsleep = true;
+    final app = _App(gateway, secrets, folder);
+    await app.start();
+    await app.run(() async {
+      app.narration
+        ..open(_book, 0)
+        ..play();
+    });
+    expect(app.narration.state.playing, isTrue);
+    expect(app.narration.waitingText, isNotNull);
+    expect(_App.speech.said, 0);
+    app.narration.pause();
+    expect(app.narration.waitingText, isNull);
+    await app.run(
+      () async => app.narration
+        ..useSystemVoice()
+        ..play(),
+    );
+    expect(_App.speech.said, 1);
+    app.narration.useLumenVoice();
+    expect(app.narration.awaitingVoice, isNotNull);
+    app.dispose();
+  });
+
+  test('часы кончились: чтение встаёт, голос устройства его не подменяет', () async {
+    _App.speech.said = 0;
+    final app = _App(gateway, secrets, folder);
+    await app.start();
+    await app.run(() async {
+      app.narration
+        ..open(_book, 0)
+        ..play();
+    });
+    expect(app.narration.state.playing, isFalse);
+    expect(app.narration.state.fallback?.kind, VoiceErrorKind.limit);
+    expect(_App.speech.said, 0);
+    app.dispose();
   });
 
   test('без интернета ждёт и подключается, когда он появится', () async {
@@ -369,6 +444,8 @@ final class _NoPlayer implements PhrasePlayer, VoiceVolume {
 }
 
 final class _NoSpeech implements SystemSpeech, VoiceVolume {
+  /// Сколько раз заговорил голос устройства.
+  int said = 0;
   @override
   Future<void> setVolume(double volume) async {}
   @override
@@ -377,7 +454,11 @@ final class _NoSpeech implements SystemSpeech, VoiceVolume {
     String? language,
     double speed = 1,
     void Function(int start, int end)? onWord,
-  }) async => false;
+  }) async {
+    said++;
+    return false;
+  }
+
   @override
   Future<void> stop() async {}
 }

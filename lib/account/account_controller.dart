@@ -65,6 +65,7 @@ class AccountController extends ChangeNotifier with WidgetsBindingObserver {
   final _unconfirmed = <StorePurchase>[];
 
   Future<void> start() async {
+    narration.expectBuiltIn();
     WidgetsBinding.instance.addObserver(this);
     narration.addListener(_narrationChanged);
     if (purchases.supported) {
@@ -108,6 +109,9 @@ class AccountController extends ChangeNotifier with WidgetsBindingObserver {
       _set(account);
     } on Object catch (e) {
       debugPrint('Аккаунт Lumen: $e');
+      if (_token == null) {
+        narration.expectBuiltIn(const VoiceError(VoiceErrorKind.notResponding));
+      }
       if (!_closed) _retry = Timer(retryEvery, () => unawaited(_open()));
     }
   }

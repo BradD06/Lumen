@@ -61,7 +61,8 @@ class _VoiceList extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
     final error = n.serverError ?? n.state.fallback;
-    final system = n.systemOnly || n.serverLink == null || n.voices.isEmpty;
+    final awaiting = n.awaitingVoice != null;
+    final system = n.systemOnly || (n.voices.isEmpty && !awaiting);
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.only(bottom: 10),
@@ -76,11 +77,21 @@ class _VoiceList extends StatelessWidget {
               Navigator.of(context).pop();
             },
           ),
+        if (n.voices.isEmpty && (awaiting || n.systemOnly))
+          _row(
+            title: 'Голос Lumen',
+            subtitle: awaiting ? 'Жду ответа, начнёт сам' : 'Голос Lumen с сервера',
+            selected: awaiting,
+            onTap: () {
+              n.useLumenVoice();
+              Navigator.of(context).pop();
+            },
+          ),
         _row(
           title: 'Системный голос',
           subtitle: 'Голос устройства, работает без сервера',
           selected: system,
-          onTap: n.voices.isEmpty
+          onTap: n.voices.isEmpty && !awaiting
               ? null
               : () {
                   n.useSystemVoice();
