@@ -122,7 +122,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
                 current: system ? null : n.voiceId,
                 preview: preview,
                 onChoose: n.chooseVoice,
-                onCreate: n.serverLink == null ? null : _create,
+                onCreate: n.ownsVoices ? _create : null,
               ),
             if (preview.error case final error?)
               Text(
@@ -151,7 +151,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
                     onTap: () => n.chooseVoice(voice),
                     onListen: () => preview.toggle(voice),
                     onFavorite: () => n.toggleFavorite(voice.id),
-                    onRemove: voice.removable ? () => _remove(voice) : null,
+                    onRemove: voice.removable && n.ownsVoices ? () => _remove(voice) : null,
                   ),
                 if (shown.isEmpty && n.voices.isNotEmpty)
                   Padding(
@@ -173,7 +173,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
                     selected: system,
                     onTap: n.voices.isEmpty ? null : n.useSystemVoice,
                   ),
-                if (_filter == VoiceFilter.all && n.serverLink != null) _CreateRow(onTap: _create),
+                if (_filter == VoiceFilter.all && n.ownsVoices) _CreateRow(onTap: _create),
               ],
             ),
           ],

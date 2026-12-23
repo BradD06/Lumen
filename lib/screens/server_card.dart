@@ -74,7 +74,8 @@ class _ServerCardState extends State<ServerCard> {
 
   Future<void> _switch(SavedServer server) async {
     setState(() => _error = null);
-    await widget.narration.switchTo(server);
+    final n = widget.narration;
+    await (server.link.isListener ? n.useBuiltIn() : n.switchTo(server));
   }
 
   Future<void> _remove(SavedServer server) async {
@@ -112,9 +113,15 @@ class _ServerCardState extends State<ServerCard> {
   @override
   Widget build(BuildContext context) {
     final n = widget.narration;
-    final link = n.serverLink;
+    // Свой сервер; голос Lumen для всех — первая кнопка переключателя.
+    final link = n.onBuiltIn ? null : n.serverLink;
     final saved = n.savedServers;
-    SavedServer? current;
+    final choices = [
+      if (saved.isNotEmpty)
+        if (n.builtIn case final builtIn?) SavedServer(name: 'Lumen', link: builtIn),
+      ...saved,
+    ];
+    SavedServer? current = saved.isNotEmpty && n.onBuiltIn ? choices.first : null;
     for (final s in saved) {
       if (link != null && s.sameAs(link)) current = s;
     }
@@ -148,13 +155,13 @@ class _ServerCardState extends State<ServerCard> {
             ],
           ),
           if (saved.isNotEmpty)
-            ServerSwitch(servers: saved, current: current, onSelect: _busy ? null : _switch),
+            ServerSwitch(servers: choices, current: current, onSelect: _busy ? null : _switch),
           if (link != null && current == null)
             Text(
               link.baseUrl.host,
               style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
             ),
-          if (link == null)
+          if (link == null && !n.onBuiltIn)
             const Text(
               'Голос Lumen читает книги нейроголосом с вашего сервера. Скопируйте ссылку с '
               'ключом из окна сервера и вставьте её сюда. Без сервера книги читает системный '
@@ -218,14 +225,14 @@ class _ServerCardState extends State<ServerCard> {
                           n.disconnect();
                         },
                 ),
-              if (current != null)
+              if (current != null && link != null)
                 QuietButton(
                   label: 'Убрать из списка',
                   onPressed: _busy ? null : () => _remove(current!),
                 ),
             ],
           ),
-          if (problem != null) ServerProblem(error: problem),
+          if (problem != null) ServerProblem(error: problem, ownServer: !n.onBuiltIn),
           if (n.startupError case final error?)
             Text(
               'Звук не запустился на этом устройстве: $error',

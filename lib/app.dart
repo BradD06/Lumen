@@ -1,6 +1,8 @@
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'account/account_controller.dart';
+import 'account/subscription_sheet.dart';
 import 'library/library_scope.dart';
 import 'narration/narration_controller.dart';
 import 'narration/narration_scope.dart';
@@ -12,7 +14,14 @@ import 'sync/sync_scope.dart';
 import 'theme/graphite.dart';
 
 class LumenApp extends StatelessWidget {
-  const LumenApp({super.key, this.store, this.narration, this.sync, this.photoFetcher});
+  const LumenApp({
+    super.key,
+    this.store,
+    this.narration,
+    this.sync,
+    this.account,
+    this.photoFetcher,
+  });
 
   /// Библиотека книг; `null` — в памяти (тесты).
   final BookStore? store;
@@ -22,6 +31,9 @@ class LumenApp extends StatelessWidget {
 
   /// Синхронизация устройств; `null` — без неё (тесты).
   final SyncController? sync;
+
+  /// Аккаунт слушателя: часы, подписка, ключи; `null` — без него (тесты).
+  final AccountController? account;
 
   /// Чем качать фото профиля Google; `null` — из сети.
   final PhotoFetcher? photoFetcher;
@@ -36,11 +48,14 @@ class LumenApp extends StatelessWidget {
           controller: sync,
           child: AvatarScope(
             fetch: photoFetcher,
-            child: MaterialApp(
-              title: 'Lumen',
-              debugShowCheckedModeBanner: false,
-              theme: Graphite.theme(),
-              home: const AppShell(),
+            child: AccountScope(
+              controller: account,
+              child: MaterialApp(
+                title: 'Lumen',
+                debugShowCheckedModeBanner: false,
+                theme: Graphite.theme(),
+                home: const LimitWatcher(child: AppShell()),
+              ),
             ),
           ),
         ),

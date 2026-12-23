@@ -40,6 +40,8 @@ final class _FakeAccount implements CloudAccount {
   Future<void> signOut() async {}
 
   @override
+  Future<String?> idToken() async => null;
+  @override
   SyncRemote remote() => remoteStore;
 }
 

@@ -279,11 +279,45 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
         .load()
         .timeout(const Duration(seconds: 5))
         .catchError((Object _) => null);
+    _started = true;
     if (link != null) {
       await _useServer(link, check: true);
+    } else if (_builtIn case final builtIn?) {
+      await _useServer(builtIn, check: true);
     } else if (_saved.isNotEmpty) {
       notifyListeners();
     }
+  }
+
+  var _started = false;
+
+  /// Голос Lumen для всех: общий сервер с входом слушателя. Работает сам, пока человек
+  /// не подключил свой сервер; `null` — входа ещё нет (первый запуск без интернета).
+  ServerLink? get builtIn => _builtIn;
+  ServerLink? _builtIn;
+
+  /// Сейчас читает голос Lumen, а не свой сервер.
+  bool get onBuiltIn => _link?.isListener ?? false;
+
+  /// Свои голоса делают и убирают только на своём сервере: на общем они одни на всех.
+  bool get ownsVoices => _link != null && !onBuiltIn;
+
+  /// Вход слушателя появился или сменился.
+  Future<void> setBuiltIn(ServerLink? link) async {
+    if (link?.key == _builtIn?.key && link?.baseUrl == _builtIn?.baseUrl) return;
+    _builtIn = link;
+    if (!_started || (_link != null && !onBuiltIn)) return;
+    if (link != null) await _useServer(link, check: true);
+  }
+
+  /// Вернуться со своего сервера на голос Lumen. Свой остаётся в списке.
+  Future<void> useBuiltIn() async {
+    final link = _builtIn;
+    if (link == null) return;
+    await _settings.forget();
+    _voices = const [];
+    _serverError = null;
+    await _useServer(link, check: true);
   }
 
   void attachStore(BookStore store) => _store ??= store;
@@ -523,8 +557,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     }
   }
 
-  /// Отключить сервер: дальше читает системный голос. В списке серверов он остаётся.
+  /// Отключить сервер: дальше читает голос Lumen, а без него системный. В списке он остаётся.
   Future<void> disconnect() async {
+    if (_builtIn != null) return useBuiltIn();
     await _settings.forget();
     _server?.close();
     _server = null;

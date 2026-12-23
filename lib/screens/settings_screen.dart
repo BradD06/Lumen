@@ -1,6 +1,8 @@
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../account/account_controller.dart';
+import '../account/subscription_sheet.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
@@ -32,6 +34,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Library? _library;
   Stream<List<Book>>? _books;
 
+  /// Открыта карточка своего сервера голоса.
+  bool _server = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -47,6 +52,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final n = NarrationScope.of(context);
     void voices() => TabSwitcher.of(context)(AppTab.voices);
     final sync = SyncScope.of(context);
+    final account = AccountScope.of(context);
+    // Свой сервер нужен немногим: без него карточка спрятана за строкой внизу «Озвучки».
+    final server = account == null || _server || n.savedServers.isNotEmpty;
     return TabPage(
       title: _ProfileHeader.untitled,
       showTitle: false,
@@ -68,7 +76,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         // Сервер голоса только здесь, не во вкладке «Голоса» (Брэд, 21.12.2026).
-        ServerCard(narration: n),
+        if (account != null) AccountGroup(controller: account),
+        if (server) ServerCard(narration: n),
         SettingsGroup(
           title: 'Озвучка',
           rows: [
@@ -87,8 +96,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label: 'Музыка под голосом',
               value: n.mix.musicOn ? n.track.title : 'выкл',
               onTap: () => n.setMusic(!n.mix.musicOn),
-              last: true,
+              last: server,
             ),
+            if (!server)
+              SettingsRow(
+                label: 'Свой сервер голоса',
+                value: 'нет',
+                onTap: () => setState(() => _server = true),
+                last: true,
+              ),
           ],
         ),
         if (sync != null)

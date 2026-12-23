@@ -6,6 +6,10 @@ final class ServerLink {
   final Uri baseUrl;
   final String? key;
 
+  /// Вход обычного слушателя: свой токен вместо ключа сервера, лимит часов считает посредник
+  /// (lumen-voice-server, docs/ACCOUNTS.md). Голоса на сервере общие, менять их он не может.
+  bool get isListener => key?.startsWith('lu_') ?? false;
+
   /// Разбирает то, что пользователь вставил: ссылку с ключом или просто адрес.
   /// Возвращает `null`, если это не http(s)-адрес.
   static ServerLink? parse(String input) {

@@ -310,10 +310,10 @@ final class VoiceServer {
         (throw const VoiceError(VoiceErrorKind.server, detail: 'сервер не принял книгу'));
   }
 
-  /// Сервер жив (`/health` без ключа).
+  /// Сервер жив. Ключ шлём и сюда: спящий сервер посредник будит только для своих.
   Future<bool> isAlive() async {
     try {
-      await _send(() => _client.get(link.health), requestTimeout);
+      await _send(() => _client.get(link.health, headers: _headers), requestTimeout);
       return true;
     } on VoiceError {
       return false;
@@ -325,7 +325,10 @@ final class VoiceServer {
   /// уже на связи: тогда к нему рано возвращаться.
   Future<bool> isReady() async {
     try {
-      final response = await _send(() => _client.get(link.health), requestTimeout);
+      final response = await _send(
+        () => _client.get(link.health, headers: _headers),
+        requestTimeout,
+      );
       return switch (_json(response)) {
         {'ready': false} => false,
         _ => true,
@@ -366,6 +369,11 @@ final class VoiceServer {
 
   Map<String, String> get _headers => {
     if (link.key != null) 'Authorization': 'Bearer ${link.key}',
+    // Слушателю незачем называть себя: общий сервер не получает ни почты, ни имени устройства.
+    if (!link.isListener) ..._introduction,
+  };
+
+  static Map<String, String> get _introduction => {
     if (device case final d?) ...{
       'X-Lumen-Device': Uri.encodeComponent(d.name),
       'X-Lumen-Device-Id': Uri.encodeComponent(d.id),
@@ -403,7 +411,9 @@ final class VoiceServer {
   /// Сервер отвечает на `/health` за несколько секунд: он на связи, просто занят.
   Future<bool> _answers() async {
     try {
-      final response = await _client.get(link.health).timeout(const Duration(seconds: 5));
+      final response = await _client
+          .get(link.health, headers: _headers)
+          .timeout(const Duration(seconds: 5));
       return response.statusCode == 200;
     } catch (_) {
       return false;
@@ -425,6 +435,7 @@ final class VoiceServer {
       // Не JSON: текст ошибки не нужен.
     }
     return switch (status) {
+      402 => VoiceError(VoiceErrorKind.limit, status: status, detail: detail),
       401 || 403 => VoiceError(VoiceErrorKind.wrongKey, status: status, detail: detail),
       502 || 503 || 504 => VoiceError(VoiceErrorKind.starting, status: status, detail: detail),
       _ => VoiceError(VoiceErrorKind.server, status: status, detail: detail),
