@@ -64,6 +64,7 @@ final class GoogleDesktopAuth {
 
   String? _refresh;
   String? _access;
+  String? _idToken;
   DateTime _expires = DateTime(0);
   CloudUser? user;
 
@@ -152,6 +153,13 @@ final class GoogleDesktopAuth {
     return _access!;
   }
 
+  /// Свежее подтверждение, кто вошёл: Google присылает его вместе с токеном доступа.
+  Future<String?> idToken() async {
+    _access = null;
+    await accessToken();
+    return _idToken;
+  }
+
   /// С новым токеном Google обычно присылает и свежие имя с фото: так фото появляется
   /// у тех, кто вошёл до аватарок, и обновляется, если его сменили.
   Future<void> _refreshUser(String? idToken) async {
@@ -175,7 +183,7 @@ final class GoogleDesktopAuth {
 
   Future<void> signOut() async {
     final token = _refresh;
-    _refresh = _access = user = null;
+    _refresh = _access = _idToken = user = null;
     await vault.write(null);
     if (token != null) {
       try {
@@ -208,6 +216,7 @@ final class GoogleDesktopAuth {
       );
     }
     _access = json['access_token'] as String;
+    _idToken = json['id_token'] as String?;
     _expires = DateTime.now().add(
       Duration(seconds: ((json['expires_in'] as num?)?.toInt() ?? 3600) - 60),
     );

@@ -92,6 +92,9 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
 
   DateTime? get lastSync => DateTime.tryParse(prefs.getString(_lastKey) ?? '');
 
+  /// Подтверждение входа Google для аккаунта Lumen.
+  Future<String?> idToken() async => _account?.idToken();
+
   CloudAccount accountFor(CloudProvider p) => accounts.firstWhere((a) => a.provider == p);
 
   String get _deviceId {

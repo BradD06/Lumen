@@ -19,6 +19,9 @@ enum VoiceErrorKind {
   /// Сервер ответил, но модель ещё запускается или упала (502, 503, 504).
   starting,
 
+  /// Бесплатные часы этого месяца кончились (402): дальше подписка.
+  limit,
+
   /// В поле адреса не адрес.
   badAddress,
 
@@ -53,7 +56,7 @@ final class VoiceError implements Exception {
     VoiceErrorKind.noInternet => ServerState.noInternet,
     VoiceErrorKind.wrongKey => ServerState.wrongKey,
     VoiceErrorKind.badAddress => ServerState.notSet,
-    VoiceErrorKind.slow => ServerState.connected,
+    VoiceErrorKind.slow || VoiceErrorKind.limit => ServerState.connected,
     _ => ServerState.notResponding,
   };
 
@@ -64,6 +67,7 @@ final class VoiceError implements Exception {
     VoiceErrorKind.slow => 'Фраза ещё готовится',
     VoiceErrorKind.wrongKey => 'Ключ не подходит',
     VoiceErrorKind.starting => 'Голос запускается',
+    VoiceErrorKind.limit => 'Бесплатные часы закончились',
     VoiceErrorKind.badAddress => 'Нет адреса сервера',
     VoiceErrorKind.noSound => 'Нет звука',
     VoiceErrorKind.server => 'Ошибка сервера',
@@ -71,8 +75,7 @@ final class VoiceError implements Exception {
 
   /// Пояснение под заголовком.
   String get message => switch (kind) {
-    VoiceErrorKind.notResponding =>
-      'Сервер голоса не отвечает. Жду его, голос продолжит сам. Проверьте, что сервер запущен.',
+    VoiceErrorKind.notResponding => 'Сервер голоса не отвечает. Жду его, голос продолжит сам.',
     VoiceErrorKind.noInternet =>
       'Нет подключения к интернету. Голос вернётся сам, когда сеть появится.',
     VoiceErrorKind.slow =>
@@ -80,6 +83,9 @@ final class VoiceError implements Exception {
     VoiceErrorKind.wrongKey =>
       'Ключ не подходит. Вставьте ссылку с ключом из окна сервера целиком.',
     VoiceErrorKind.starting => 'Сервер голоса просыпается. Жду его, голос продолжит сам.',
+    VoiceErrorKind.limit =>
+      'Часы озвучки на этот месяц закончились. Они вернутся в начале следующего месяца, '
+          'а подписка снимает лимит. Читать глазами можно сколько угодно.',
     VoiceErrorKind.badAddress => 'Не вижу адреса сервера. Вставьте ссылку из окна сервера голоса.',
     VoiceErrorKind.noSound => 'Сервер ответил без звука.',
     VoiceErrorKind.server =>

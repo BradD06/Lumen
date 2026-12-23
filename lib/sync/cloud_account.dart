@@ -46,6 +46,9 @@ abstract interface class CloudAccount {
   Future<CloudUser> signIn();
   Future<void> signOut();
 
+  /// Подтверждение входа для аккаунта Lumen (`AccountController`); `null` — не выдали.
+  Future<String?> idToken();
+
   /// Папка синхронизации; только после входа.
   SyncRemote remote();
 }
@@ -171,6 +174,10 @@ final class GoogleAccount implements CloudAccount {
   }
 
   @override
+  Future<String?> idToken() async =>
+      _desktop ? _desktopAuth.idToken() : _account?.authentication.idToken;
+
+  @override
   SyncRemote remote() => DriveRemote(accessToken: _accessToken);
 }
 
@@ -204,6 +211,9 @@ final class AppleAccount implements CloudAccount {
 
   @override
   Future<void> signOut() async {}
+
+  @override
+  Future<String?> idToken() async => null;
 
   @override
   SyncRemote remote() => throw SyncRemoteException(unavailableReason!);
