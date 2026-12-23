@@ -138,11 +138,10 @@ List<Chapter> chaptersByHeadings(List<String> paragraphs) {
 
 String _shorten(String s, int max) => s.length <= max ? s : '${s.substring(0, max - 1).trim()}…';
 
-/// Язык по буквам: кириллица — `ru`, иначе `en`.
-String guessLanguage(String text) {
+/// Язык книги по её тексту. [stated] — что написано в файле: ему верим, только если по самому
+/// тексту не понять, — в файлах язык часто указан неверно.
+String guessLanguage(String text, {String? stated}) {
   final sample = text.length > 5000 ? text.substring(0, 5000) : text;
-  final cyrillic = RegExp('[а-яёА-ЯЁ]').allMatches(sample).length;
-  final latin = RegExp('[a-zA-Z]').allMatches(sample).length;
-  if (RegExp('[іїєґІЇЄҐ]').allMatches(sample).length > 5) return 'uk';
-  return cyrillic >= latin ? 'ru' : 'en';
+  final code = stated?.split(RegExp('[-_]')).first.trim().toLowerCase() ?? '';
+  return detectLanguage(sample, book: code.isEmpty ? null : code) ?? 'ru';
 }

@@ -99,7 +99,7 @@ ImportedBook parseEpub(List<int> bytes, {required String fallbackTitle}) {
   return ImportedBook(
     title: title.isEmpty ? fallbackTitle : title,
     author: author.isEmpty ? null : author,
-    language: language.isEmpty ? guessLanguage(allText.toString()) : _shortLanguage(language),
+    language: guessLanguage(allText.toString(), stated: language),
     chapters: chapters,
     cover: cover?.$1,
     coverExtension: cover?.$2,
@@ -113,8 +113,6 @@ final class _Item {
   final String mediaType;
   final String properties;
 }
-
-String _shortLanguage(String code) => code.split(RegExp('[-_]')).first.toLowerCase();
 
 /// Путь внутри архива относительно папки OPF: `Text/../Images/a.jpg` → `Images/a.jpg`.
 String _resolve(String base, String href) {

@@ -182,7 +182,7 @@ final class Narrator {
       if (old.voice != voice.voice || old.book != voice.book || old.cast != voice.cast) {
         _queue?.invalidate();
       }
-      // Сервер ответил и назвал свои языки: украинскую главу теперь читает он, а не системный голос.
+      // Сервер ответил и назвал свои языки: украинскую или польскую главу теперь читает он, а не системный голос.
       if (_text != null && _wantServer != (_state.engine == VoiceEngine.server)) {
         _relayout(_state.offset);
       }

@@ -17,6 +17,7 @@ final class NarrationText {
     required this.text,
     List<TextRange> paragraphs = const [],
     this.title = '',
+    this.bookLanguage,
   }) : blocks = SpeechBlock.paragraphs(text, paragraphs);
 
   /// Из готовых абзацев: склеиваются через пустую строку, места считаются сами.
@@ -38,11 +39,14 @@ final class NarrationText {
   /// Название книги: сервер показывает его в своём окне и панели («озвучка «…»»).
   final String title;
 
+  /// Язык всей книги: для главы, по которой самой язык не понять.
+  final String? bookLanguage;
+
   /// Предложения: по ним идёт подсветка, и ими читает системный голос.
   late final List<SpeechPart> sentences = SpeechText.parts(blocks);
 
   /// Язык текста («ru», «en»…), `null` — не понять.
-  late final String? language = SpeechText.language(sentences);
+  late final String? language = SpeechText.language(sentences, book: bookLanguage);
 
   /// Сервер [server] знает этот язык; иначе читает системный голос.
   bool readableBy(VoiceServer server) => VoiceLanguages.supports(language, server.languages);

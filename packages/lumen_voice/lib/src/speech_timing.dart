@@ -52,12 +52,18 @@ abstract final class SpeechTiming {
   static const wordLead = 0.12;
 
   /// Слова текста (буквы и цифры подряд) в UTF-16. Мягкий перенос считается частью слова.
+  /// По-китайски и по-японски слова не разделены: словом считается каждый иероглиф вместе
+  /// с каной за ним, иначе подсветка стояла бы на целой фразе.
   static List<TextRange> wordRanges(String text) {
     final ranges = <TextRange>[];
     int? start;
     var offset = 0;
     for (final rune in text.runes) {
       final inWord = rune == 0xAD || _isWordRune(rune);
+      if (start != null && _isHan(rune)) {
+        ranges.add(TextRange(start, offset - start));
+        start = null;
+      }
       if (inWord && start == null) start = offset;
       if (!inWord && start != null) {
         ranges.add(TextRange(start, offset - start));
@@ -134,5 +140,7 @@ abstract final class SpeechTiming {
   static String _normalized(String word) => word.replaceAll('­', '').toLowerCase();
 
   static final _wordRune = RegExp(r'^[\p{L}\p{N}\p{M}]$', unicode: true);
+  static bool _isHan(int rune) =>
+      (rune >= 0x3400 && rune <= 0x9FFF) || (rune >= 0x20000 && rune <= 0x3FFFF);
   static bool _isWordRune(int rune) => _wordRune.hasMatch(String.fromCharCode(rune));
 }
