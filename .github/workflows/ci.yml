@@ -89,7 +89,8 @@ jobs:
   apple:
     name: Сборка macOS и iOS
     needs: test
-    runs-on: macos-latest
+    # Не macos-latest: тем машинам (arm64) GitHub с 23.12.2026 часто не находит места.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
