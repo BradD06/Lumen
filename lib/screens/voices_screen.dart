@@ -41,8 +41,8 @@ class _VoicesScreenState extends State<VoicesScreen> {
           AccountScope.of(context) == null
               ? const _NoServer()
               : const Text(
-                  'Голоса Lumen появятся, когда будет интернет. Пока книги читает системный '
-                  'голос устройства.',
+                  'Жду голоса Lumen: они появятся сами, нужен только интернет. «Слушать» тоже '
+                  'дождётся.',
                   style: TextStyle(fontSize: 14, height: 1.4, color: Graphite.textMuted),
                 ),
         VoiceGallery(narration: n, preview: preview),

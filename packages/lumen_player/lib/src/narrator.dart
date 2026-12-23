@@ -140,6 +140,9 @@ final class Narrator {
   ServerVoice? _server;
   PhraseQueue? _queue;
 
+  /// Голос Lumen ещё не ответил, но будет: «Слушать» ждёт его, а не читает системным.
+  VoiceError? _awaiting;
+
   List<SpeechPart> _parts = const [];
   var _index = 0;
 
@@ -169,11 +172,18 @@ final class Narrator {
     }
   }
 
-  /// Голос сервера; `null` — только системный голос. Другой голос того же сервера
-  /// звучит со следующей фразы, без остановки.
-  void setServer(ServerVoice? voice) {
+  /// Голос сервера; `null` — только системный голос, а с [awaiting] — голоса ещё нет, но он
+  /// будет: «Слушать» ждёт его. Другой голос того же сервера звучит со следующей фразы,
+  /// без остановки.
+  void setServer(ServerVoice? voice, {VoiceError? awaiting}) {
     final old = _server;
+    final waited = _awaiting;
     _server = voice;
+    _awaiting = voice == null ? awaiting : null;
+    if (old == null && waited != null && _awaiting != null) {
+      if (_state.playing) _await(_awaiting!);
+      return;
+    }
     if (old != null &&
         voice != null &&
         identical(old.server, voice.server) &&
@@ -232,6 +242,7 @@ final class Narrator {
     final wasPlaying = _state.playing;
     _halt();
     final server = _wantServer;
+    final awaiting = _awaiting != null;
     if (server) {
       _parts = text.serverParts(offset);
       _queue!.start(_parts);
@@ -242,7 +253,7 @@ final class Narrator {
     _startAt = offset;
     _set(
       _state.copyWith(
-        engine: server ? VoiceEngine.server : VoiceEngine.system,
+        engine: server || awaiting ? VoiceEngine.server : VoiceEngine.system,
         offset: offset,
         clearWord: true,
         loading: false,
@@ -269,16 +280,31 @@ final class Narrator {
       // Дослушано до конца: «Слушать» начинает главу сначала.
       _relayout(0);
     }
+    if (_awaiting case final error?) return _await(error);
     final run = ++_run;
     _set(_state.copyWith(playing: true, clearFallback: true));
     _startTicker();
     unawaited(_loop(run));
   }
 
+  /// Нажали «Слушать», а голоса ещё нет: ждём и говорим чего. Сбой, который сам не пройдёт,
+  /// останавливает чтение, как и посреди книги.
+  void _await(VoiceError error) {
+    if (!error.isTemporary) return _stopOn(error);
+    _set(_state.copyWith(playing: true, loading: true, waiting: error, clearFallback: true));
+  }
+
   void pause() {
     if (!_state.playing) return;
     _halt();
-    _set(_state.copyWith(playing: false, loading: false, sounding: false));
+    _set(
+      _state.copyWith(
+        playing: false,
+        loading: false,
+        sounding: false,
+        clearWaiting: _awaiting != null,
+      ),
+    );
   }
 
   void toggle() => _state.playing ? pause() : play();
