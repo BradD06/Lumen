@@ -97,6 +97,46 @@ void main() {
     expect(find.text('Голос Lumen — это нейросеть'), findsNothing);
     app.n.pause();
   });
+
+  testWidgets('первый запуск: спрашивает, пока голос Lumen ещё не ответил', (tester) async {
+    tester.view.physicalSize = const Size(1179, 2556);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final folder = Directory.systemTemp.createTempSync('lumen-consent');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final n = NarrationController(
+      player: _NoPlayer(),
+      speech: _LongSpeech(),
+      cacheFolder: Future.value(folder),
+      asksConsent: true,
+    )..expectBuiltIn();
+    addTearDown(n.dispose);
+    await tester.pumpWidget(LumenApp(narration: n));
+    n
+      ..open(book, 0)
+      ..play();
+    await tester.pumpAndSettle();
+    expect(find.text('Голос Lumen — это нейросеть'), findsOneWidget);
+    expect(n.state.playing, isFalse);
+
+    await tester.tap(find.text('Согласен, слушать'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(n.waitingText, 'Жду голос Lumen, начнёт сам');
+    n.pause();
+  });
+
+  testWidgets('с системного голоса на голос Lumen посреди чтения — тоже с вопросом', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    await tester.tap(find.text('Читать системным голосом'));
+    await tester.pump(const Duration(seconds: 1));
+    app.n.useLumenVoice();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Голос Lumen — это нейросеть'), findsOneWidget);
+    expect(app.n.state.playing, isFalse);
+    expect(app.asked, isEmpty);
+  });
 }
 
 final class _NoPlayer implements PhrasePlayer {

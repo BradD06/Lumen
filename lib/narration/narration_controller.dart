@@ -160,7 +160,11 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   final consentAsked = ValueNotifier<int>(0);
 
   bool get _needsConsent =>
-      asksConsent && _server != null && !_systemOnly && !(_prefs.getBool(_consentKey) ?? false);
+      asksConsent &&
+      !_systemOnly &&
+      // Голос Lumen ещё не ответил, но книгу прочтёт он: спросить сразу, а не посреди ожидания.
+      (_server != null || awaitingVoice != null) &&
+      !(_prefs.getBool(_consentKey) ?? false);
 
   /// Можно отправлять текст книг серверу: чтение начинается.
   void allowServerText() {
@@ -749,6 +753,11 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   ServerVoice? _serverVoice;
 
   void _applyServer() {
+    // Системный голос сменили на голос Lumen посреди чтения: без согласия текст не отправляем.
+    if (_needsConsent && state.playing) {
+      narrator.pause();
+      consentAsked.value++;
+    }
     final server = _server;
     final cache = _cache;
     final voice = _voiceId;
