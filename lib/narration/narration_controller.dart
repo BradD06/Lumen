@@ -246,7 +246,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   /// Имя голоса для кнопки: голос сервера или «Системный».
   String get voiceName {
-    if (_server == null || _systemOnly) return 'Системный голос';
+    if (_systemOnly || _server == null && awaitingVoice == null) return 'Системный голос';
     return _voiceName ?? _voiceId ?? 'Голос Lumen';
   }
 
@@ -279,11 +279,87 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
         .load()
         .timeout(const Duration(seconds: 5))
         .catchError((Object _) => null);
+    _started = true;
     if (link != null) {
       await _useServer(link, check: true);
+    } else if (_builtIn case final builtIn?) {
+      await _useServer(builtIn, check: true);
     } else if (_saved.isNotEmpty) {
       notifyListeners();
     }
+  }
+
+  var _started = false;
+
+  /// Голос Lumen для всех: общий сервер с входом слушателя. Работает сам, пока человек
+  /// не подключил свой сервер; `null` — входа ещё нет (первый запуск без интернета).
+  ServerLink? get builtIn => _builtIn;
+  ServerLink? _builtIn;
+
+  /// Сейчас читает голос Lumen, а не свой сервер.
+  bool get onBuiltIn => _link?.isListener ?? false;
+
+  /// Свои голоса делают и убирают только на своём сервере: на общем они одни на всех.
+  bool get ownsVoices => _link != null && !onBuiltIn;
+
+  /// У приложения есть голос Lumen, даже если вход слушателя ещё не получен: «Слушать» ждёт
+  /// его, а не читает голосом устройства (Брэд, 23.12.2026).
+  void expectBuiltIn([VoiceError error = const VoiceError(VoiceErrorKind.starting)]) {
+    if (_builtInTrouble == error) return;
+    _builtInTrouble = error;
+    _applyServer();
+    notifyListeners();
+  }
+
+  VoiceError? _builtInTrouble;
+
+  /// Чего ждёт «Слушать», пока голоса Lumen ещё нет; `null` — голос есть, или читает
+  /// системный: его выбрали сами, или другого не бывает.
+  VoiceError? get awaitingVoice {
+    if (_systemOnly || cacheFolder == null) return null;
+    if (_server == null) return _builtInTrouble;
+    // Сервер ответил, но голосов на нём нет.
+    if (_voiceId != null || _serverState == ServerState.connected && _serverError == null) {
+      return null;
+    }
+    return _serverError ?? const VoiceError(VoiceErrorKind.starting);
+  }
+
+  /// «Нет интернета · жду» — чего сейчас ждёт чтение; `null` — ничего.
+  String? get waitingText {
+    final waiting = state.waiting;
+    if (waiting == null) return null;
+    if (awaitingVoice != null && waiting.kind != VoiceErrorKind.noInternet) {
+      return 'Жду голос Lumen, начнёт сам';
+    }
+    return '${waiting.title} · жду';
+  }
+
+  /// Снова голос Lumen после системного, выбранного до первого ответа сервера.
+  void useLumenVoice() {
+    _systemOnly = false;
+    _prefs.setBool(_systemKey, false);
+    _applyServer();
+    _watchCast();
+    notifyListeners();
+  }
+
+  /// Вход слушателя появился или сменился.
+  Future<void> setBuiltIn(ServerLink? link) async {
+    if (link?.key == _builtIn?.key && link?.baseUrl == _builtIn?.baseUrl) return;
+    _builtIn = link;
+    if (!_started || (_link != null && !onBuiltIn)) return;
+    if (link != null) await _useServer(link, check: true);
+  }
+
+  /// Вернуться со своего сервера на голос Lumen. Свой остаётся в списке.
+  Future<void> useBuiltIn() async {
+    final link = _builtIn;
+    if (link == null) return;
+    await _settings.forget();
+    _voices = const [];
+    _serverError = null;
+    await _useServer(link, check: true);
   }
 
   void attachStore(BookStore store) => _store ??= store;
@@ -523,8 +599,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     }
   }
 
-  /// Отключить сервер: дальше читает системный голос. В списке серверов он остаётся.
+  /// Отключить сервер: дальше читает голос Lumen, а без него системный. В списке он остаётся.
   Future<void> disconnect() async {
+    if (_builtIn != null) return useBuiltIn();
     await _settings.forget();
     _server?.close();
     _server = null;
@@ -583,7 +660,11 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     if (folder == null) return;
     _link = link;
     final made = server ?? VoiceServer(link);
-    if (!identical(made, _server)) _server?.close();
+    if (!identical(made, _server)) {
+      _server?.close();
+      // Прежний сервер был на связи, про этот ещё не знаем.
+      if (check) _serverState = ServerState.notSet;
+    }
     _server = made;
     _cache ??= PhraseCache(await folder);
     if (check) {
@@ -642,7 +723,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     if (!state.playing && (old?.voice != now?.voice || !identical(old?.server, now?.server))) {
       _reserve.cancel();
     }
-    narrator.setServer(now);
+    narrator.setServer(now, awaiting: now == null ? awaitingVoice : null);
   }
 
   /// Для тестов: сервер [server] без проверки, диктор [voice]; с [cache] читает голос сервера.

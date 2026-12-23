@@ -141,7 +141,8 @@ Future<void> _build(Target target) async {
       case 'macos':
         await _mac(defines);
       case 'ios':
-        await _iphone(defines);
+        // Своя сборка, не для App Store: там поле подарочного ключа запрещено (правило 3.1.1).
+        await _iphone([...defines, '--dart-define=LUMEN_GIFT_KEYS=true']);
       case 'windows':
         await _windows(defines);
       case 'android':

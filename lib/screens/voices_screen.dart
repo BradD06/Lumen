@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../account/account_controller.dart';
 import '../narration/narration_scope.dart';
 import '../narration/voice_preview.dart';
 import '../shell/app_shell.dart';
@@ -35,7 +36,15 @@ class _VoicesScreenState extends State<VoicesScreen> {
     return TabPage(
       title: 'Голоса',
       children: [
-        if (n.serverLink == null) const _NoServer(),
+        if (n.serverLink == null)
+          // Голос Lumen подключается сам, ему нужен только интернет.
+          AccountScope.of(context) == null
+              ? const _NoServer()
+              : const Text(
+                  'Жду голоса Lumen: они появятся сами, нужен только интернет. «Слушать» тоже '
+                  'дождётся.',
+                  style: TextStyle(fontSize: 14, height: 1.4, color: Graphite.textMuted),
+                ),
         VoiceGallery(narration: n, preview: preview),
       ],
     );

@@ -105,7 +105,8 @@ class _VoiceGalleryState extends State<VoiceGallery> {
 
   @override
   Widget build(BuildContext context) {
-    final system = n.systemOnly || n.voices.isEmpty;
+    final awaiting = n.awaitingVoice != null;
+    final system = n.systemOnly || (n.voices.isEmpty && !awaiting);
     final shown = _shown();
     final favorites = n.favoriteVoices;
     return ListenableBuilder(
@@ -122,7 +123,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
                 current: system ? null : n.voiceId,
                 preview: preview,
                 onChoose: n.chooseVoice,
-                onCreate: n.serverLink == null ? null : _create,
+                onCreate: n.ownsVoices ? _create : null,
               ),
             if (preview.error case final error?)
               Text(
@@ -151,7 +152,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
                     onTap: () => n.chooseVoice(voice),
                     onListen: () => preview.toggle(voice),
                     onFavorite: () => n.toggleFavorite(voice.id),
-                    onRemove: voice.removable ? () => _remove(voice) : null,
+                    onRemove: voice.removable && n.ownsVoices ? () => _remove(voice) : null,
                   ),
                 if (shown.isEmpty && n.voices.isNotEmpty)
                   Padding(
@@ -171,9 +172,9 @@ class _VoiceGalleryState extends State<VoiceGallery> {
                     title: 'Системный голос',
                     subtitle: 'Голос устройства, без сервера',
                     selected: system,
-                    onTap: n.voices.isEmpty ? null : n.useSystemVoice,
+                    onTap: n.voices.isEmpty && !awaiting ? null : n.useSystemVoice,
                   ),
-                if (_filter == VoiceFilter.all && n.serverLink != null) _CreateRow(onTap: _create),
+                if (_filter == VoiceFilter.all && n.ownsVoices) _CreateRow(onTap: _create),
               ],
             ),
           ],

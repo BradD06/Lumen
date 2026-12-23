@@ -61,7 +61,8 @@ class _VoiceList extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
     final error = n.serverError ?? n.state.fallback;
-    final system = n.systemOnly || n.serverLink == null || n.voices.isEmpty;
+    final awaiting = n.awaitingVoice != null;
+    final system = n.systemOnly || (n.voices.isEmpty && !awaiting);
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.only(bottom: 10),
@@ -76,19 +77,29 @@ class _VoiceList extends StatelessWidget {
               Navigator.of(context).pop();
             },
           ),
+        if (n.voices.isEmpty && (awaiting || n.systemOnly))
+          _row(
+            title: 'Голос Lumen',
+            subtitle: awaiting ? 'Жду ответа, начнёт сам' : 'Голос Lumen с сервера',
+            selected: awaiting,
+            onTap: () {
+              n.useLumenVoice();
+              Navigator.of(context).pop();
+            },
+          ),
         _row(
           title: 'Системный голос',
           subtitle: 'Голос устройства, работает без сервера',
           selected: system,
-          onTap: n.voices.isEmpty
+          onTap: n.voices.isEmpty && !awaiting
               ? null
               : () {
                   n.useSystemVoice();
                   Navigator.of(context).pop();
                 },
         ),
-        if (error != null) ServerProblem(error: error),
-        if (n.serverLink == null || error != null)
+        if (error != null) ServerProblem(error: error, ownServer: !n.onBuiltIn),
+        if (n.serverLink == null || (error != null && !n.onBuiltIn))
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: OutlinedButton(
@@ -111,16 +122,21 @@ class _VoiceList extends StatelessWidget {
 
 /// «Сервер не отвечает» / «Нет интернета» и что проверить.
 class ServerProblem extends StatelessWidget {
-  const ServerProblem({super.key, required this.error});
+  const ServerProblem({super.key, required this.error, this.ownServer = true});
+
+  /// Сервер свой: есть что проверить самому. У голоса Lumen человек может только подождать.
+  final bool ownServer;
 
   final VoiceError error;
 
-  static List<String> checksFor(VoiceError error) => switch (error.kind) {
+  static List<String> checksFor(VoiceError error, {bool ownServer = true}) => switch (error.kind) {
+    VoiceErrorKind.limit => const ['Подписка и подарочный ключ — в профиле'],
     VoiceErrorKind.noInternet => const [
       'Wi-Fi или мобильная сеть включены',
       'Режим полёта выключен',
       'Голос Lumen вернётся сам, когда сеть появится',
     ],
+    VoiceErrorKind.wrongKey when !ownServer => const ['Вход обновляется, нажмите «Слушать»'],
     VoiceErrorKind.wrongKey => const [
       'Скопируйте ссылку с ключом из окна сервера заново',
       'Вставьте её во вкладке «Голоса» целиком',
@@ -133,6 +149,7 @@ class ServerProblem extends StatelessWidget {
       'Сервер на связи, фраза ещё озвучивается',
       'Если так с каждой фразой, выберите другой голос во вкладке «Голоса»',
     ],
+    _ when !ownServer => const ['Голос Lumen продолжит сам, когда сервер ответит'],
     _ => const [
       'Сервер голоса запущен',
       'Устройство и сервер в одной сети или в Tailscale',
@@ -159,7 +176,7 @@ class ServerProblem extends StatelessWidget {
           error.message,
           style: const TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
         ),
-        for (final check in checksFor(error))
+        for (final check in checksFor(error, ownServer: ownServer))
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

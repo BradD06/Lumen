@@ -37,6 +37,8 @@ final class _Account implements CloudAccount {
   @override
   Future<void> signOut() async {}
   @override
+  Future<String?> idToken() async => null;
+  @override
   SyncRemote remote() => MemoryRemote();
 }
 

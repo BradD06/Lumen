@@ -184,7 +184,10 @@ final class VoiceReserve {
         _sinceAnswer = null;
         return false;
       }
-      _fail(phrase, last: error.kind == VoiceErrorKind.wrongKey);
+      _fail(
+        phrase,
+        last: error.kind == VoiceErrorKind.wrongKey || error.kind == VoiceErrorKind.limit,
+      );
     } catch (_) {
       // Не записалось на устройство (кончилось место).
       _fail(phrase);
