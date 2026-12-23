@@ -158,6 +158,13 @@ void main() {
       server.cacheKey('Стой.', voice: 'a', language: 'ru', book: 'b1', cast: 'v2'),
       isNot(plain),
     );
+    // Книга одним голосом: заново только части с репликами.
+    String one(String text) =>
+        server.cacheKey(text, voice: 'a', language: 'ru', book: 'b1', cast: BookCast.oneVoice);
+    expect(one('Стой.'), plain);
+    for (final line in ['— Стой! — крикнул он.', 'Он сказал: «Стой!»']) {
+      expect(one(line), isNot(server.cacheKey(line, voice: 'a', language: 'ru')));
+    }
   });
 
   test('адрес героев книги экранирует id', () {

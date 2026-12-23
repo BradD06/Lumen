@@ -338,7 +338,8 @@ final class VoiceServer {
   /// Имя файла в кеше: от сервера, голоса, языка и текста. Другой голос — другая озвучка.
   /// Ключ кеша фразы. [book] и [cast] (`BookCast.version`) — только когда диктор уже играет
   /// героев книги: научился играть ещё одного — фразы дальше озвучиваются заново, а кеш без
-  /// героев остаётся прежним.
+  /// героев остаётся прежним. [BookCast.oneVoice] — книга одним голосом: заново озвучиваются
+  /// только части с репликами, раньше они могли звучать по-другому.
   String cacheKey(
     String text, {
     required String voice,
@@ -350,9 +351,16 @@ final class VoiceServer {
     final host = link.baseUrl.hasPort
         ? '${link.baseUrl.host}:${link.baseUrl.port}'
         : link.baseUrl.host;
-    final heroes = book != null && cast.isNotEmpty ? '|cast:$book:$cast' : '';
+    final heroes = cast == BookCast.oneVoice
+        ? (_speech.hasMatch(text) ? '|one' : '')
+        : book != null && cast.isNotEmpty
+        ? '|cast:$book:$cast'
+        : '';
     return sha256.convert(utf8.encode('lumen|$host|$voice|$code|$text$heroes')).toString();
   }
+
+  /// Реплика: тире в начале части или кавычки (сервер делит так же, `scripts/dialogue.py`).
+  static final _speech = RegExp(r'^\s*[—–-]|«');
 
   void close() => _client.close();
 
