@@ -63,9 +63,38 @@ void main() {
       'voices': <Object>[],
       'languages': ['ru', 'en', 'uk'],
     });
-    expect(ukrainian.readableBy(fresh), isFalse, reason: 'сервер ещё не ответил');
+    expect(ukrainian.readableBy(fresh), isTrue, reason: 'сервер ещё не ответил: ждём его');
     await fresh.voices();
     expect(ukrainian.readableBy(fresh), isTrue);
     expect(russian.readableBy(fresh), isTrue);
+  });
+
+  test('сервер спит, а копия списка старая: украинская фраза ждёт сам сервер', () async {
+    var asleep = true;
+    final asked = <String>[];
+    final server = VoiceServer(
+      ServerLink.parse('https://voice.example/#key=k')!,
+      client: MockClient((request) async {
+        asked.add(request.url.path);
+        if (request.url.path != '/v1/voices') return http.Response.bytes([1], 200);
+        return asleep
+            ? http.Response('{"voices": []}', 200, headers: {'x-lumen-copy': '1'})
+            : http.Response('{"voices": [], "languages": ["ru", "uk"]}', 200);
+      }),
+    );
+    final ukrainian = NarrationText(id: 'b/0', text: 'Ще не вмерла України і слава, і воля.');
+    await server.voices();
+    expect(ukrainian.readableBy(server), isTrue);
+
+    Future<void> speak(String language) =>
+        server.speak(ukrainian.text, voice: 'a', language: language);
+    await expectLater(speak('uk'), throwsA(const VoiceError(VoiceErrorKind.starting)));
+    expect(asked, isNot(contains('/v1/speak')));
+
+    asleep = false;
+    asked.clear();
+    await Future.wait([speak('uk'), speak('uk'), speak('uk')]);
+    expect(asked.where((path) => path == '/v1/voices'), hasLength(1));
+    expect(asked.where((path) => path == '/v1/speak'), hasLength(3));
   });
 }

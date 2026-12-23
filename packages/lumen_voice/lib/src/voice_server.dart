@@ -83,9 +83,16 @@ final class VoiceServer {
   static const requestTimeout = Duration(seconds: 20);
 
   /// Языки, которые читает этот сервер. Новый сервер называет их вместе с голосами ([voices]):
-  /// к языкам Qwen добавляется украинский. Старый сервер или ещё не спрашивали — только языки Qwen.
-  Set<String> get languages => _languages;
+  /// к языкам Qwen добавляется украинский; старый сервер — только языки Qwen. Пока ответил не
+  /// сам сервер (не спрашивали или он спит, а посредник дал старую копию), украинский тоже
+  /// здесь: перед первой фразой [speak] дождётся сервера и уточнит.
+  Set<String> get languages =>
+      _languagesSure ? _languages : {..._languages, ...VoiceLanguages.possible};
   var _languages = VoiceLanguages.supported;
+  var _languagesSure = false;
+
+  /// Метка посредника (cloudflare/worker.js): ответ из копии, сервер ещё спит.
+  static const _copyHeader = 'x-lumen-copy';
 
   Future<List<VoiceInfo>> voices() async {
     final response = await _send(() => _client.get(link.voices, headers: _headers), requestTimeout);
@@ -95,9 +102,11 @@ final class VoiceServer {
     } on FormatException {
       return const [];
     }
-    if (json case {'languages': final List<Object?> known}) {
-      final codes = known.whereType<String>().toSet();
-      if (codes.isNotEmpty) _languages = codes;
+    if (json is Map) {
+      final known = json['languages'];
+      final codes = known is List ? known.whereType<String>().toSet() : const <String>{};
+      _languages = codes.isEmpty ? VoiceLanguages.supported : codes;
+      _languagesSure = !response.headers.containsKey(_copyHeader);
     }
     final list = json is Map ? json['voices'] : null;
     if (list is! List) return const [];
@@ -113,6 +122,23 @@ final class VoiceServer {
           ),
     ];
   }
+
+  /// Читает ли сервер язык [code]: спрашивает его самого, если ответа ещё не было. Спящий
+  /// сервер этот вопрос будит, а очередь фраз ждёт его, как и при обычной озвучке.
+  Future<void> _checkLanguage(String code) async {
+    if (!_languages.contains(code) && !_languagesSure) {
+      // Фразы готовятся по несколько разом: вопрос на всех один.
+      await (_asking ??= voices().whenComplete(() => _asking = null));
+      if (!_languages.contains(code) && !_languagesSure) {
+        throw const VoiceError(VoiceErrorKind.starting);
+      }
+    }
+    if (!_languages.contains(code)) {
+      throw const VoiceError(VoiceErrorKind.server, detail: 'сервер не читает на этом языке');
+    }
+  }
+
+  Future<List<VoiceInfo>>? _asking;
 
   // ——— Голос по описанию ———
 
@@ -217,6 +243,7 @@ final class VoiceServer {
   }) async {
     final body = <String, String>{'text': text, 'voice': voice};
     final code = VoiceLanguages.code(language);
+    if (VoiceLanguages.possible.contains(code)) await _checkLanguage(code!);
     if (code != null) body['language'] = code;
     if (book != null && book.isNotEmpty) body['book'] = book;
     // Только для окна и панели сервера: на звук и кеш не влияет.

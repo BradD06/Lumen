@@ -402,6 +402,11 @@ final class Narrator {
           audio = await _queue!.take(_index);
         } on VoiceError catch (error) {
           if (run != _run) return;
+          // Сервер проснулся и сказал, что этого языка не знает: главу читает системный голос.
+          if (!_wantServer) {
+            _relayout(_state.offset);
+            return;
+          }
           _stopOn(error);
           return;
         }
