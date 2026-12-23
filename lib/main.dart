@@ -10,11 +10,13 @@ import 'account/purchases.dart';
 import 'app.dart';
 import 'library/library_scope.dart';
 import 'narration/narration_scope.dart';
+import 'screens/about_group.dart';
 import 'narration/secure_secret_store.dart';
 import 'sync/open_sync.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerFontLicenses();
   final library = await openLibrary();
   final narration = await openNarration();
   final sync = await openSync(library, narration);

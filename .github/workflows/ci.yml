@@ -47,17 +47,26 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          # 21 — как в Android Studio: с 17 проверка кода покупок Google падает.
+          java-version: 21
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - run: flutter build apk --debug
+      # Тот же скрипт, что собирает для магазина, с одноразовым ключом: проверяет и подпись.
+      - name: Сборка для Google Play
+        run: tool/release/build_stores.sh android
+        env:
+          LUMEN_KEYS: ${{ runner.temp }}/keys
+          LUMEN_OUT: ${{ runner.temp }}/out
+      - name: Страницы памяти 16 КБ (требование Google Play)
+        run: python3 tool/release/check_16kb.py "${{ runner.temp }}"/out/*.aab
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: lumen-android
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 7
 
   windows:
@@ -81,7 +90,10 @@ jobs:
   apple:
     name: Сборка macOS и iOS
     needs: test
-    runs-on: macos-latest
+    # Не macos-latest: тем машинам (arm64) GitHub с 23.12.2026 часто не находит места.
+    runs-on: macos-26-intel
+    # Обычно 15 минут; зависшая сборка не держит проверку часами.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

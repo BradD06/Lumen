@@ -3,6 +3,7 @@ library;
 
 export 'src/book.dart';
 export 'src/emotion.dart';
+export 'src/language.dart';
 export 'src/reading_progress.dart';
 export 'src/book_info.dart';
 export 'src/book_look.dart';

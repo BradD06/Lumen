@@ -42,6 +42,13 @@ Uint8List wav(List<(double, bool)> pieces, {int rate = 8000}) {
 }
 
 void main() {
+  test('по-китайски и по-японски подсветка идёт по иероглифам, а не по фразам', () {
+    String words(String text) => SpeechTiming.wordRanges(text).map((r) => r.of(text)).join('|');
+    expect(words('他说：“你好。”'), '他|说|你|好');
+    expect(words('嵐が集まっていた。'), '嵐が|集まっていた');
+    expect(words('그가 외쳤다.'), '그가|외쳤다');
+  });
+
   test('слова — буквы и цифры, мягкий перенос внутри слова', () {
     expect(SpeechTiming.wordRanges('Кто-то, 12 при­мер!'), const [
       TextRange(0, 3),

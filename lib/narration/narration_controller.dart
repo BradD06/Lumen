@@ -32,6 +32,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     this.cacheFolder,
     this.keepAwake = false,
     this.heroVoices = false,
+    this.asksConsent = false,
   }) : _settings = VoiceServerSettings(secrets ?? MemorySecretStore()),
        _prefs = prefs ?? MemoryPrefs(),
        _voiceOutputs = [player, speech].whereType<VoiceVolume>().toList(),
@@ -117,7 +118,23 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     text: chapter.text,
     paragraphs: chapter.paragraphs,
     title: book.title,
+    bookLanguage: _language(book),
   );
+
+  static final _languages = Expando<String>();
+
+  /// Язык книги по её тексту: от него зависит, каким голосом сервер её читает. Записанный
+  /// у книги — только если по тексту не понять.
+  static String _language(Book book) => _languages[book] ??= () {
+    final sample = StringBuffer();
+    for (final chapter in book.chapters) {
+      final text = chapter.text;
+      if (text.trim().length < 200) continue; // титул, посвящение
+      sample.writeln(text.length > 2000 ? text.substring(0, 2000) : text);
+      if (sample.length > 6000) break;
+    }
+    return detectLanguage(sample.toString(), book: book.language) ?? book.language;
+  }();
 
   /// Звук не запустился на этом устройстве: почему (показывается во вкладке «Голоса»).
   String? startupError;
@@ -132,6 +149,35 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   static const _systemKey = 'narration.systemVoice';
   static const _favoritesKey = 'voices.favorites';
   static const _recentsKey = 'voices.recents';
+  static const _consentKey = 'voice.textConsent';
+
+  /// Спросить согласие, прежде чем текст книги впервые уйдёт серверу голоса (правило App
+  /// Store 5.1.2). Без вопроса — только тесты.
+  final bool asksConsent;
+
+  /// Нужен вопрос о тексте книги: окно приложения показывает его и отвечает
+  /// [allowServerText] или [declineServerText].
+  final consentAsked = ValueNotifier<int>(0);
+
+  bool get _needsConsent =>
+      asksConsent &&
+      !_systemOnly &&
+      // Голос Lumen ещё не ответил, но книгу прочтёт он: спросить сразу, а не посреди ожидания.
+      (_server != null || awaitingVoice != null) &&
+      !(_prefs.getBool(_consentKey) ?? false);
+
+  /// Можно отправлять текст книг серверу: чтение начинается.
+  void allowServerText() {
+    _prefs.setBool(_consentKey, true);
+    _applyServer();
+    play();
+  }
+
+  /// Текст с устройства не уходит: читает системный голос.
+  void declineServerText() {
+    useSystemVoice();
+    play();
+  }
 
   final Narrator narrator;
   final VoiceServerSettings _settings;
@@ -444,6 +490,10 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void play() {
     final book = _book;
     if (_text == null || book == null) return;
+    if (_needsConsent) {
+      consentAsked.value++;
+      return;
+    }
     _watchFor(book);
     // Книга готовится: экраны показывают, сколько осталось; голос начнёт, когда готово.
     if (preparing(book.id)) {
@@ -703,12 +753,18 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   ServerVoice? _serverVoice;
 
   void _applyServer() {
+    // Системный голос сменили на голос Lumen посреди чтения: без согласия текст не отправляем.
+    if (_needsConsent && state.playing) {
+      narrator.pause();
+      consentAsked.value++;
+    }
     final server = _server;
     final cache = _cache;
     final voice = _voiceId;
     final cast = this.cast;
     final old = _serverVoice;
-    final now = _serverVoice = server == null || cache == null || voice == null || _systemOnly
+    final now = _serverVoice =
+        server == null || cache == null || voice == null || _systemOnly || _needsConsent
         ? null
         : ServerVoice(
             server: server,
@@ -741,7 +797,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   /// Нажали «Слушать» в окне книги: сервер знакомится с героями, диктор учится их играть.
   /// Уже знакомую книгу сервер не читает заново — только скажет, что она готова.
   Future<void> prepareBook(Book book) async {
-    if (_server == null || _systemOnly) return;
+    if (_server == null || _systemOnly || _needsConsent) return;
     var full = book;
     if (full.chapters.isEmpty) {
       full = await _store?.book(book.id) ?? book;
@@ -787,16 +843,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _toNotify.remove(bookId);
   }
 
-  /// Украинскую книгу читает другой голос сервера, героев он играть не умеет: готовить их незачем,
+  /// Героев диктор играет только по-русски: остальные книги готовить незачем,
   /// «Слушать» начинает сразу.
-  static bool _plainVoice(Book book) {
-    for (final chapter in book.chapters) {
-      final text = chapter.text;
-      if (text.trim().length < 200) continue; // титул, посвящение
-      return detectLanguage(text.length > 4000 ? text.substring(0, 4000) : text) == 'uk';
-    }
-    return false;
-  }
+  static bool _plainVoice(Book book) => _language(book) != 'ru';
 
   void _watchFor(Book book) {
     final server = _server;
@@ -1251,6 +1300,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _reserve.cancel();
     narrator.dispose();
     live.dispose();
+    consentAsked.dispose();
     for (final watch in _castWatches.values) {
       watch.stop();
     }

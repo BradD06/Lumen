@@ -54,6 +54,10 @@ class LumenApp extends StatelessWidget {
                 title: 'Lumen',
                 debugShowCheckedModeBanner: false,
                 theme: Graphite.theme(),
+                // Системные меню и окна («Вставить», «Лицензии») — тоже по-русски.
+                locale: const Locale('ru'),
+                supportedLocales: const [Locale('ru')],
+                localizationsDelegates: GlobalMaterialLocalizations.delegates,
                 home: const LimitWatcher(child: AppShell()),
               ),
             ),
