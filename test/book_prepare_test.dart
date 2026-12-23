@@ -47,9 +47,35 @@ void main() {
     return (server: server, asked: asked, state: (value) => state = value);
   }
 
-  NarrationController controller(VoiceServer server, [Prefs? prefs]) =>
-      NarrationController(player: _NoPlayer(), speech: _LongSpeech(), prefs: prefs)
-        ..debugUseServer(server, voice: 'h');
+  NarrationController controller(VoiceServer server, [Prefs? prefs, bool heroVoices = true]) =>
+      NarrationController(
+        player: _NoPlayer(),
+        speech: _LongSpeech(),
+        prefs: prefs,
+        heroVoices: heroVoices,
+      )..debugUseServer(server, voice: 'h');
+
+  testWidgets('один голос на книгу: голос не ждёт, текст уходит на сервер один раз', (
+    tester,
+  ) async {
+    final prefs = MemoryPrefs();
+    final f = fake();
+    final n = controller(f.server, prefs, false)
+      ..open(book, 0)
+      ..play();
+    expect(n.preparing('b1'), isFalse);
+    expect(n.state.playing, isTrue);
+    await tester.pump(const Duration(minutes: 5));
+    expect(f.asked, ['GET', 'POST'], reason: 'текст нужен для ударений в именах');
+    expect(n.castOf('b1'), isNull, reason: 'строки «Герои» и полосы подготовки нет');
+    expect(n.state.playing, isTrue);
+    n
+      ..pause()
+      ..play();
+    await tester.pump(const Duration(minutes: 5));
+    expect(f.asked, hasLength(2));
+    n.dispose();
+  });
 
   testWidgets('герои готовятся только после «Слушать», готово — голос начинает сам', (
     tester,

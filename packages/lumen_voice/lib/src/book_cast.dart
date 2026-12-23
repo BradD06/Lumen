@@ -115,6 +115,9 @@ final class BookCast {
     this.characters = const [],
   });
 
+  /// Вместо [version], когда всю книгу читает один голос, без героев ([VoiceServer.cacheKey]).
+  static const oneVoice = 'one';
+
   final String book;
   final CastState state;
 

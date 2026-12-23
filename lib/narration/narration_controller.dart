@@ -31,6 +31,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     Prefs? prefs,
     this.cacheFolder,
     this.keepAwake = false,
+    this.heroVoices = false,
   }) : _settings = VoiceServerSettings(secrets ?? MemorySecretStore()),
        _prefs = prefs ?? MemoryPrefs(),
        _voiceOutputs = [player, speech].whereType<VoiceVolume>().toList(),
@@ -181,6 +182,10 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   String? _voiceName;
   late bool _systemOnly = _prefs.getBool(_systemKey) ?? false;
 
+  /// Диктор играет героев по-разному. Выключено (Брэд, 23.12.2026): вся книга одним голосом,
+  /// «Слушать» ничего не ждёт. На сервере тот же выключатель — «Герои по-разному» в панели.
+  final bool heroVoices;
+
   // Герои книги: сервер знакомится с ними по тексту, и диктор учится их играть. Один раз
   // на книгу и диктора и только после «Слушать», не при открытии (Брэд, 22.12.2026).
   final _castWatches = <String, CastWatch>{};
@@ -218,6 +223,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   /// Книга ещё готовится: сервер ищет героев или диктор учится их играть. Голос подождёт.
   bool preparing(String bookId) {
+    if (!heroVoices) return false;
     if (_asking.contains(bookId)) return true;
     final cast = castOf(bookId);
     return cast != null && _busy(cast);
@@ -628,7 +634,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
             cache: cache,
             voice: voice,
             book: _book?.id,
-            cast: cast?.version ?? (_book == null ? null : _castDone(_book!.id)?.$2) ?? '',
+            cast: !heroVoices
+                ? BookCast.oneVoice
+                : cast?.version ?? (_book == null ? null : _castDone(_book!.id)?.$2) ?? '',
           );
     // Выбирают голос на паузе: не озвучивать книгу каждым, на который нажали.
     if (!state.playing && (old?.voice != now?.voice || !identical(old?.server, now?.server))) {
@@ -717,6 +725,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     if (old != null && old.voice == _voiceId && identical(old.server, server)) return;
     _forget(book.id);
     final done = _castDone(book.id);
+    // Без героев текст нужен серверу один раз, ради ударений в именах; голос его не ждёт.
+    if (!heroVoices && done != null) return;
     _preparing[book.id] = book;
     // Уже готовили: голос начинает сразу, ответа сервера не ждёт.
     if (done == null) _asking.add(book.id);
@@ -739,6 +749,12 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   void _castChanged(Book book, CastWatch watch, BookCast cast) {
     if (!identical(_castWatches[book.id], watch)) return;
+    if (!heroVoices) {
+      _prefs.setString(_castKey(book.id), '${CastState.ready.name}|');
+      watch.stop();
+      _forget(book.id);
+      return;
+    }
     final before = _casts[book.id];
     _casts[book.id] = cast;
     _asking.remove(book.id);
