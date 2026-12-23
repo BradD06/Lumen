@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -7,7 +9,7 @@ plugins {
 // Ключ для Google Play лежит вне проекта (репозиторий публичный); путь к его описанию даёт
 // tool/release/build_stores.sh. Без него сборка подписана отладочным ключом — для своих телефонов.
 val storeKeys = System.getenv("LUMEN_ANDROID_KEYS")?.let { path ->
-    java.util.Properties().apply { java.io.File(path).reader().use { load(it) } }
+    Properties().apply { file(path).reader().use { load(it) } }
 }
 
 android {
@@ -39,7 +41,7 @@ android {
     signingConfigs {
         if (storeKeys != null) {
             create("store") {
-                storeFile = java.io.File(storeKeys.getProperty("storeFile"))
+                storeFile = file(storeKeys.getProperty("storeFile"))
                 storePassword = storeKeys.getProperty("storePassword")
                 keyAlias = storeKeys.getProperty("keyAlias")
                 keyPassword = storeKeys.getProperty("keyPassword")
