@@ -20,6 +20,21 @@ void main() {
     expect(pubspec, contains('version: $appVersion+'));
   });
 
+  test('Android: у иконок обоих стилей есть картинки во всех размерах', () {
+    const res = 'android/app/src/main/res';
+    for (final density in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+      for (final icon in ['ic_launcher', 'ic_launcher_light']) {
+        for (final file in [
+          'drawable-$density/${icon}_background.png',
+          'drawable-$density/${icon}_foreground.png',
+          'mipmap-$density/$icon.png',
+        ]) {
+          expect(File('$res/$file').existsSync(), isTrue, reason: file);
+        }
+      }
+    }
+  });
+
   const book = Book(
     id: 'b1',
     title: 'Повесть',
