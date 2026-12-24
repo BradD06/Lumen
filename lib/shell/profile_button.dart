@@ -10,7 +10,7 @@ import 'tabs.dart';
 
 /// Профиль — стеклянный кружок в левом верхнем углу (Брэд, 27.11.2026).
 /// На нём аватарка: фото или первая буква имени, а без них — значок (Брэд, 21.12.2026).
-/// Когда профиль открыт, вокруг аватарки белое кольцо, а кружок со значком — белый
+/// Когда профиль открыт, вокруг аватарки кольцо, а кружок со значком — песочный
 /// с тёмным значком, как кружок раздела над островом.
 class ProfileButton extends StatefulWidget {
   const ProfileButton({super.key, required this.selected, required this.onTap});
@@ -55,7 +55,7 @@ class _ProfileButtonState extends State<ProfileButton> {
           customBorder: const CircleBorder(),
           focusColor: Colors.transparent,
           child: DecoratedBox(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
@@ -80,10 +80,10 @@ class _ProfileButtonState extends State<ProfileButton> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: on ? Graphite.accent : Graphite.islandFill,
-                          // Фокус клавиатуры — белая рамка.
+                          // Фокус клавиатуры — рамка.
                           border: Border.all(
                             color: _focused
-                                ? Colors.white
+                                ? Graphite.text
                                 : (on ? Graphite.accent : Graphite.islandBorder),
                             width: _focused ? 1.5 : 1,
                           ),
@@ -107,7 +107,7 @@ class _ProfileButtonState extends State<ProfileButton> {
     );
   }
 
-  /// Аватарка и белое кольцо вокруг неё: профиль открыт или кнопка в фокусе клавиатуры.
+  /// Аватарка и кольцо вокруг неё: профиль открыт или кнопка в фокусе клавиатуры.
   Widget _avatar(bool on, Uint8List? photo, String? letter, Duration duration) => SizedBox.square(
     dimension: ProfileButton.size,
     child: Stack(
@@ -129,7 +129,7 @@ class _ProfileButtonState extends State<ProfileButton> {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: Graphite.accent, width: 2),
+                border: Border.all(color: Graphite.amber, width: 2),
               ),
             ),
           ),

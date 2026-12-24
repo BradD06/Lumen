@@ -3,6 +3,7 @@ import 'package:lumen_voice/lumen_voice.dart' show VoiceErrorKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../catalog/plans_sheet.dart';
 import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
 import '../screens/tab_page.dart';
@@ -38,6 +39,10 @@ String accountSummary(LumenAccount? account) => switch (account) {
   LumenAccount(:final until) => 'без лимита до ${dayLabel(until!)}',
 };
 
+const renewalNote =
+    'Подписка продлевается сама каждый месяц, пока вы её не отмените. Отменить можно '
+    'в настройках магазина не позже чем за сутки до продления.';
+
 /// Окно «Подписка»: сколько часов осталось, что даёт подписка, купить, восстановить, ключ.
 Future<void> showSubscriptionSheet(BuildContext context) => showGlassDialog<void>(
   context,
@@ -49,7 +54,7 @@ Future<void> showSubscriptionSheet(BuildContext context) => showGlassDialog<void
 class SubscriptionPanel extends StatelessWidget {
   const SubscriptionPanel({super.key});
 
-  static const _muted = TextStyle(fontSize: 14, height: 1.4, color: Graphite.textMuted);
+  static TextStyle get _muted => TextStyle(fontSize: 14, height: 1.4, color: Graphite.textMuted);
 
   @override
   Widget build(BuildContext context) {
@@ -70,18 +75,19 @@ class SubscriptionPanel extends StatelessWidget {
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
           ),
           if (account == null)
-            const Text('Нет связи с Lumen. Окно обновится, когда появится интернет.', style: _muted)
+            Text('Нет связи с Lumen. Окно обновится, когда появится интернет.', style: _muted)
           else
             _Usage(account: account),
           if (canBuy) ...[
             for (final line in const [
-              'Голос Lumen читает книги сколько угодно',
+              'Голос Lumen читает ваши книги сколько угодно',
+              'Все готовые книги каталога',
               'Отменить можно в любой момент',
             ])
               Row(
                 spacing: 10,
                 children: [
-                  const Icon(Icons.check_rounded, size: 18, color: Graphite.text),
+                  Icon(Icons.check_rounded, size: 18, color: Graphite.text),
                   Expanded(child: Text(line, style: const TextStyle(fontSize: 15))),
                 ],
               ),
@@ -104,18 +110,11 @@ class SubscriptionPanel extends StatelessWidget {
             ],
           ),
           if (canBuy && c.purchases.supported)
-            const Text(
-              'Подписка продлевается сама каждый месяц, пока вы её не отмените. Отменить можно '
-              'в настройках магазина не позже чем за сутки до продления.',
+            Text(
+              renewalNote,
               style: TextStyle(fontSize: 12, height: 1.4, color: Graphite.textFaint),
             ),
-          const Wrap(
-            spacing: 18,
-            children: [
-              _Link('Условия использования', LumenService.terms),
-              _Link('Конфиденциальность', LumenService.privacy),
-            ],
-          ),
+          const StoreLinks(),
         ],
       ),
     );
@@ -166,6 +165,11 @@ class _Usage extends StatelessWidget {
   }
 }
 
+/// На компьютере магазина нет: где оформить подписку.
+const buyElsewhere =
+    'Подписка оформляется в Lumen на iPhone или Android. Войдите там и здесь через один '
+    'Google («Синхронизация»), и она заработает на этом устройстве.';
+
 class _Buy extends StatelessWidget {
   const _Buy({required this.controller});
 
@@ -175,11 +179,7 @@ class _Buy extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     if (!c.purchases.supported) {
-      return const Text(
-        'Подписка оформляется в Lumen на iPhone или Android. Войдите там и здесь через один '
-        'Google («Синхронизация»), и она заработает на этом устройстве.',
-        style: SubscriptionPanel._muted,
-      );
+      return Text(buyElsewhere, style: SubscriptionPanel._muted);
     }
     final price = c.price;
     return AccentButton(
@@ -191,6 +191,20 @@ class _Buy extends StatelessWidget {
       onPressed: price == null || c.buying ? null : c.buy,
     );
   }
+}
+
+/// Условия и конфиденциальность: магазины требуют их рядом с любой покупкой.
+class StoreLinks extends StatelessWidget {
+  const StoreLinks({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Wrap(
+    spacing: 18,
+    children: [
+      _Link('Условия использования', LumenService.terms),
+      _Link('Конфиденциальность', LumenService.privacy),
+    ],
+  );
 }
 
 class _Link extends StatelessWidget {
@@ -208,7 +222,7 @@ class _Link extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             color: Graphite.textMuted,
             decoration: TextDecoration.underline,
@@ -285,7 +299,7 @@ class _GiftKeyPanelState extends State<GiftKeyPanel> {
               ]
             : [
                 const Text('Подарочный ключ', style: title),
-                const Text(
+                Text(
                   'Ключ даёт время подписки: голос Lumen читает без лимита.',
                   style: SubscriptionPanel._muted,
                 ),
@@ -299,12 +313,12 @@ class _GiftKeyPanelState extends State<GiftKeyPanel> {
                   onSubmitted: (_) => _activate(c),
                   decoration: InputDecoration(
                     hintText: 'LUMEN-XXXXX-XXXXX-XXXXX-XXXXX',
-                    hintStyle: const TextStyle(color: Graphite.textFaint),
+                    hintStyle: TextStyle(color: Graphite.textFaint),
                     filled: true,
                     fillColor: Graphite.glassFillStrong,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Graphite.glassBorder),
+                      borderSide: BorderSide(color: Graphite.glassBorder),
                     ),
                   ),
                 ),
@@ -340,7 +354,7 @@ class AccountGroup extends StatelessWidget {
               'Удалить аккаунт Lumen?',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
-            const Text(
+            Text(
               'С сервера сотрутся ваши часы, подарочное время и связь с Google. Время по ключу '
               'пропадёт. Книги на устройстве останутся. Подписку из магазина это не отменяет: '
               'её отменяют в настройках магазина, а вернуть сюда можно кнопкой '
@@ -366,7 +380,17 @@ class AccountGroup extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => SettingsGroup(
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 12,
+    children: [
+      if (controller.account case final account? when account.plan == Plan.free)
+        _HoursCard(account: account),
+      _rows(context),
+    ],
+  );
+
+  Widget _rows(BuildContext context) => SettingsGroup(
     title: 'Подписка',
     rows: [
       SettingsRow(
@@ -386,7 +410,49 @@ class AccountGroup extends StatelessWidget {
   );
 }
 
-/// Часы кончились прямо во время чтения: один раз показать, что делать дальше.
+/// «Озвучка своих книг»: сколько часов месяца уже прослушано.
+class _HoursCard extends StatelessWidget {
+  const _HoursCard({required this.account});
+
+  final LumenAccount account;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+    decoration: BoxDecoration(color: Graphite.glassFill, borderRadius: BorderRadius.circular(22)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 12,
+          children: [
+            const Text(
+              'Озвучка своих книг',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            Text(
+              '${hoursLabel(account.used)} из ${hoursLabel(account.limit)}',
+              style: TextStyle(fontSize: 15, color: Graphite.textMuted),
+            ),
+          ],
+        ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            value: (account.used.inSeconds / account.limit.inSeconds).clamp(0, 1),
+            minHeight: 5,
+            color: Graphite.amber,
+            backgroundColor: Graphite.track,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Часы или подписка кончились прямо во время чтения: один раз показать, что делать дальше.
 class LimitWatcher extends StatefulWidget {
   const LimitWatcher({super.key, required this.child});
 
@@ -410,12 +476,18 @@ class _LimitWatcherState extends State<LimitWatcher> {
   }
 
   void _check() {
-    final limited = _narration!.state.fallback?.kind == VoiceErrorKind.limit;
+    final kind = _narration!.state.fallback?.kind;
+    final limited = kind == VoiceErrorKind.limit || kind == VoiceErrorKind.book;
     if (limited == _limited) return;
     _limited = limited;
     if (!limited || context.getInheritedWidgetOfExactType<AccountScope>()?.notifier == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _limited) showSubscriptionSheet(context);
+      if (!mounted || !_limited) return;
+      // Готовая книга закрылась вместе с подпиской: её можно и купить.
+      final book = _narration!.book?.catalog?.id;
+      kind == VoiceErrorKind.book && book != null
+          ? showPlans(context, book)
+          : showSubscriptionSheet(context);
     });
   }
 

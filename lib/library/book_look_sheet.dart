@@ -351,7 +351,7 @@ class _BookLookSheetState extends State<BookLookSheet> {
               ? 'Обложка из файла книги. Можно поставить свою картинку или нарисовать обложку.'
               : 'В файле книги нет обложки, приложение рисует её само. '
                     'Можно поставить свою картинку или выбрать цвет и узор.',
-          style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+          style: TextStyle(fontSize: 13, color: Graphite.textMuted),
         ),
       const SizedBox(height: 10),
       if (_look.cover != CoverSource.file)
@@ -450,7 +450,7 @@ class _BookLookSheetState extends State<BookLookSheet> {
 
   static Widget _label(String text) => Padding(
     padding: const EdgeInsets.only(top: 14, bottom: 8),
-    child: Text(text, style: const TextStyle(fontSize: 13, color: Graphite.textMuted)),
+    child: Text(text, style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
   );
 }
 
@@ -494,7 +494,7 @@ class Swatches extends StatelessWidget {
           color: color,
           shape: BoxShape.circle,
           border: Border.all(
-            color: on ? Graphite.accent : Graphite.glassBorder,
+            color: on ? Graphite.amber : Graphite.glassBorder,
             width: on ? 2.5 : 1,
           ),
         ),
@@ -771,7 +771,7 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
                           'Рамка всегда в пропорции обложки 2:3.'
                     : 'Потяните края рамки: бока — толщина корешка, верх и низ — высота. '
                           'Рамку можно двигать целиком.',
-                style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                style: TextStyle(fontSize: 13, color: Graphite.textMuted),
               ),
             ),
           ],
@@ -784,7 +784,7 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
             onHeight: (v) => _typed(height: v.toDouble()),
           ),
         if (!widget.cover) ...[
-          const Text('Высота на полке', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+          Text('Высота на полке', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
           HeightChoice(look: _look, onChanged: (l) => setState(() => _look = l)),
           QuietButton(label: 'Повернуть картинку', onPressed: _turn),
         ],
@@ -1014,7 +1014,7 @@ class _CropSizeFieldsState extends State<CropSizeFields> {
             textAlign: TextAlign.center,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             onSubmitted: (_) => _apply(c, done),
-            style: const TextStyle(fontSize: 15, color: Graphite.text),
+            style: TextStyle(fontSize: 15, color: Graphite.text),
             cursorColor: Graphite.text,
             decoration: InputDecoration(
               isCollapsed: true,
@@ -1033,14 +1033,14 @@ class _CropSizeFieldsState extends State<CropSizeFields> {
     return Row(
       spacing: 6,
       children: [
-        const Expanded(
+        Expanded(
           child: Text('Размер рамки', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
         ),
         ...[
           Semantics(label: 'Ширина рамки', child: _field('Ширина', _w, _wFocus, widget.onWidth)),
-          const Text('×', style: TextStyle(fontSize: 15, color: Graphite.textMuted)),
+          Text('×', style: TextStyle(fontSize: 15, color: Graphite.textMuted)),
           Semantics(label: 'Высота рамки', child: _field('Высота', _h, _hFocus, widget.onHeight)),
-          const Text('точек', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+          Text('точек', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
         ],
       ],
     );

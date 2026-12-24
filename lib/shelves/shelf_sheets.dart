@@ -171,7 +171,7 @@ class _ToShelfState extends State<_ToShelf> {
         const Text('На полку', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
         Text(
           '«${widget.book.title}» может стоять на нескольких полках сразу.',
-          style: const TextStyle(fontSize: 14, color: Graphite.textMuted),
+          style: TextStyle(fontSize: 14, color: Graphite.textMuted),
         ),
         Flexible(
           child: ListView(
@@ -314,13 +314,13 @@ class NameField extends StatelessWidget {
       autofocus: autofocus,
       textCapitalization: TextCapitalization.sentences,
       onSubmitted: (_) => onDone(),
-      style: const TextStyle(fontSize: 16, color: Graphite.text),
+      style: TextStyle(fontSize: 16, color: Graphite.text),
       cursorColor: Graphite.text,
       decoration: InputDecoration(
         isCollapsed: true,
         border: InputBorder.none,
         hintText: hint,
-        hintStyle: const TextStyle(color: Graphite.textMuted),
+        hintStyle: TextStyle(color: Graphite.textMuted),
       ),
     ),
   );
@@ -351,7 +351,7 @@ class SwitchRow extends StatelessWidget {
           children: [
             Text(label, style: const TextStyle(fontSize: 16)),
             if (hint != null)
-              Text(hint!, style: const TextStyle(fontSize: 12, color: Graphite.textMuted)),
+              Text(hint!, style: TextStyle(fontSize: 12, color: Graphite.textMuted)),
           ],
         ),
       ),
@@ -401,7 +401,7 @@ class CheckRow extends StatelessWidget {
             if (leading != null) SizedBox(width: 28, child: Center(child: leading)),
             Expanded(child: Text(label, style: const TextStyle(fontSize: 17))),
             if (note != null)
-              Text(note!, style: const TextStyle(fontSize: 13, color: Graphite.textFaint)),
+              Text(note!, style: TextStyle(fontSize: 13, color: Graphite.textFaint)),
             if (checked != null)
               AnimatedOpacity(
                 opacity: checked! ? 1 : 0,
@@ -426,7 +426,7 @@ class BookChecks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (books.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.symmetric(vertical: 24),
         child: Text(
           'В библиотеке пока нет книг',
@@ -479,10 +479,10 @@ class BookChecks extends StatelessWidget {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: on ? Graphite.accent : const Color(0x66000000),
-                            border: Border.all(color: Graphite.accent, width: 1.5),
+                            border: Border.all(color: Palette.dark.accent, width: 1.5),
                           ),
                           child: on
-                              ? const Center(
+                              ? Center(
                                   child: LineIcon(
                                     'M5 12l5 5 9-10',
                                     size: 14,

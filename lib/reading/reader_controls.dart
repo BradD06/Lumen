@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../library/widgets.dart';
-import '../reader/narration_controls.dart' show PlayerIcon;
+import '../reader/full_player.dart' show BookPanel, PanelTab;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'reader_look.dart';
@@ -23,7 +23,7 @@ abstract final class ReaderIcons {
 enum ReaderCard { chapters, type, theme, width, search }
 
 /// Панель внизу при чтении страницами: на месте панели плеера, но без плеера —
-/// полоса страниц главы и кнопки настроек читалки. Открытая — белый кружок.
+/// полоса страниц главы и кнопки настроек читалки. Открытая — песочная.
 class ReaderSettingsPanel extends StatelessWidget {
   const ReaderSettingsPanel({
     super.key,
@@ -47,118 +47,50 @@ class ReaderSettingsPanel extends StatelessWidget {
   /// Высота панели без отступа снизу.
   static const height = 132.0;
 
-  static const maxWidth = 520.0;
+  static const _cards = [
+    (ReaderCard.chapters, 'Главы', ReaderIcons.chapters),
+    (ReaderCard.type, 'Шрифт', null),
+    (ReaderCard.theme, 'Тема', ReaderIcons.theme),
+    (ReaderCard.width, 'Поля', ReaderIcons.width),
+  ];
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: maxWidth),
-    child: SizedBox(
-      height: height,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ThickSlider(label: 'Страница главы', value: progress, onChanged: onSeek),
-            const SizedBox(height: 6),
-            Text(
-              place,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, color: Graphite.textMuted),
-            ),
-            const Spacer(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (final (card, label) in const [
-                  (ReaderCard.chapters, 'Главы'),
-                  (ReaderCard.type, 'Шрифт'),
-                  (ReaderCard.theme, 'Тема'),
-                  (ReaderCard.width, 'Поля'),
-                ])
-                  _SettingButton(
-                    label: label,
-                    icon: switch (card) {
-                      ReaderCard.chapters => ReaderIcons.chapters,
-                      ReaderCard.theme => ReaderIcons.theme,
-                      ReaderCard.width => ReaderIcons.width,
-                      _ => null,
-                    },
-                    selected: open == card,
-                    onPressed: () => onCard(card),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// Кнопка панели читалки: значок в кружке и подпись под ним.
-class _SettingButton extends StatelessWidget {
-  const _SettingButton({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onPressed,
-  });
-
-  final String label;
-
-  /// Без значка — буквы «Аа».
-  final String? icon;
-  final bool selected;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? Graphite.onAccent : Graphite.textMuted;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      excludeSemantics: true,
-      child: InkResponse(
-        onTap: onPressed,
-        radius: 34,
-        child: SizedBox(
-          width: 68,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 4,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: selected ? Graphite.accent : Colors.transparent,
-                ),
-                child: Center(
-                  child: icon == null
-                      ? Text(
-                          'Аа',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: color),
-                        )
-                      : PlayerIcon(icon!, size: 21, color: color),
-                ),
-              ),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: selected ? Graphite.text : Graphite.textMuted,
-                ),
-              ),
-            ],
+  Widget build(BuildContext context) => BookPanel(
+    height: height,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: ThickSlider(
+            label: 'Страница главы',
+            value: progress,
+            color: Shade.of(context).amber,
+            onChanged: onSeek,
           ),
         ),
-      ),
-    );
-  }
+        Text(
+          place,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13, color: Shade.of(context).textMuted),
+        ),
+        const Spacer(),
+        Row(
+          children: [
+            for (final (card, label, icon) in _cards)
+              Expanded(
+                child: PanelTab(
+                  label: label,
+                  icon: icon,
+                  selected: open == card,
+                  onPressed: () => onCard(card),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 /// Карточка над строкой: настройка и её «Сбросить».
@@ -174,54 +106,73 @@ class ReaderCardPanel extends StatelessWidget {
   );
 }
 
-/// Выбор из нескольких: выбранный — белый, как вкладки шторки плеера.
+/// Выбор из нескольких: выбранное на песочной плашке. [big] — для экранов разделов,
+/// обычный — для панелей и окон.
 class Segments<T> extends StatelessWidget {
-  const Segments({super.key, required this.values, required this.value, required this.onChanged});
+  const Segments({
+    super.key,
+    required this.values,
+    required this.value,
+    required this.onChanged,
+    this.big = false,
+  });
 
   final List<(T, String)> values;
   final T value;
   final ValueChanged<T> onChanged;
+  final bool big;
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 34,
-    padding: const EdgeInsets.all(3),
-    decoration: BoxDecoration(
-      color: Graphite.glassFillStrong,
-      borderRadius: BorderRadius.circular(17),
-    ),
-    child: Row(
-      children: [
-        for (final (v, label) in values)
-          Expanded(
-            child: Semantics(
-              button: true,
-              selected: v == value,
-              child: Material(
-                color: v == value ? Graphite.accent : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => onChanged(v),
-                  child: Center(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: v == value ? FontWeight.w700 : FontWeight.w500,
-                        color: v == value ? Graphite.onAccent : Graphite.text,
+  Widget build(BuildContext context) {
+    final shade = Shade.of(context);
+    final padding = big ? 4.0 : 3.0;
+    final height = big ? 44.0 : 28.0;
+    return Container(
+      height: height + padding * 2,
+      padding: EdgeInsets.all(padding),
+      decoration: ShapeDecoration(
+        color: big ? shade.glassFill : shade.glassFillStrong,
+        shape: const StadiumBorder(),
+      ),
+      child: Row(
+        spacing: big ? 4 : 0,
+        children: [
+          for (final (v, label) in values)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: v == value,
+                child: Material(
+                  color: v == value ? shade.accent : Colors.transparent,
+                  shape: const StadiumBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => onChanged(v),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: big ? 6 : 2),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: big ? 15 : 13,
+                              fontWeight: v == value ? FontWeight.w600 : FontWeight.w500,
+                              color: v == value ? shade.onAccent : shade.text,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _ResetRow extends StatelessWidget {
@@ -234,13 +185,13 @@ class _ResetRow extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        child: Text(text, style: const TextStyle(fontSize: 13, color: Graphite.textMuted)),
+        child: Text(text, style: TextStyle(fontSize: 13, color: Shade.of(context).textMuted)),
       ),
       TextButton(
         onPressed: onReset,
         style: TextButton.styleFrom(
-          foregroundColor: Graphite.text,
-          backgroundColor: Graphite.glassFillStrong,
+          foregroundColor: Shade.of(context).text,
+          backgroundColor: Shade.of(context).glassFillStrong,
           minimumSize: const Size(0, 30),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           shape: const StadiumBorder(),
@@ -282,7 +233,7 @@ class TypeCard extends StatelessWidget {
                         Text('Аа', style: TextStyle(fontFamily: f.family, fontSize: 18)),
                         Text(
                           f.title,
-                          style: const TextStyle(fontSize: 11, color: Graphite.textMuted),
+                          style: TextStyle(fontSize: 11, color: Shade.of(context).textMuted),
                         ),
                       ],
                     ),
@@ -307,7 +258,7 @@ class TypeCard extends StatelessWidget {
                 child: Text(
                   '${look.size.round()} pt',
                   textAlign: TextAlign.right,
-                  style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                  style: TextStyle(fontSize: 13, color: Shade.of(context).textMuted),
                 ),
               ),
             ],
@@ -357,14 +308,14 @@ class _Tile extends StatelessWidget {
     required this.label,
     required this.onTap,
     required this.child,
-    this.color = Graphite.glassFill,
+    this.color,
   });
 
   final bool selected;
   final String label;
   final VoidCallback onTap;
   final Widget child;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -373,11 +324,11 @@ class _Tile extends StatelessWidget {
     label: label,
     excludeSemantics: true,
     child: Material(
-      color: color,
+      color: color ?? Shade.of(context).glassFillStrong,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-          color: selected ? Graphite.accent : Graphite.glassBorder,
+          color: selected ? Shade.of(context).amber : Shade.of(context).glassBorder,
           width: selected ? 2 : 1,
         ),
       ),
@@ -424,7 +375,10 @@ class ThemeCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Text(t.title, style: const TextStyle(fontSize: 11, color: Graphite.textMuted)),
+                    Text(
+                      t.title,
+                      style: TextStyle(fontSize: 11, color: Shade.of(context).textMuted),
+                    ),
                   ],
                 ),
               ),
@@ -433,7 +387,7 @@ class ThemeCard extends StatelessWidget {
         Row(
           spacing: 10,
           children: [
-            const Text('Темнее', style: TextStyle(fontSize: 12, color: Graphite.textMuted)),
+            Text('Темнее', style: TextStyle(fontSize: 12, color: Shade.of(context).textMuted)),
             Expanded(
               child: ThickSlider(
                 label: 'Свет страницы',
@@ -445,7 +399,7 @@ class ThemeCard extends StatelessWidget {
                 },
               ),
             ),
-            const Text('Теплее', style: TextStyle(fontSize: 12, color: Graphite.textMuted)),
+            Text('Теплее', style: TextStyle(fontSize: 12, color: Shade.of(context).textMuted)),
           ],
         ),
         _ResetRow(text: 'Тема и свет', onReset: look.resetTheme),
@@ -460,7 +414,8 @@ class WidthCard extends StatelessWidget {
 
   final ReaderLook look;
 
-  static const _hint = TextStyle(fontSize: 12, color: Graphite.textMuted);
+  static TextStyle _hint(BuildContext context) =>
+      TextStyle(fontSize: 12, color: Shade.of(context).textMuted);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -474,7 +429,7 @@ class WidthCard extends StatelessWidget {
         Row(
           spacing: 10,
           children: [
-            const Text('Уже', style: _hint),
+            Text('Уже', style: _hint(context)),
             Expanded(
               child: ThickSlider(
                 label: 'Ширина страницы',
@@ -482,14 +437,14 @@ class WidthCard extends StatelessWidget {
                 onChanged: (v) => look.width = v,
               ),
             ),
-            const Text('Шире', style: _hint),
+            Text('Шире', style: _hint(context)),
           ],
         ),
         const Text('Поля сверху и снизу', style: TextStyle(fontSize: 14)),
         Row(
           spacing: 10,
           children: [
-            const Text('Меньше', style: _hint),
+            Text('Меньше', style: _hint(context)),
             Expanded(
               child: ThickSlider(
                 label: 'Поля сверху и снизу',
@@ -497,7 +452,7 @@ class WidthCard extends StatelessWidget {
                 onChanged: (v) => look.margin = v,
               ),
             ),
-            const Text('Больше', style: _hint),
+            Text('Больше', style: _hint(context)),
           ],
         ),
         _ResetRow(text: 'Поля страницы', onReset: look.resetWidth),

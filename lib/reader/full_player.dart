@@ -37,7 +37,7 @@ abstract final class PlayerTabIcons {
   };
 }
 
-/// Толстая янтарная полоса главы (перемотка нажатием и пальцем), под ней
+/// Толстая полоса главы (перемотка нажатием и пальцем), под ней
 /// прошедшее время, скорость и сколько осталось — как в Apple Music.
 class ChapterTimeline extends StatelessWidget {
   const ChapterTimeline({
@@ -68,10 +68,10 @@ class ChapterTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const muted = TextStyle(
+    final muted = TextStyle(
       fontSize: 12,
       fontWeight: FontWeight.w500,
-      color: Graphite.textMuted,
+      color: Shade.of(context).textMuted,
       fontFeatures: [FontFeature.tabularFigures()],
     );
     return ValueListenableBuilder<double>(
@@ -84,7 +84,12 @@ class ChapterTimeline extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ThickSlider(value: v, label: 'Прочитано', color: Graphite.amber, onChanged: onSeek),
+            ThickSlider(
+              value: v,
+              label: 'Прочитано',
+              color: Shade.of(context).amber,
+              onChanged: onSeek,
+            ),
             Row(
               children: [
                 Expanded(child: Text(clockOf(done), style: muted)),
@@ -114,7 +119,7 @@ class _SpeedChip extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
     message: 'Скорость',
     child: Material(
-      color: Graphite.glassFillStrong,
+      color: Shade.of(context).glassFillStrong,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -123,7 +128,11 @@ class _SpeedChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
           child: Text(
             label,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Graphite.text),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Shade.of(context).text,
+            ),
           ),
         ),
       ),
@@ -133,18 +142,15 @@ class _SpeedChip extends StatelessWidget {
 
 /// Ряд кнопок плеера: −15 с, предыдущая фраза, крупная пауза, следующая фраза, +15 с.
 class PlayerTransport extends StatelessWidget {
-  const PlayerTransport({super.key, required this.view, required this.actions, this.big = true});
+  const PlayerTransport({super.key, required this.view, required this.actions});
 
   final NarrationView view;
   final NarrationActions actions;
 
-  /// Полноэкранный плеер — крупнее; панель под текстом — чуть меньше.
-  final bool big;
-
   @override
   Widget build(BuildContext context) {
-    final skip = big ? 30.0 : 26.0;
-    final phrase = big ? 36.0 : 30.0;
+    const skip = 27.0;
+    const phrase = 27.0;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -157,20 +163,19 @@ class PlayerTransport extends StatelessWidget {
         PlayerButton(
           label: 'Предыдущая фраза',
           onPressed: actions.previousPhrase,
-          size: 60,
+          size: 52,
           child: _Bright(PlayerIcon(PlayerPaths.rewind, size: phrase, filled: true)),
         ),
         PlayPauseButton(
           playing: view.playing,
           loading: view.loading,
           onPressed: actions.playPause,
-          size: big ? 80 : 68,
-          bare: true,
+          size: 74,
         ),
         PlayerButton(
           label: 'Следующая фраза',
           onPressed: actions.nextPhrase,
-          size: 60,
+          size: 52,
           child: _Bright(PlayerIcon(PlayerPaths.fastForward, size: phrase, filled: true)),
         ),
         PlayerButton(
@@ -184,7 +189,7 @@ class PlayerTransport extends StatelessWidget {
   }
 }
 
-/// Кнопки полноэкранного плеера белые, а не серые; погашенная остаётся серой.
+/// Кнопки плеера яркие, а не серые; погашенная остаётся серой.
 class _Bright extends StatelessWidget {
   const _Bright(this.child);
 
@@ -192,16 +197,16 @@ class _Bright extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final on = IconTheme.of(context).color != Graphite.track;
+    final on = IconTheme.of(context).color != Shade.of(context).track;
     return IconTheme(
-      data: IconThemeData(color: on ? Graphite.text : Graphite.track),
+      data: IconThemeData(color: on ? Shade.of(context).text : Shade.of(context).track),
       child: child,
     );
   }
 }
 
-/// Нижний ряд плеера, как в Apple Music: «Текст» (вид текста: шрифт, тема, поля)
-/// и вкладки шторки «Голос · Музыка · Главы · Сон».
+/// Нижний ряд плеера: «Текст» (вид текста: шрифт, тема, поля) и вкладки шторки
+/// «Голос · Музыка · Главы · Сон», с подписями.
 class PlayerModeRow extends StatelessWidget {
   const PlayerModeRow({super.key, required this.onTab});
 
@@ -209,50 +214,130 @@ class PlayerModeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
       for (final tab in [
-        PlayerTab.text,
         PlayerTab.voice,
         PlayerTab.music,
         PlayerTab.chapters,
+        PlayerTab.text,
         PlayerTab.sleep,
       ])
-        _ModeButton(tooltip: tab.label, icon: PlayerTabIcons.of(tab), onPressed: () => onTab(tab)),
+        Expanded(
+          child: PanelTab(
+            label: tab.label,
+            icon: PlayerTabIcons.of(tab),
+            onPressed: () => onTab(tab),
+          ),
+        ),
     ],
   );
 }
 
-/// Значок нижнего ряда: открывает шторку на своей вкладке.
-class _ModeButton extends StatelessWidget {
-  const _ModeButton({required this.tooltip, required this.icon, required this.onPressed});
+/// Вкладка нижней панели книги: значок и подпись; открытая — песочная.
+class PanelTab extends StatelessWidget {
+  const PanelTab({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.selected = false,
+  });
 
-  final String tooltip;
-  final String icon;
+  final String label;
+
+  /// Без значка — буквы «Аа».
+  final String? icon;
+  final bool selected;
   final VoidCallback onPressed;
 
+  static const height = 54.0;
+
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: tooltip,
-    child: Semantics(
+  Widget build(BuildContext context) {
+    final c = Shade.of(context);
+    final color = selected ? c.onAccent : c.text;
+    return Semantics(
       button: true,
-      label: tooltip,
+      selected: selected,
+      label: label,
       excludeSemantics: true,
-      child: InkResponse(
-        onTap: onPressed,
-        radius: 30,
-        child: SizedBox(
-          width: 60,
-          height: 44,
-          child: Center(child: PlayerIcon(icon, size: 21, color: Graphite.textMuted)),
+      child: Material(
+        color: selected ? c.accent : Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: SizedBox(
+            height: height,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.15,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 4,
+                children: [
+                  SizedBox(
+                    height: 22,
+                    child: icon == null
+                        ? Text(
+                            'Аа',
+                            style: TextStyle(
+                              fontSize: 17,
+                              height: 1.2,
+                              fontWeight: FontWeight.w600,
+                              color: color,
+                            ),
+                          )
+                        : PlayerIcon(icon!, size: 22, color: color),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(fontSize: 12, height: 1.2, color: color),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// Панель под текстом главы (как «слова песни» в Apple Music): толстая
-/// янтарная полоса со временем и скоростью, кнопки и ряд значков без подписей.
+/// Плавающая панель книги внизу экрана: плеер под голосом, настройки при чтении.
+class BookPanel extends StatelessWidget {
+  const BookPanel({super.key, required this.height, required this.child});
+
+  final double height;
+  final Widget child;
+
+  /// Отступ от краёв окна на телефоне.
+  static const margin = 12.0;
+  static const maxWidth = 640.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Shade.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: margin),
+      child: Container(
+        height: height,
+        constraints: const BoxConstraints(maxWidth: maxWidth),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+        decoration: BoxDecoration(
+          color: c.panelFill,
+          borderRadius: BorderRadius.circular(32),
+          boxShadow: const [
+            BoxShadow(color: Color(0x47000000), blurRadius: 34, offset: Offset(0, 12)),
+          ],
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Панель под текстом главы: толстая полоса со временем и скоростью, кнопки и вкладки.
 class TextPlayerPanel extends StatelessWidget {
   const TextPlayerPanel({
     super.key,
@@ -272,32 +357,28 @@ class TextPlayerPanel extends StatelessWidget {
   final ValueChanged<PlayerTab> onTab;
 
   /// Высота панели без отступа снизу.
-  static const height = 196.0;
-
-  static const maxWidth = 520.0;
+  static const height = 234.0;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: maxWidth),
-    child: SizedBox(
-      height: height,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Column(
-          children: [
-            ChapterTimeline(
-              progress: progress,
-              seconds: seconds,
-              speed: view.speed,
-              onSeek: onSeek,
-              onSpeed: actions.speed,
-            ),
-            PlayerTransport(view: view, actions: actions, big: false),
-            const Spacer(),
-            PlayerModeRow(onTab: onTab),
-          ],
+  Widget build(BuildContext context) => BookPanel(
+    height: height,
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: ChapterTimeline(
+            progress: progress,
+            seconds: seconds,
+            speed: view.speed,
+            onSeek: onSeek,
+            onSpeed: actions.speed,
+          ),
         ),
-      ),
+        const SizedBox(height: 6),
+        PlayerTransport(view: view, actions: actions),
+        const Spacer(),
+        PlayerModeRow(onTab: onTab),
+      ],
     ),
   );
 }

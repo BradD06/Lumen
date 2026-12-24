@@ -150,7 +150,7 @@ class _WorldSheetState extends State<_WorldSheet> {
               onTap: () => Navigator.of(context).pop(WorldPart.book(id)),
             ),
           if (seriesNames.keys.every(usedSeries.contains) && books.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Text(
                 'Больше нечего добавить. Цикл книги пишут в поле «Цикл».',
@@ -239,7 +239,7 @@ class _WorldSheetState extends State<_WorldSheet> {
                       ),
                       subtitle: Text(
                         _describe(p).$2,
-                        style: const TextStyle(fontSize: 12, color: Graphite.textFaint),
+                        style: TextStyle(fontSize: 12, color: Graphite.textFaint),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -247,15 +247,11 @@ class _WorldSheetState extends State<_WorldSheet> {
                           IconButton(
                             tooltip: 'Убрать из мира',
                             onPressed: () => setState(() => _parts.removeAt(i)),
-                            icon: const LineIcon(
-                              Icons24.close,
-                              size: 16,
-                              color: Graphite.textFaint,
-                            ),
+                            icon: LineIcon(Icons24.close, size: 16, color: Graphite.textFaint),
                           ),
                           ReorderableDragStartListener(
                             index: i,
-                            child: const Padding(
+                            child: Padding(
                               padding: EdgeInsets.all(8),
                               child: LineIcon(
                                 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
@@ -385,9 +381,9 @@ class _CharactersSheetState extends State<_CharactersSheet> {
                           c.about,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13, color: Graphite.textFaint),
+                          style: TextStyle(fontSize: 13, color: Graphite.textFaint),
                         ),
-                  trailing: const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
+                  trailing: LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
                 ),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),

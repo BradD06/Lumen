@@ -1,14 +1,12 @@
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show Key, Opacity;
+import 'package:flutter/widgets.dart' show AnimatedOpacity, Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/app.dart';
-import 'package:lumen/screens/home_screen.dart';
 import 'package:lumen/shell/island.dart';
 import 'package:lumen/shell/tabs.dart';
+import 'package:lumen/theme/graphite.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
-
-import 'open_books.dart';
 
 void main() {
   testWidgets('остров переключает разделы, профиль — кружок в углу', (tester) async {
@@ -21,12 +19,7 @@ void main() {
     for (final tab in AppTab.values) {
       expect(find.bySemanticsLabel(tab.label), findsOneWidget);
     }
-    expect(find.text('Здесь будет «Читаю»'), findsOneWidget);
-
-    // Библиотека — часть главной (Брэд, 21.12.2026).
-    expect(find.bySemanticsLabel('Библиотека'), findsNothing);
-    // Каталога книг нет: пользователь добавляет свои книги сам (Брэд, 14.12.2026).
-    expect(find.bySemanticsLabel('Каталог'), findsNothing);
+    expect(find.text('Здесь будет ваша книга'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel(AppTab.profile.label));
     await tester.pumpAndSettle();
@@ -41,14 +34,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Добавить книгу').first);
     await tester.pumpAndSettle();
-    expect(find.text('Выберите файл книги'), findsOneWidget);
+    expect(find.text('Выбрать файл'), findsOneWidget);
   });
 
-  testWidgets('Ctrl+3 открывает «Голоса» (на Mac — ⌘3)', (tester) async {
+  testWidgets('Ctrl+5 открывает «Голоса» (на Mac — ⌘5)', (tester) async {
     await tester.pumpWidget(const LumenApp());
     await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     // Сервер голоса только в настройках (Брэд, 21.12.2026), здесь — ссылка туда.
@@ -58,56 +51,48 @@ void main() {
     expect(find.text('Сервер голоса'), findsOneWidget);
   });
 
-  testWidgets('кружок выбранного раздела плавно едет по острову', (tester) async {
+  /// Середина песочной плашки против середины подписи раздела.
+  double pillOff(WidgetTester tester, AppTab tab) =>
+      tester.getCenter(find.byKey(const Key('island-pill'))).dx -
+      tester.getCenter(find.bySemanticsLabel(tab.label)).dx;
+
+  testWidgets('плашка выбранного раздела плавно едет по острову', (tester) async {
     await tester.pumpWidget(const LumenApp());
-    final bubble = find.byKey(const Key('island-bubble'));
-    final island = find.byType(NavIsland);
-    double bubbleX() => tester.getCenter(bubble).dx - tester.getTopLeft(island).dx;
-    // Остров не сжат FittedBox: тестовое окно шире него.
-    expect(bubbleX(), closeTo(IslandMetrics.centerOf(AppTab.home), 0.5));
+    await tester.pumpAndSettle();
+    expect(pillOff(tester, AppTab.home), closeTo(0, 1));
 
     await tester.tap(find.bySemanticsLabel(AppTab.voices.label));
     await tester.pump();
-    await tester.pump(IslandMetrics.move ~/ 2);
-    final middle = bubbleX();
-    expect(middle, greaterThan(IslandMetrics.centerOf(AppTab.home) + 10));
-    expect(middle, lessThan(IslandMetrics.centerOf(AppTab.voices) - 5));
+    await tester.pump(IslandMetrics.move ~/ 6);
+    expect(pillOff(tester, AppTab.home), greaterThan(5));
+    expect(pillOff(tester, AppTab.voices), lessThan(-5));
 
     await tester.pumpAndSettle();
-    expect(bubbleX(), closeTo(IslandMetrics.centerOf(AppTab.voices), 0.5));
+    expect(pillOff(tester, AppTab.voices), closeTo(0, 1));
   });
 
-  testWidgets('в профиле кружок прячется в остров и возвращается', (tester) async {
+  testWidgets('в профиле плашка прячется и возвращается', (tester) async {
     await tester.pumpWidget(const LumenApp());
-    double bubbleOpacity() => tester
-        .widget<Opacity>(
-          find.descendant(
-            of: find.byKey(const Key('island-bubble')),
-            matching: find.byType(Opacity),
-          ),
-        )
-        .opacity;
-    expect(bubbleOpacity(), 1);
+    double opacity() =>
+        tester.widget<AnimatedOpacity>(find.byKey(const Key('island-pill'))).opacity;
+    expect(opacity(), 1);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.comma);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(find.text('Профиль и настройки'), findsOneWidget);
-    expect(bubbleOpacity(), 0);
+    expect(opacity(), 0);
 
     await tester.tap(find.bySemanticsLabel(AppTab.add.label));
     await tester.pumpAndSettle();
-    expect(bubbleOpacity(), 1);
-    final x =
-        tester.getCenter(find.byKey(const Key('island-bubble'))).dx -
-        tester.getTopLeft(find.byType(NavIsland)).dx;
-    expect(x, closeTo(IslandMetrics.centerOf(AppTab.add), 0.5));
+    expect(opacity(), 1);
+    expect(pillOff(tester, AppTab.add), closeTo(0, 1));
   });
 
-  testWidgets('порядок острова: Главная, Добавить, Голоса', (tester) async {
+  testWidgets('порядок острова', (tester) async {
     await tester.pumpWidget(const LumenApp());
-    final order = ['Главная', 'Добавить', 'Голоса'];
+    final order = ['Главная', 'Каталог', 'Библиотека', 'Добавить', 'Голоса'];
     expect(AppTab.island.map((t) => t.label), order);
     final xs = [for (final label in order) tester.getCenter(find.bySemanticsLabel(label)).dx];
     for (var i = 1; i < xs.length; i++) {
@@ -115,30 +100,31 @@ void main() {
     }
   });
 
-  testWidgets('шапка главной: приветствие и цель дня; в разделе её нет', (tester) async {
+  testWidgets('цель дня — в профиле', (tester) async {
     final store = MemoryBookStore();
-    await store.save(const Book(id: 'a', title: 'Мёртвые души', author: 'Гоголь'));
     await store.addReadingTime(DateTime.now(), 60 * 12);
     await tester.pumpWidget(LumenApp(store: store));
     await tester.pumpAndSettle();
-    final ring = find.bySemanticsLabel('Цель дня: 12 из 30 минут');
-    expect(ring, findsOneWidget);
-    await tester.tap(ring);
+    await tester.tap(find.bySemanticsLabel(AppTab.profile.label));
     await tester.pumpAndSettle();
     expect(find.text('12 из 30 мин сегодня'), findsOneWidget);
-    await tester.tapAt(const Offset(400, 20));
-    await tester.pumpAndSettle();
-
-    await openBooks(tester);
-    expect(find.text('‹ Главная'), findsOneWidget);
-    expect(ring.hitTestable(), findsNothing);
   });
 
-  test('приветствие и дата по-русски', () {
-    final t = DateTime(2026, 11, 26, 20);
-    expect(greeting(t), 'Добрый вечер');
-    expect(russianDate(t), 'Четверг, 26 ноября');
-    expect(greeting(DateTime(2026, 1, 1, 3)), 'Доброй ночи');
+  testWidgets('стиль приложения переключается в профиле', (tester) async {
+    addTearDown(() => Graphite.palette = Palette.dark);
+    await tester.pumpWidget(const LumenApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(AppTab.profile.label));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Светлый'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Светлый'));
+    await tester.pumpAndSettle();
+    expect(Graphite.isLight, isTrue);
+    expect(Graphite.background, Palette.light.background);
+    await tester.tap(find.text('Тёмный'));
+    await tester.pumpAndSettle();
+    expect(Graphite.background, Palette.dark.background);
   });
 
   testWidgets('«Продолжить» — книга, которую слушали последней, а не последняя добавленная', (
@@ -165,7 +151,7 @@ void main() {
 
     await tester.pumpWidget(LumenApp(store: store));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Утро · осталось'), findsOneWidget);
-    expect(find.textContaining('Вечер · осталось'), findsNothing);
+    expect(find.bySemanticsLabel('Открыть книгу «Книга old»'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Книга new, ')), findsOneWidget);
   });
 }

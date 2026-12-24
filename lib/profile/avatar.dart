@@ -75,7 +75,7 @@ class AvatarCircle extends StatelessWidget {
       width: size,
       height: size,
       clipBehavior: Clip.antiAlias,
-      decoration: const BoxDecoration(shape: BoxShape.circle, color: Graphite.track),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: Graphite.track),
       foregroundDecoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(color: Graphite.islandBorder),

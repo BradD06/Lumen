@@ -473,61 +473,64 @@ class _PageReaderState extends State<PageReader> {
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) _save();
             },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 260),
-              color: theme.page,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: LayoutBuilder(
-                      builder: (context, c) => GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapUp: (d) => _tap(d, c.maxWidth),
-                        child: PageView.builder(
-                          key: ValueKey(_pagesKey),
-                          controller: _controller,
-                          itemCount: views,
-                          onPageChanged: _onPageChanged,
-                          itemBuilder: (context, view) => spreadOf(view),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Внизу едва заметно: глава и страница.
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: math.max(media.padding.bottom, 8.0) + 12,
-                    child: IgnorePointer(
-                      child: Center(
-                        child: SizedBox(
-                          width: footerWidth,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  chapter.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: footerStyle,
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Text(
-                                spread && pageNo + 1 <= _pages.length
-                                    ? '$pageNo–${pageNo + 1} из ${_pages.length}'
-                                    : '$pageNo из ${_pages.length}',
-                                style: footerStyle,
-                              ),
-                            ],
+            child: Shade.over(
+              theme.palette,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 260),
+                color: theme.page,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: LayoutBuilder(
+                        builder: (context, c) => GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapUp: (d) => _tap(d, c.maxWidth),
+                          child: PageView.builder(
+                            key: ValueKey(_pagesKey),
+                            controller: _controller,
+                            itemCount: views,
+                            onPageChanged: _onPageChanged,
+                            itemBuilder: (context, view) => spreadOf(view),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  Positioned.fill(child: PageLight(light: _look.light)),
-                  ..._chrome(context, media),
-                ],
+                    // Внизу едва заметно: глава и страница.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: math.max(media.padding.bottom, 8.0) + 12,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: SizedBox(
+                            width: footerWidth,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    chapter.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: footerStyle,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Text(
+                                  spread && pageNo + 1 <= _pages.length
+                                      ? '$pageNo–${pageNo + 1} из ${_pages.length}'
+                                      : '$pageNo из ${_pages.length}',
+                                  style: footerStyle,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned.fill(child: PageLight(light: _look.light)),
+                    ..._chrome(context, media),
+                  ],
+                ),
               ),
             ),
           ),
@@ -669,7 +672,7 @@ class _PageReaderState extends State<PageReader> {
                   ),
                 ),
               ),
-              if (_places.finished(i)) const Text('✓', style: TextStyle(color: Graphite.textMuted)),
+              if (_places.finished(i)) Text('✓', style: TextStyle(color: Graphite.textMuted)),
             ],
           ),
         ),
@@ -697,7 +700,7 @@ class _PageReaderState extends State<PageReader> {
               cursorColor: Graphite.text,
               decoration: InputDecoration(
                 hintText: 'Слово или фраза в книге',
-                hintStyle: const TextStyle(color: Graphite.textMuted),
+                hintStyle: TextStyle(color: Graphite.textMuted),
                 filled: true,
                 fillColor: Graphite.glassFillStrong,
                 isDense: true,
@@ -708,7 +711,7 @@ class _PageReaderState extends State<PageReader> {
               ),
             ),
             if (_found.isEmpty && _foundFor.trim().length >= 2)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(8),
                 child: Text('Ничего не нашлось', style: TextStyle(color: Graphite.textMuted)),
               ),
@@ -743,7 +746,7 @@ class _PageReaderState extends State<PageReader> {
                           children: [
                             Text(
                               _chapters[chapter].title,
-                              style: const TextStyle(fontSize: 12, color: Graphite.textMuted),
+                              style: TextStyle(fontSize: 12, color: Graphite.textMuted),
                             ),
                             Text(
                               snippet,

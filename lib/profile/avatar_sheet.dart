@@ -114,7 +114,7 @@ class _AvatarSheetState extends State<AvatarSheet> {
   @override
   Widget build(BuildContext context) {
     final avatar = widget.avatar;
-    const hint = TextStyle(fontSize: 13, color: Graphite.textMuted);
+    final hint = TextStyle(fontSize: 13, color: Graphite.textMuted);
     return ListenableBuilder(
       listenable: avatar,
       builder: (context, _) {
@@ -140,7 +140,7 @@ class _AvatarSheetState extends State<AvatarSheet> {
                     onChanged: (crop) => _crop = crop,
                   ),
                   const SizedBox(height: 10),
-                  const Text(
+                  Text(
                     'Двигайте и увеличивайте, чтобы поместить в круг',
                     textAlign: TextAlign.center,
                     style: hint,
@@ -175,7 +175,7 @@ class _AvatarSheetState extends State<AvatarSheet> {
                   ),
                 if (photo != null)
                   _Action(
-                    leading: const LineIcon(Icons24.trash, size: 22, color: Graphite.danger),
+                    leading: LineIcon(Icons24.trash, size: 22, color: Graphite.danger),
                     title: 'Убрать фото',
                     color: Graphite.danger,
                     onTap: _busy ? null : () => _apply(avatar.remove),
@@ -194,14 +194,14 @@ class _Action extends StatelessWidget {
     required this.leading,
     required this.title,
     this.subtitle,
-    this.color = Graphite.text,
+    this.color,
     this.onTap,
   });
 
   final Widget leading;
   final String title;
   final String? subtitle;
-  final Color color;
+  final Color? color;
   final VoidCallback? onTap;
 
   @override
@@ -224,10 +224,7 @@ class _Action extends StatelessWidget {
                 children: [
                   Text(title, style: TextStyle(fontSize: 16, color: color)),
                   if (subtitle != null)
-                    Text(
-                      subtitle!,
-                      style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
-                    ),
+                    Text(subtitle!, style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
                 ],
               ),
             ),

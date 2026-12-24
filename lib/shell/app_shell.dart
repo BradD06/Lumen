@@ -1,24 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../account/account_controller.dart';
+import '../library/widgets.dart';
 import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
 import '../narration/text_consent.dart';
 import '../screens/add_book_screen.dart';
-import '../screens/home_screen.dart' show HomeHeader;
+import '../screens/catalog_screen.dart';
+import '../screens/home_screen.dart';
 import '../screens/library_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/voices_screen.dart';
 import '../screens/tab_page.dart';
 import '../theme/fading_glass.dart';
 import '../theme/glass.dart';
+import 'app_navigator.dart';
 import 'island.dart';
 import 'mini_player.dart';
 import 'profile_button.dart';
 import 'tabs.dart';
 
-/// Корень окна: три раздела и плавающий остров внизу.
+/// Корень окна: разделы, над ними открытая книга, внизу плавающий остров.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -27,13 +33,17 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  AppTab _tab = AppTab.home;
+  final _tabs = ValueNotifier<AppTab>(AppTab.home);
+  AppTab get _tab => _tabs.value;
 
-  /// На главной открыта книга или глава: тогда в углу «Назад», а не профиль.
+  /// Поверх разделов открыт экран (книга, полка, книга каталога): тогда остров и профиль
+  /// спрятаны, у экрана своя кнопка «Назад».
   final _bookOpen = ValueNotifier<bool>(false);
 
-  /// Видна шапка главной: открыта сама главная, а не её раздел и не книга.
-  bool get _homeHeader => _tab == AppTab.home && homeAtRoot.value && !_bookOpen.value;
+  /// Какой голосовой сервер каталог уже спрашивали и какой у слушателя был тариф.
+  (Uri, String?)? _catalogFor;
+  bool _catalogAsked = false;
+  Object? _planFor;
 
   NarrationController? _narration;
   bool _asking = false;
@@ -42,9 +52,27 @@ class _AppShellState extends State<AppShell> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final n = NarrationScope.read(context);
+    final plan = AccountScope.of(context)?.account?.plan;
+    if (plan != null && _planFor != null && plan != _planFor) unawaited(n.catalog.refresh());
+    _planFor = plan ?? _planFor;
     if (identical(n, _narration)) return;
     _narration?.consentAsked.removeListener(_askConsent);
-    _narration = n..consentAsked.addListener(_askConsent);
+    _narration?.removeListener(_loadCatalog);
+    _narration = n
+      ..consentAsked.addListener(_askConsent)
+      ..addListener(_loadCatalog);
+    _loadCatalog();
+  }
+
+  /// Список готовых книг: при запуске, с новым сервером и когда поменялся тариф.
+  void _loadCatalog() {
+    final n = _narration!;
+    final link = n.serverLink;
+    final from = link == null ? null : (link.baseUrl, link.key);
+    if (_catalogAsked && _catalogFor == from) return;
+    _catalogAsked = true;
+    _catalogFor = from;
+    unawaited(n.catalog.refresh());
   }
 
   /// «Слушать» впервые: спросить, можно ли отправлять текст книги серверу голоса.
@@ -63,13 +91,50 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     _narration?.consentAsked.removeListener(_askConsent);
+    _narration?.removeListener(_loadCatalog);
+    _tabs.dispose();
     _bookOpen.dispose();
     super.dispose();
   }
 
   void _select(AppTab tab) {
-    if (tab != _tab) setState(() => _tab = tab);
+    // Раздел лежит под открытой книгой: чтобы его увидеть, она закрывается.
+    if (_bookOpen.value) appNavigator.currentState?.popUntil((route) => route.isFirst);
+    if (tab == AppTab.catalog) unawaited(_narration!.catalog.refresh());
+    if (tab != _tab) setState(() => _tabs.value = tab);
   }
+
+  /// Кружок «Поиск»: в библиотеке — по своим книгам, на главной — по каталогу, а пока
+  /// его нет, тоже по своим.
+  void _search() {
+    if (_tab == AppTab.library || _narration!.catalog.list.isEmpty) {
+      _select(AppTab.library);
+      librarySearchRequests.value++;
+    } else {
+      _select(AppTab.catalog);
+      catalogRequests.value = const CatalogRequest.search();
+    }
+  }
+
+  /// То, что есть только в разделах: прячется, пока открыта книга.
+  Widget _overTabs(Widget child, {Listenable? also, bool Function()? when}) => ListenableBuilder(
+    listenable: also == null ? _bookOpen : Listenable.merge([_bookOpen, also]),
+    builder: (context, child) {
+      final hidden = _bookOpen.value || !(when?.call() ?? true);
+      return IgnorePointer(
+        ignoring: hidden,
+        child: ExcludeSemantics(
+          excluding: hidden,
+          child: AnimatedOpacity(
+            opacity: hidden ? 0 : 1,
+            duration: const Duration(milliseconds: 180),
+            child: child,
+          ),
+        ),
+      );
+    },
+    child: child,
+  );
 
   static bool get _apple =>
       defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.iOS;
@@ -82,7 +147,7 @@ class _AppShellState extends State<AppShell> {
     final top = MediaQuery.paddingOf(context).top + TabPage.windowBar;
     return CallbackShortcuts(
       bindings: {
-        // ⌘1…⌘3 — разделы острова, ⌘, — профиль.
+        // ⌘1…⌘5 — разделы острова, ⌘, — профиль.
         for (final tab in AppTab.values) _cmd(tab.key): () => _select(tab),
         _cmd(LogicalKeyboardKey.keyO): () => _select(AppTab.add),
       },
@@ -96,138 +161,78 @@ class _AppShellState extends State<AppShell> {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: IndexedStack(
-                      index: _tab.index,
-                      children: const [
-                        LibraryScreen(),
-                        AddBookScreen(),
-                        VoicesScreen(),
-                        SettingsScreen(),
-                      ],
+                    child: AppNavigator(
+                      open: _bookOpen,
+                      child: _TabStack(tabs: _tabs),
                     ),
                   ),
-                  // Шапка раздела: стекло под часами и кружком профиля, прокрученный текст
-                  // уходит под него и размывается, как под шапкой главы. В открытой книге
-                  // у экрана своя шапка.
+                  // Стекло под часами и кружками: прокрученный текст уходит под него.
+                  // На главной вверху обложка, там стекло появляется после неё.
                   Positioned(
                     left: 0,
                     right: 0,
                     top: 0,
+                    height: top + ProfileButton.top + ProfileButton.size / 2 + 30,
                     child: ListenableBuilder(
-                      listenable: Listenable.merge([_bookOpen, homeAtRoot]),
+                      listenable: Listenable.merge([_bookOpen, homeUnderCover]),
                       builder: (context, glass) => Visibility(
-                        visible: !(_bookOpen.value && _tab == AppTab.home),
-                        // Под приветствием стекло плотное на всю высоту строки.
-                        child: SizedBox(
-                          height:
-                              top +
-                              ProfileButton.top +
-                              (_homeHeader ? ProfileButton.size + 24 : ProfileButton.size / 2 + 30),
-                          child: glass,
-                        ),
+                        visible: !_bookOpen.value && !(_tab == AppTab.home && homeUnderCover.value),
+                        child: glass!,
                       ),
                       child: const FadingGlass(fadeEdge: AxisDirection.down),
                     ),
                   ),
-                  // Профиль — только в разделах; в открытой книге на его месте «Назад»
-                  // (Брэд, 27.11.2026).
                   Positioned(
                     left: ProfileButton.left,
                     top: top + ProfileButton.top,
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: _bookOpen,
-                      builder: (context, bookOpen, button) {
-                        final hidden = bookOpen && _tab == AppTab.home;
-                        return IgnorePointer(
-                          ignoring: hidden,
-                          child: ExcludeSemantics(
-                            excluding: hidden,
-                            child: AnimatedOpacity(
-                              opacity: hidden ? 0 : 1,
-                              duration: const Duration(milliseconds: 160),
-                              child: button,
-                            ),
-                          ),
-                        );
-                      },
-                      child: ProfileButton(
+                    child: _overTabs(
+                      ProfileButton(
                         selected: _tab == AppTab.profile,
                         onTap: () => _select(AppTab.profile),
                       ),
                     ),
                   ),
-                  // Шапка главной: приветствие, цель дня и поиск. В разделах главной
-                  // («Книги», «Авторы», поиск) и в открытой книге её нет.
-                  // Она есть всегда (прячется), чтобы остров не перестраивался.
-                  Positioned(
-                    left: ProfileButton.left + ProfileButton.size + 12,
-                    right: ProfileButton.left,
-                    top: top + ProfileButton.top,
-                    height: ProfileButton.size,
-                    child: ListenableBuilder(
-                      listenable: Listenable.merge([_bookOpen, homeAtRoot]),
-                      builder: (context, header) {
-                        final hidden = !_homeHeader;
-                        return IgnorePointer(
-                          ignoring: hidden,
-                          child: ExcludeSemantics(
-                            excluding: hidden,
-                            child: AnimatedOpacity(
-                              opacity: hidden ? 0 : 1,
-                              duration: const Duration(milliseconds: 160),
-                              child: header,
-                            ),
-                          ),
-                        );
-                      },
-                      child: HomeHeader(onSearch: () => librarySearchRequests.value++),
+                  if (_tab == AppTab.home || _tab == AppTab.library)
+                    Positioned(
+                      right: ProfileButton.left,
+                      top: top + ProfileButton.top,
+                      child: _overTabs(
+                        GlassIconButton(icon: Icons24.search, label: 'Поиск', onPressed: _search),
+                        also: libraryAtRoot,
+                        when: () => _tab == AppTab.home || libraryAtRoot.value,
+                      ),
                     ),
-                  ),
                   // Мини-плеер над островом, пока книга играет, на любой ширине окна
                   // (Брэд, 06.12.2026); в книге его место — плеер.
                   Positioned(
+                    key: const Key('mini-player'),
                     left: 12,
                     right: 12,
                     bottom: islandClearance(context) + MiniPlayer.gap,
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: _bookOpen,
-                      builder: (context, bookOpen, player) {
-                        final hidden = bookOpen && _tab == AppTab.home;
-                        return IgnorePointer(
-                          ignoring: hidden,
-                          child: ExcludeSemantics(
-                            excluding: hidden,
-                            child: AnimatedOpacity(
-                              opacity: hidden ? 0 : 1,
-                              duration: const Duration(milliseconds: 200),
-                              child: player,
-                            ),
-                          ),
-                        );
-                      },
-                      child: const Center(child: MiniPlayer()),
-                    ),
+                    child: _overTabs(const Center(child: MiniPlayer())),
                   ),
                   // В открытой книге остров уезжает вниз, его место занимает плеер
                   // (Брэд, 27.11.2026).
+                  // Ключ: кнопка «Поиск» выше то есть, то нет, а остров должен оставаться тем же,
+                  // иначе плашка прыгает, а не едет.
                   Positioned(
+                    key: const Key('island'),
                     left: 12,
                     right: 12,
                     bottom: islandBottom(context),
                     child: ValueListenableBuilder<bool>(
                       valueListenable: _bookOpen,
                       builder: (context, bookOpen, island) {
-                        final hidden = bookOpen && _tab == AppTab.home;
                         return IgnorePointer(
-                          ignoring: hidden,
+                          ignoring: bookOpen,
                           child: ExcludeSemantics(
-                            excluding: hidden,
+                            excluding: bookOpen,
                             child: AnimatedSlide(
-                              offset: hidden ? const Offset(0, 1.6) : Offset.zero,
+                              offset: bookOpen ? const Offset(0, 1.6) : Offset.zero,
                               duration: const Duration(milliseconds: 260),
                               curve: Curves.easeOutCubic,
                               child: AnimatedOpacity(
-                                opacity: hidden ? 0 : 1,
+                                opacity: bookOpen ? 0 : 1,
                                 duration: const Duration(milliseconds: 200),
                                 child: island,
                               ),
@@ -256,13 +261,40 @@ double islandBottom(BuildContext context) {
   return (bottom > 0 ? bottom : 12) + 12;
 }
 
-/// Сколько места снизу занимает остров вместе с кружком над ним:
+/// Сколько места занимает остров:
 /// панели экрана (прогресс, плеер) ставятся выше.
-double islandClearance(BuildContext context) =>
-    islandBottom(context) + IslandMetrics.height + IslandMetrics.lift;
+double islandClearance(BuildContext context) => islandBottom(context) + IslandMetrics.height;
+
+/// Разделы: видно один, остальные помнят своё место.
+class _TabStack extends StatelessWidget {
+  const _TabStack({required this.tabs});
+
+  final ValueNotifier<AppTab> tabs;
+
+  static const _screens = {
+    AppTab.home: HomeScreen(),
+    AppTab.catalog: CatalogScreen(),
+    AppTab.library: LibraryScreen(),
+    AppTab.add: AddBookScreen(),
+    AppTab.voices: VoicesScreen(),
+    AppTab.profile: SettingsScreen(),
+  };
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: tabs,
+    builder: (context, shown, _) => IndexedStack(
+      index: shown.index,
+      children: [
+        // Одна книга бывает и на главной, и в библиотеке: перелетает только обложка с экрана.
+        for (final tab in AppTab.values) HeroMode(enabled: tab == shown, child: _screens[tab]!),
+      ],
+    ),
+  );
+}
 
 /// Даёт экранам переключить раздел (например, «Добавить книгу» с главной)
-/// и сказать окну, что на главной открыта книга.
+/// и узнать, открыта ли поверх разделов книга.
 class TabSwitcher extends InheritedWidget {
   const TabSwitcher({
     super.key,
@@ -273,7 +305,7 @@ class TabSwitcher extends InheritedWidget {
 
   final ValueChanged<AppTab> select;
 
-  /// `true`, пока на главной открыта карточка книги или текст главы.
+  /// `true`, пока поверх разделов открыта книга, полка или страница каталога.
   final ValueNotifier<bool> bookOpen;
 
   static ValueChanged<AppTab> of(BuildContext context) =>

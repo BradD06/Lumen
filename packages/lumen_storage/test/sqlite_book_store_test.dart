@@ -45,6 +45,20 @@ void main() {
     store.close();
   });
 
+  test('книга из каталога помнит, откуда она', () async {
+    var store = SqliteBookStore.open(dir.path);
+    await store.save(
+      sample('b9').copyWith(
+        catalog: const CatalogSource(id: 'srv1', voice: 'anna'),
+      ),
+    );
+    store.close();
+    store = SqliteBookStore.open(dir.path);
+    expect((await store.book('b9'))!.catalog, const CatalogSource(id: 'srv1', voice: 'anna'));
+    expect((await store.watchBooks().first).single.catalog?.id, 'srv1');
+    store.close();
+  });
+
   test('сохранение без глав не стирает главы; удаление убирает всё', () async {
     final store = SqliteBookStore.inMemory(coverDirectory: dir.path);
     final cover = await store.saveCover('b1', [9], 'jpg');
@@ -348,6 +362,25 @@ void main() {
     expect(await store.watchInfos().first, isEmpty);
     await store.deleteWorld('w');
     expect(await store.watchWorlds().first, isEmpty);
+    store.close();
+  });
+
+  test('сколько прочитано: часть книги считается по знакам глав', () async {
+    final store = SqliteBookStore.open(dir.path);
+    await store.save(
+      Book(
+        id: 'b',
+        title: 'Книга',
+        chapters: [
+          Chapter.fromParagraphs(id: 'b/0', title: 'I', paragraphs: ['а' * 100]),
+          Chapter.fromParagraphs(id: 'b/1', index: 1, title: 'II', paragraphs: ['б' * 300]),
+        ],
+      ),
+    );
+    await store.saveProgress('b', 1, .5);
+    final share = (await store.readShares())['b']!;
+    expect(share.total, 400);
+    expect(share.done, closeTo(250 / 400, .01));
     store.close();
   });
 }

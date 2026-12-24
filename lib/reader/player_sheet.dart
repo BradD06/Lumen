@@ -22,6 +22,7 @@ class PlayerSheetData {
     this.onSeek,
     this.onChapter,
     this.look,
+    this.chapterNotes = const [],
   });
 
   final NarrationView view;
@@ -29,6 +30,10 @@ class PlayerSheetData {
 
   /// Названия глав по порядку.
   final List<String> chapters;
+
+  /// Книга из каталога: подпись главы, которую ещё нельзя слушать («Не озвучена»),
+  /// `null` — можно. Пусто — все главы доступны.
+  final List<String?> chapterNotes;
 
   /// Открытая глава.
   final int chapter;
@@ -52,7 +57,7 @@ class _Grabber extends StatelessWidget {
     width: 26,
     height: 3,
     decoration: BoxDecoration(
-      color: Graphite.hairlineBorder,
+      color: Shade.of(context).hairlineBorder,
       borderRadius: BorderRadius.circular(2),
     ),
   );
@@ -82,7 +87,7 @@ Future<void> showPlayerSheet(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Закрыть плеер',
-    barrierColor: const Color(0x4D000000),
+    barrierColor: Shade.of(context).panelBarrier,
     transitionDuration: const Duration(milliseconds: 320),
     transitionBuilder: (context, animation, _, child) {
       final curve = CurvedAnimation(
@@ -101,7 +106,14 @@ Future<void> showPlayerSheet(
         constraints: const BoxConstraints(maxWidth: 560),
         child: ListenableBuilder(
           listenable: changes,
-          builder: (context, _) => PlayerSheet(data: data()),
+          // Шторка поверх страницы — в цветах её темы.
+          builder: (context, _) {
+            final d = data();
+            return Shade.over(
+              d.look?.theme.palette ?? Graphite.palette,
+              child: PlayerSheet(data: d),
+            );
+          },
         ),
       ),
     ),
@@ -137,7 +149,7 @@ class _PlayerSheetState extends State<PlayerSheet> {
     final view = d.view;
     final a = d.actions;
     final bottom = MediaQuery.paddingOf(context).bottom;
-    const muted = TextStyle(fontSize: 12, color: Graphite.textFaint);
+    final muted = TextStyle(fontSize: 12, color: Shade.of(context).textFaint);
     return GestureDetector(
       onVerticalDragEnd: (e) {
         if ((e.primaryVelocity ?? 0) > 200) Navigator.of(context).maybePop();
@@ -147,15 +159,9 @@ class _PlayerSheetState extends State<PlayerSheet> {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
           child: DecoratedBox(
-            decoration: const BoxDecoration(
-              color: Graphite.panelFill,
-              border: Border(top: BorderSide(color: Graphite.islandBorder)),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0x14FFFFFF), Color(0x00FFFFFF)],
-                stops: [0, .3],
-              ),
+            decoration: BoxDecoration(
+              color: Shade.of(context).panelFill,
+              border: Border(top: BorderSide(color: Shade.of(context).islandBorder)),
             ),
             child: Material(
               type: MaterialType.transparency,
@@ -233,19 +239,19 @@ class _Tabs extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 4,
-      children: [for (final tab in PlayerTab.values) _pill(tab)],
+      children: [for (final tab in PlayerTab.values) _pill(context, tab)],
     ),
   );
 
-  Widget _pill(PlayerTab tab) {
+  Widget _pill(BuildContext context, PlayerTab tab) {
     final on = tab == selected;
-    // Выбранная вкладка — белая таблетка с тёмным текстом, остальные — серые
+    // Выбранная вкладка — песочная таблетка с тёмным текстом, остальные — серые
     // таблетки (макет в стиле Apple Music, Брэд, 02.12.2026).
     return Semantics(
       button: true,
       selected: on,
       child: Material(
-        color: on ? Graphite.accent : Graphite.glassFill,
+        color: on ? Shade.of(context).accent : Shade.of(context).glassFill,
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -257,7 +263,7 @@ class _Tabs extends StatelessWidget {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                color: on ? Graphite.onAccent : Graphite.text,
+                color: on ? Shade.of(context).onAccent : Shade.of(context).text,
               ),
             ),
           ),
@@ -284,7 +290,7 @@ class _Row extends StatelessWidget {
       child: Row(
         spacing: 12,
         children: [
-          Text(label, style: const TextStyle(fontSize: 15, color: Graphite.textMuted)),
+          Text(label, style: TextStyle(fontSize: 15, color: Shade.of(context).textMuted)),
           Expanded(
             child: Align(alignment: Alignment.centerRight, child: child),
           ),
@@ -316,13 +322,13 @@ class _Choices<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final children = _items();
+    final children = _items(context);
     return inline
         ? Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: children)
         : Wrap(alignment: alignment, spacing: 2, runSpacing: 4, children: children);
   }
 
-  List<Widget> _items() => [
+  List<Widget> _items(BuildContext context) => [
     for (final v in values)
       Semantics(
         button: true,
@@ -343,7 +349,7 @@ class _Choices<T> extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                   child: Text(
                     label(v),
-                    style: const TextStyle(fontSize: 14, color: Graphite.textFaint),
+                    style: TextStyle(fontSize: 14, color: Shade.of(context).textFaint),
                   ),
                 ),
         ),
@@ -365,7 +371,7 @@ class _Volume extends StatelessWidget {
     children: [
       Padding(
         padding: const EdgeInsets.only(top: 8),
-        child: Text(label, style: const TextStyle(fontSize: 15, color: Graphite.textMuted)),
+        child: Text(label, style: TextStyle(fontSize: 15, color: Shade.of(context).textMuted)),
       ),
       ThickSlider(value: value, label: label, onChanged: onChanged),
     ],
@@ -404,9 +410,9 @@ class _VoiceTab extends StatelessWidget {
           ),
         ),
       // Восемь скоростей в одну строку под подписью.
-      const Padding(
+      Padding(
         padding: EdgeInsets.only(top: 10, bottom: 6),
-        child: Text('Скорость', style: TextStyle(fontSize: 15, color: Graphite.textMuted)),
+        child: Text('Скорость', style: TextStyle(fontSize: 15, color: Shade.of(context).textMuted)),
       ),
       FittedBox(
         fit: BoxFit.scaleDown,
@@ -439,10 +445,10 @@ class _MusicTab extends StatelessWidget {
         onTap: actions.music == null ? null : () => actions.music!(!view.musicOn),
         child: Switch(
           value: view.musicOn,
-          activeThumbColor: Graphite.onAccent,
-          activeTrackColor: Graphite.accent,
-          inactiveThumbColor: Graphite.textMuted,
-          inactiveTrackColor: Graphite.track,
+          activeThumbColor: Shade.of(context).onAccent,
+          activeTrackColor: Shade.of(context).accent,
+          inactiveThumbColor: Shade.of(context).textMuted,
+          inactiveTrackColor: Shade.of(context).track,
           onChanged: actions.music,
         ),
       ),
@@ -460,9 +466,9 @@ class _MusicTab extends StatelessWidget {
         value: view.musicVolume,
         onChanged: view.musicOn ? actions.musicVolume : null,
       ),
-      const Text(
+      Text(
         'Под голосом диктора музыка звучит тише.',
-        style: TextStyle(fontSize: 12, color: Graphite.textFaint),
+        style: TextStyle(fontSize: 12, color: Shade.of(context).textFaint),
       ),
     ],
   );
@@ -489,8 +495,9 @@ class _ChaptersTab extends StatelessWidget {
         itemCount: data.chapters.length,
         itemBuilder: (context, i) {
           final here = i == data.chapter;
-          return InkWell(
-            onTap: data.onChapter == null ? null : () => data.onChapter!(i),
+          final note = i < data.chapterNotes.length ? data.chapterNotes[i] : null;
+          final row = InkWell(
+            onTap: data.onChapter == null || note != null ? null : () => data.onChapter!(i),
             borderRadius: BorderRadius.circular(10),
             child: Row(
               spacing: 14,
@@ -501,7 +508,7 @@ class _ChaptersTab extends StatelessWidget {
                     '${i + 1}',
                     style: TextStyle(
                       fontSize: 13,
-                      color: here ? Graphite.amber : Graphite.textFaint,
+                      color: here ? Shade.of(context).amber : Shade.of(context).textFaint,
                     ),
                   ),
                 ),
@@ -512,14 +519,28 @@ class _ChaptersTab extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 15,
-                      color: here ? Graphite.text : Graphite.textMuted,
+                      color: here
+                          ? Shade.of(context).text
+                          : (note == null
+                                ? Shade.of(context).textMuted
+                                : Shade.of(context).textFaint),
                       fontWeight: here ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),
                 ),
+                // Глава из каталога, которую сервер ещё не озвучил: видна, но не открывается.
+                if (note != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(
+                      note,
+                      style: TextStyle(fontSize: 13, color: Shade.of(context).textFaint),
+                    ),
+                  ),
               ],
             ),
           );
+          return note == null ? row : Opacity(opacity: .55, child: row);
         },
       ),
     );
@@ -609,7 +630,7 @@ class _SleepTab extends StatelessWidget {
           null => 'В выбранное время книга дочитает фразу и плавно стихнет.',
           Duration.zero => 'Пауза в конце этой главы.',
           final d => 'Пауза через ${d.inMinutes + 1} мин.',
-        }, style: const TextStyle(fontSize: 12, color: Graphite.textFaint)),
+        }, style: TextStyle(fontSize: 12, color: Shade.of(context).textFaint)),
       ],
     );
   }

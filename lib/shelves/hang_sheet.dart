@@ -71,7 +71,7 @@ class HangTile extends StatelessWidget {
                 kind.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: Graphite.text),
+                style: TextStyle(fontSize: 12, color: Graphite.text),
               ),
             ],
           ),
@@ -154,7 +154,7 @@ class HangPanel extends StatelessWidget {
                             'Кружки на концах растягивают.'
                       : 'Двигайте пальцем по полке, вверх-вниз — на другую доску. '
                             'Кружок снизу меняет длину нитки.',
-                  style: const TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
+                  style: TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
                 ),
               ),
               if (sag != null) ...[
@@ -170,7 +170,7 @@ class HangPanel extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text(
                   kind == HangKind.pot ? 'Цвет цветов' : 'Цвет',
-                  style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                  style: TextStyle(fontSize: 13, color: Graphite.textMuted),
                 ),
                 const SizedBox(height: 8),
                 Swatches(
@@ -180,7 +180,7 @@ class HangPanel extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 12),
-              const Text('Доска', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+              Text('Доска', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
               const SizedBox(height: 8),
               Pills<int>(
                 values: [
@@ -221,7 +221,7 @@ class _Caption extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: ExcludeSemantics(
-      child: Text(text, style: const TextStyle(fontSize: 13, color: Graphite.textMuted)),
+      child: Text(text, style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
     ),
   );
 }

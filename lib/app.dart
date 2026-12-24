@@ -11,6 +11,7 @@ import 'profile/avatar_controller.dart' show PhotoFetcher;
 import 'shell/app_shell.dart';
 import 'sync/sync_controller.dart';
 import 'sync/sync_scope.dart';
+import 'theme/app_style.dart';
 import 'theme/graphite.dart';
 
 class LumenApp extends StatelessWidget {
@@ -50,15 +51,18 @@ class LumenApp extends StatelessWidget {
             fetch: photoFetcher,
             child: AccountScope(
               controller: account,
-              child: MaterialApp(
-                title: 'Lumen',
-                debugShowCheckedModeBanner: false,
-                theme: Graphite.theme(),
-                // Системные меню и окна («Вставить», «Лицензии») — тоже по-русски.
-                locale: const Locale('ru'),
-                supportedLocales: const [Locale('ru')],
-                localizationsDelegates: GlobalMaterialLocalizations.delegates,
-                home: const LimitWatcher(child: AppShell()),
+              child: StyleScope(
+                prefs: narration?.prefs,
+                builder: (_) => MaterialApp(
+                  title: 'Lumen',
+                  debugShowCheckedModeBanner: false,
+                  theme: Graphite.theme(),
+                  // Системные меню и окна («Вставить», «Лицензии») — тоже по-русски.
+                  locale: const Locale('ru'),
+                  supportedLocales: const [Locale('ru')],
+                  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                  home: const LimitWatcher(child: AppShell()),
+                ),
               ),
             ),
           ),

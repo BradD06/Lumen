@@ -9,14 +9,17 @@ import '../narration/narration_scope.dart';
 import '../profile/avatar.dart';
 import '../profile/avatar_sheet.dart';
 import '../reader/narration_controls.dart' show NarrationView;
+import '../reading/reader_controls.dart' show Segments;
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_scope.dart';
 import '../sync/sync_sheet.dart';
 import 'library_screen.dart' show shelfTitlesChanges, shelfTitlesOn;
+import '../theme/app_style.dart';
 import '../theme/graphite.dart';
 import 'about_group.dart';
+import 'goal_card.dart';
 import 'server_card.dart';
 import 'tab_page.dart';
 
@@ -57,6 +60,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return TabPage(
       title: _ProfileHeader.untitled,
       showTitle: false,
+      maxWidth: 640,
       children: [
         const _ProfileHeader(),
         StreamBuilder<List<Book>>(
@@ -74,6 +78,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
+        GoalCard(store: _library!.store),
+        const _StyleGroup(),
         // Сервер голоса только здесь, не во вкладке «Голоса» (Брэд, 21.12.2026).
         if (account != null) AccountGroup(controller: account),
         if (server) ServerCard(narration: n),
@@ -121,9 +127,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SettingsGroup(
           title: 'Приложение',
           rows: [
-            // Без названий полки на главной идут сплошь, полку открывает долгое нажатие.
+            // Без названий полки идут сплошь, полку открывает долгое нажатие.
             SettingsRow(
-              label: 'Названия полок на главной',
+              label: 'Названия полок',
               value: shelfTitlesOn(n.prefs) ? 'вкл' : 'выкл',
               onTap: () {
                 n.prefs.setString('library.shelfTitles', shelfTitlesOn(n.prefs) ? 'off' : 'on');
@@ -135,6 +141,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
         const AboutGroup(),
+      ],
+    );
+  }
+}
+
+/// «Стиль приложения» (Брэд, 23.12.2026): светлый, тёмный или как в системе.
+class _StyleGroup extends StatelessWidget {
+  const _StyleGroup();
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = StyleScope.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: Text(
+            'Стиль приложения',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              letterSpacing: .4,
+              color: Graphite.textMuted,
+            ),
+          ),
+        ),
+        Segments<AppStyle>(
+          big: true,
+          values: [for (final s in AppStyle.values) (s, s.title)],
+          value: scope.style,
+          onChanged: (s) => scope.style = s,
+        ),
       ],
     );
   }
@@ -206,7 +246,7 @@ class _ProfileHeader extends StatelessWidget {
                               strokeAlign: BorderSide.strokeAlignOutside,
                             ),
                           ),
-                          child: const LineIcon(_camera, size: 18, color: Graphite.onAccent),
+                          child: LineIcon(_camera, size: 18, color: Graphite.onAccent),
                         ),
                       ),
                     ],
@@ -224,7 +264,7 @@ class _ProfileHeader extends StatelessWidget {
         ),
         if (sync != null) ...[
           const SizedBox(height: 2),
-          Text(_cloud(sync), style: const TextStyle(fontSize: 14, color: Graphite.textMuted)),
+          Text(_cloud(sync), style: TextStyle(fontSize: 14, color: Graphite.textMuted)),
         ],
       ],
     );

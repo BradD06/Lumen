@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Graphite.background -->
-    <color name="graphite">#17171C</color>
+    <!-- Palette.light.background: до первого кадра окно в цвет системы -->
+    <color name="graphite">#F4F1EB</color>
 </resources>

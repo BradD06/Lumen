@@ -105,6 +105,8 @@ void main() {
     expect(find.text('Сервер голоса'), findsOneWidget);
     expect(find.text('Не подключён'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'просто текст');
+    await tester.ensureVisible(find.text('Подключить'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Подключить'));
     await tester.pumpAndSettle();
     expect(find.text('Нет адреса сервера'), findsOneWidget);

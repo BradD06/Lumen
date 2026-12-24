@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_import/lumen_import.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,8 +18,8 @@ import '../theme/graphite.dart';
 import 'book_screen.dart' show FactTile;
 import 'tab_page.dart';
 
-/// Вкладка «Добавить книгу»: выбрать файл (или перетащить на компьютере),
-/// вставить текст. Добавленная книга сразу появляется в библиотеке.
+/// Вкладка «Добавить книгу»: выбрать файл (или перетащить на компьютере), вставить текст
+/// или взять готовую в каталоге. Добавленная книга сразу появляется в библиотеке.
 class AddBookScreen extends StatefulWidget {
   const AddBookScreen({super.key});
 
@@ -84,7 +85,7 @@ class _AddBookScreenState extends State<AddBookScreen> {
   Future<void> _pasteText() async {
     final result = await showDialog<(String, String)>(
       context: context,
-      barrierColor: const Color(0x99000000),
+      barrierColor: Graphite.panelBarrier,
       builder: (_) => const _PasteDialog(),
     );
     if (result == null) return;
@@ -94,43 +95,57 @@ class _AddBookScreenState extends State<AddBookScreen> {
 
   void _openLibrary() {
     setState(() => _added = null);
-    TabSwitcher.of(context)(AppTab.home);
+    TabSwitcher.of(context)(AppTab.library);
   }
 
   @override
   Widget build(BuildContext context) {
     final page = TabPage(
       title: 'Добавить книгу',
+      spacing: 20,
+      maxWidth: 520,
       children: [
-        if (_added != null)
-          _AddedCard(
-            book: _added!,
-            onOpen: _openLibrary,
-            onMore: () => setState(() => _added = null),
-          )
-        else
-          _DropZone(busy: _busy, dragging: _dragging, onTap: _pickFile),
-        if (_error != null) _ErrorCard(text: _error!),
-        // Пара кнопок, как «Слушать / Перемешать» в Apple Music (Брэд, 02.12.2026).
-        if (_added == null)
-          Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: AccentButton(
-                  label: Platform.isIOS ? 'Открыть «Файлы»' : 'Выбрать файл',
-                  onPressed: _busy ? null : _pickFile,
-                ),
-              ),
-              Expanded(
-                child: QuietButton(label: 'Вставить текст', onPressed: _busy ? null : _pasteText),
+        Text(
+          'Lumen прочитает вслух любую вашу книгу.',
+          style: TextStyle(fontSize: 16, height: 1.45, color: Graphite.textMuted),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_added != null)
+              _AddedCard(
+                book: _added!,
+                onOpen: _openLibrary,
+                onMore: () => setState(() => _added = null),
+              )
+            else ...[
+              _DropZone(busy: _busy, dragging: _dragging, onTap: _pickFile),
+              const SizedBox(height: 12),
+              Text(
+                isDesktop
+                    ? 'EPUB, FB2, PDF или TXT. Файл можно перетащить в это окно.'
+                    : 'EPUB, FB2, PDF или TXT',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: Graphite.textMuted),
               ),
             ],
-          ),
-        const Text(
-          'EPUB · FB2 · TXT · PDF',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: Graphite.textMuted),
+            if (_error != null) ...[const SizedBox(height: 14), _ErrorCard(text: _error!)],
+            if (_added == null) ...[
+              const SizedBox(height: 8),
+              _WayRow(
+                icon: Icons24.paste,
+                title: 'Вставить текст',
+                text: 'Рассказ или статья из буфера',
+                onTap: _busy ? null : _pasteText,
+              ),
+              _WayRow(
+                icon: AppTab.catalog.iconPath,
+                title: 'Взять готовую в каталоге',
+                text: 'Уже озвучена, слушать можно сразу',
+                onTap: () => TabSwitcher.of(context)(AppTab.catalog),
+              ),
+            ],
+          ],
         ),
       ],
     );
@@ -144,7 +159,7 @@ class _AddBookScreenState extends State<AddBookScreen> {
   }
 }
 
-/// Большое поле: нажать — выбрать файл; на компьютере файл можно бросить сюда.
+/// Открытая книга и «Выбрать файл»; на компьютере файл можно бросить на экран.
 class _DropZone extends StatelessWidget {
   const _DropZone({required this.busy, required this.dragging, required this.onTap});
 
@@ -152,70 +167,101 @@ class _DropZone extends StatelessWidget {
   final bool dragging;
   final VoidCallback onTap;
 
+  static const _book =
+      '<svg viewBox="0 0 350 240">'
+      '<path d="M175 214C140 188 90 184 44 196V92c46-12 96-8 131 18 35-26 85-30 131-18v104'
+      'c-46-12-96-8-131 18z" fill="#F5F6F7"/>'
+      '<path d="M175 110v104c-35-26-85-30-131-18v-12c46-12 96-8 131 18 35-26 85-30 131-18v12'
+      'c-46-12-96-8-131 18z" fill="#C6CBD2"/>'
+      '<path d="M68 122c28-5 54-3 82 8M68 144c28-5 54-3 82 8M200 130c28-11 54-13 82-8'
+      'M200 152c28-11 54-13 82-8" stroke="#AEB4BD" stroke-width="6" stroke-linecap="round" '
+      'fill="none"/><circle cx="175" cy="70" r="40" fill="#C8AB8A"/>'
+      '<path d="M175 53v34M158 70h34" stroke="#1C202B" stroke-width="6" stroke-linecap="round"/>'
+      '</svg>';
+
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Выберите файл книги',
-      child: FocusRing(
-        radius: 28,
-        onActivate: busy ? null : onTap,
-        child: GestureDetector(
-          onTap: busy ? null : onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            height: 230,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: dragging ? Graphite.text : Colors.transparent, width: 1.5),
-            ),
-            child: Glass(
-              radius: 28,
-              fill: dragging ? Graphite.glassFillStrong : Graphite.glassFill,
-              child: Center(
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: busy ? null : onTap,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+      decoration: BoxDecoration(
+        color: Graphite.art,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: dragging ? Graphite.accent : Colors.transparent, width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          ExcludeSemantics(
+            child: AspectRatio(aspectRatio: 350 / 240, child: SvgPicture.string(_book)),
+          ),
+          AccentButton(
+            label: busy
+                ? 'Разбираю книгу…'
+                : dragging
+                ? 'Отпустите файл'
+                : Platform.isIOS
+                ? 'Открыть «Файлы»'
+                : 'Выбрать файл',
+            onPressed: onTap,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Другой способ добавить книгу.
+class _WayRow extends StatelessWidget {
+  const _WayRow({required this.icon, required this.title, required this.text, required this.onTap});
+
+  final String icon;
+  final String title;
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 72),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: Graphite.line)),
+          ),
+          child: Row(
+            spacing: 14,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: Graphite.glassFill),
+                child: LineIcon(icon),
+              ),
+              Expanded(
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 12,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 3,
                   children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: const BoxDecoration(
-                        color: Color(0x24FFFFFF),
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: busy
-                          ? const SizedBox(
-                              width: 26,
-                              height: 26,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.2,
-                                color: Graphite.text,
-                              ),
-                            )
-                          : const LineIcon(Icons24.upload, size: 28),
-                    ),
-                    Text(
-                      busy
-                          ? 'Разбираю книгу…'
-                          : (dragging ? 'Отпустите файл' : 'Выберите файл книги'),
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-                    ),
-                    if (!busy && isDesktop)
-                      const Text(
-                        'или перетащите его сюда',
-                        style: TextStyle(fontSize: 13, color: Graphite.textMuted),
-                      ),
+                    Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    Text(text, style: TextStyle(fontSize: 14, color: Graphite.textMuted)),
                   ],
                 ),
               ),
-            ),
+              LineIcon(Icons24.forward, color: Graphite.textMuted),
+            ],
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Книга добавлена: обложка, название, формат, главы и примерное время звука.
@@ -245,7 +291,7 @@ class _AddedCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 4,
                   children: [
-                    const Text(
+                    Text(
                       'Книга добавлена',
                       style: TextStyle(fontSize: 12, color: Graphite.textMuted),
                     ),
@@ -256,10 +302,7 @@ class _AddedCard extends StatelessWidget {
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                     ),
                     if (book.author != null)
-                      Text(
-                        book.author!,
-                        style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
-                      ),
+                      Text(book.author!, style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
                   ],
                 ),
               ),
@@ -283,7 +326,7 @@ class _AddedCard extends StatelessWidget {
             spacing: 10,
             children: [
               Expanded(
-                child: AccentButton(label: 'На главную', onPressed: onOpen),
+                child: AccentButton(label: 'В библиотеку', onPressed: onOpen),
               ),
               Expanded(
                 child: OutlineButton(label: 'Добавить ещё', onPressed: onMore),
@@ -343,21 +386,21 @@ class _PasteDialogState extends State<_PasteDialog> {
 
   InputDecoration _field(String hint) => InputDecoration(
     hintText: hint,
-    hintStyle: const TextStyle(color: Graphite.textMuted),
+    hintStyle: TextStyle(color: Graphite.textMuted),
     filled: true,
     fillColor: Graphite.glassFill,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: Graphite.glassBorder),
+      borderSide: BorderSide(color: Graphite.glassBorder),
     ),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: Graphite.glassBorder),
+      borderSide: BorderSide(color: Graphite.glassBorder),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: const BorderSide(color: Graphite.text),
+      borderSide: BorderSide(color: Graphite.text),
     ),
   );
 
@@ -371,7 +414,7 @@ class _PasteDialogState extends State<_PasteDialog> {
         constraints: const BoxConstraints(maxWidth: 560),
         child: Glass(
           radius: 26,
-          fill: const Color(0xE61C1C24),
+          fill: Graphite.sheetFill,
           padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -395,7 +438,7 @@ class _PasteDialogState extends State<_PasteDialog> {
               ),
               TextField(
                 controller: _title,
-                style: const TextStyle(color: Graphite.text),
+                style: TextStyle(color: Graphite.text),
                 cursorColor: Graphite.text,
                 decoration: _field('Название (необязательно)'),
               ),
@@ -404,7 +447,7 @@ class _PasteDialogState extends State<_PasteDialog> {
                   controller: _text,
                   minLines: 6,
                   maxLines: 12,
-                  style: const TextStyle(color: Graphite.text, height: 1.4),
+                  style: TextStyle(color: Graphite.text, height: 1.4),
                   cursorColor: Graphite.text,
                   decoration: _field('Текст книги или рассказа'),
                 ),

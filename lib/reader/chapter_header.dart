@@ -158,7 +158,11 @@ class _NowReading extends StatelessWidget {
                     book.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, height: _line, color: Graphite.textMuted),
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: _line,
+                      color: Shade.of(context).textMuted,
+                    ),
                   ),
                 ],
               ),
@@ -199,7 +203,7 @@ class _CircleButton extends StatelessWidget {
           child: SizedBox.square(
             dimension: 44,
             child: Center(
-              child: PlayerIcon(icon, size: 20, filled: filled, color: Graphite.textMuted),
+              child: PlayerIcon(icon, size: 20, filled: filled, color: Shade.of(context).textMuted),
             ),
           ),
         ),

@@ -8,9 +8,17 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Покупка из магазина, которую надо подтвердить у посредника.
 final class StorePurchase {
-  const StorePurchase({required this.apple, required this.proof, required this.finish});
+  const StorePurchase({
+    required this.apple,
+    required this.product,
+    required this.proof,
+    required this.finish,
+  });
 
   final bool apple;
+
+  /// Что купили: подписка или книга каталога.
+  final String product;
 
   /// Подписанная покупка App Store или токен Google Play.
   final String proof;
@@ -19,7 +27,7 @@ final class StorePurchase {
   final Future<void> Function() finish;
 }
 
-/// Магазин приложений: подписка «Lumen без лимита». В тестах — подставной.
+/// Магазин приложений: подписка «Lumen без лимита» и книги каталога навсегда. В тестах — подставной.
 abstract interface class Purchases {
   /// На этом устройстве подписку можно оформить (iPhone, iPad, Android).
   bool get supported;
@@ -31,6 +39,10 @@ abstract interface class Purchases {
   /// Цена, как её показывает магазин; `null` — подписки в магазине ещё нет.
   Future<String?> price();
   Future<void> buy();
+
+  /// Цена книги каталога [id]; `null` — в магазине её нет, по отдельности не купить.
+  Future<String?> bookPrice(String id);
+  Future<void> buyBook(String id);
   Future<void> restore();
 
   /// Окно «Коды предложений» App Store.
@@ -43,8 +55,11 @@ abstract interface class Purchases {
 final class AppStorePurchases implements Purchases {
   static const product = 'lumen_monthly';
 
+  /// Товар магазина для книги каталога (docs/RELEASE.md).
+  static String bookProduct(String id) => 'lumen_book_$id';
+
   InAppPurchase get _store => InAppPurchase.instance;
-  ProductDetails? _details;
+  final _details = <String, ProductDetails>{};
 
   @override
   bool get supported => Platform.isIOS || Platform.isAndroid;
@@ -61,6 +76,7 @@ final class AppStorePurchases implements Purchases {
             onPurchase(
               StorePurchase(
                 apple: Platform.isIOS,
+                product: p.productID,
                 proof: p.verificationData.serverVerificationData,
                 finish: () async {
                   if (p.pendingCompletePurchase) await _store.completePurchase(p);
@@ -76,11 +92,19 @@ final class AppStorePurchases implements Purchases {
   }
 
   @override
-  Future<String?> price() async {
+  Future<String?> price() => _price(product);
+
+  @override
+  Future<String?> bookPrice(String id) => _price(bookProduct(id));
+
+  Future<String?> _price(String product) async {
     try {
       if (!await _store.isAvailable()) return null;
       final answer = await _store.queryProductDetails({product});
-      return (_details = answer.productDetails.firstOrNull)?.price;
+      final details = answer.productDetails.firstOrNull;
+      if (details == null) return null;
+      _details[product] = details;
+      return details.price;
     } on Object catch (e) {
       debugPrint('Магазин: $e');
       return null;
@@ -88,8 +112,13 @@ final class AppStorePurchases implements Purchases {
   }
 
   @override
-  Future<void> buy() async {
-    final details = _details;
+  Future<void> buy() => _buy(product);
+
+  @override
+  Future<void> buyBook(String id) => _buy(bookProduct(id));
+
+  Future<void> _buy(String product) async {
+    final details = _details[product];
     if (details == null) return;
     await _store.buyNonConsumable(purchaseParam: PurchaseParam(productDetails: details));
   }

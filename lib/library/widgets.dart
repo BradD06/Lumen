@@ -7,17 +7,13 @@ import '../theme/graphite.dart';
 
 /// Иконка из контура макета (viewBox 24×24, линия 1.8).
 class LineIcon extends StatelessWidget {
-  const LineIcon(
-    this.path, {
-    super.key,
-    this.size = 20,
-    this.color = Graphite.text,
-    this.filled = false,
-  });
+  const LineIcon(this.path, {super.key, this.size = 20, this.color, this.filled = false});
 
   final String path;
   final double size;
-  final Color color;
+
+  /// `null` — цвет текста.
+  final Color? color;
 
   /// Залитая фигура (воспроизведение, пауза), а не линия.
   final bool filled;
@@ -30,7 +26,7 @@ class LineIcon extends StatelessWidget {
               'stroke-linecap="round" stroke-linejoin="round"><path d="$path"/></svg>',
     width: size,
     height: size,
-    colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+    colorFilter: ColorFilter.mode(color ?? Shade.of(context).text, BlendMode.srcIn),
   );
 }
 
@@ -119,7 +115,7 @@ class _FocusRingState extends State<FocusRing> {
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(widget.radius),
-            border: _focused ? Border.all(color: Graphite.text, width: 2) : null,
+            border: _focused ? Border.all(color: Shade.of(context).text, width: 2) : null,
           ),
           child: widget.child,
         ),
@@ -144,7 +140,7 @@ Future<bool> confirm(
 }) async {
   final result = await showDialog<bool>(
     context: context,
-    barrierColor: const Color(0x99000000),
+    barrierColor: Graphite.panelBarrier,
     builder: (context) => Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -152,7 +148,7 @@ Future<bool> confirm(
         constraints: const BoxConstraints(maxWidth: 380),
         child: Glass(
           radius: 26,
-          fill: const Color(0xE61C1C24),
+          fill: Graphite.sheetFill,
           padding: const EdgeInsets.all(22),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -162,7 +158,7 @@ Future<bool> confirm(
               Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               Text(
                 text,
-                style: const TextStyle(fontSize: 14, height: 1.4, color: Graphite.textMuted),
+                style: TextStyle(fontSize: 14, height: 1.4, color: Shade.of(context).textMuted),
               ),
               const SizedBox(height: 6),
               Row(
@@ -178,8 +174,8 @@ Future<bool> confirm(
                     child: FilledButton(
                       onPressed: () => Navigator.of(context).pop(true),
                       style: FilledButton.styleFrom(
-                        backgroundColor: Graphite.accent,
-                        foregroundColor: Graphite.onAccent,
+                        backgroundColor: Shade.of(context).accent,
+                        foregroundColor: Shade.of(context).onAccent,
                         minimumSize: const Size(0, 48),
                         shape: const StadiumBorder(),
                         textStyle: const TextStyle(
@@ -214,8 +210,8 @@ class OutlineButton extends StatelessWidget {
   Widget build(BuildContext context) => OutlinedButton(
     onPressed: onPressed,
     style: OutlinedButton.styleFrom(
-      foregroundColor: Graphite.text,
-      side: const BorderSide(color: Graphite.track),
+      foregroundColor: Shade.of(context).text,
+      side: BorderSide(color: Shade.of(context).track),
       minimumSize: const Size(0, 48),
       padding: const EdgeInsets.symmetric(horizontal: 20),
       shape: const StadiumBorder(),
@@ -244,10 +240,10 @@ void showNotice(BuildContext context, String text) {
     SnackBar(
       content: Text(
         text,
-        style: const TextStyle(color: Graphite.text, fontFamily: Graphite.font),
+        style: TextStyle(color: Shade.of(context).text, fontFamily: Graphite.font),
       ),
       behavior: SnackBarBehavior.floating,
-      backgroundColor: const Color(0xF02A2A32),
+      backgroundColor: Graphite.islandFill,
       margin: const EdgeInsets.fromLTRB(20, 0, 20, 110),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
@@ -262,13 +258,15 @@ class ThickSlider extends StatefulWidget {
     required this.value,
     required this.label,
     this.onChanged,
-    this.color = Graphite.text,
+    this.color,
   });
 
   final double value;
   final String label;
   final ValueChanged<double>? onChanged;
-  final Color color;
+
+  /// `null` — цвет текста.
+  final Color? color;
 
   @override
   State<ThickSlider> createState() => _ThickSliderState();
@@ -319,7 +317,7 @@ class _ThickSliderState extends State<ThickSlider> {
                   height: _held ? 12 : 7,
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
-                    color: Graphite.track,
+                    color: Shade.of(context).track,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Align(
@@ -327,7 +325,7 @@ class _ThickSliderState extends State<ThickSlider> {
                     child: FractionallySizedBox(
                       widthFactor: value,
                       heightFactor: 1,
-                      child: ColoredBox(color: widget.color),
+                      child: ColoredBox(color: widget.color ?? Shade.of(context).text),
                     ),
                   ),
                 ),

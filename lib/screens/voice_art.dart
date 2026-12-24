@@ -109,7 +109,7 @@ class _VinylPainter extends CustomPainter {
     );
     // Яблоко (наклейка) и отпечаток вокруг дырочки.
     final label = r * 0.6;
-    canvas.drawCircle(c, label, Paint()..color = const Color(0xFF26262E));
+    canvas.drawCircle(c, label, Paint()..color = const Color(0xFF262C39));
     canvas.drawCircle(
       c,
       label,
@@ -119,7 +119,7 @@ class _VinylPainter extends CustomPainter {
         ..color = const Color(0x1FFFFFFF),
     );
     if (!blank) {
-      paintPrint(canvas, c, label, print, lit ? Graphite.amber : const Color(0xE6F2F2F5));
+      paintPrint(canvas, c, label, print, lit ? Palette.dark.accent : const Color(0xE6F2F2F5));
     }
     canvas.drawCircle(c, math.max(1.5, r * 0.035), Paint()..color = Graphite.background);
   }

@@ -12,8 +12,8 @@ class Glass extends StatelessWidget {
     required this.child,
     this.radius = 24,
     this.blur = 28,
-    this.fill = Graphite.glassFill,
-    this.border = Graphite.glassBorder,
+    this.fill,
+    this.border,
     this.padding = EdgeInsets.zero,
     this.shadow = true,
   });
@@ -21,8 +21,10 @@ class Glass extends StatelessWidget {
   final Widget child;
   final double radius;
   final double blur;
-  final Color fill;
-  final Color border;
+
+  /// `null` — обычная карточка без рамки.
+  final Color? fill;
+  final Color? border;
   final EdgeInsetsGeometry padding;
   final bool shadow;
 
@@ -34,10 +36,10 @@ class Glass extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: shape,
         boxShadow: shadow
-            ? const [
+            ? [
                 // Только снаружи: под полупрозрачным стеклом тень не темнит его.
                 BoxShadow(
-                  color: Graphite.glassShadow,
+                  color: Shade.of(context).glassShadow,
                   blurRadius: 30,
                   offset: Offset(0, 10),
                   blurStyle: BlurStyle.outer,
@@ -51,15 +53,9 @@ class Glass extends StatelessWidget {
           filter: ImageFilter.blur(sigmaX: blur / 2, sigmaY: blur / 2),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: fill,
+              color: fill ?? Shade.of(context).glassFill,
               borderRadius: shape,
-              border: Border.all(color: border),
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment(0, -0.6),
-                colors: [Graphite.glassHighlight, Color(0x00FFFFFF)],
-                stops: [0, 0.08],
-              ),
+              border: border == null ? null : Border.all(color: border!),
             ),
             child: Padding(padding: padding, child: child),
           ),
@@ -77,7 +73,7 @@ class AppBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(color: Graphite.background, child: child);
+    return ColoredBox(color: Shade.of(context).background, child: child);
   }
 }
 
@@ -99,7 +95,7 @@ class GlassPanel extends StatelessWidget {
   Widget build(BuildContext context) => Glass(
     radius: radius,
     blur: 40,
-    fill: Graphite.panelFill,
+    fill: Shade.of(context).panelFill,
     padding: padding,
     // Material внутри стекла: строки списка рисуют выделение на нём, а не под заливкой.
     child: Material(type: MaterialType.transparency, child: child),
@@ -114,7 +110,7 @@ Future<T?> showGlassDialog<T>(
   double maxHeight = 560,
 }) => showDialog<T>(
   context: context,
-  barrierColor: Graphite.panelBarrier,
+  barrierColor: Shade.of(context).panelBarrier,
   builder: (context) => Dialog(
     backgroundColor: Colors.transparent,
     surfaceTintColor: Colors.transparent,

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../narration/narration_controller.dart';
 import '../narration/voice_preview.dart';
+import '../reading/reader_controls.dart' show Segments;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'tab_page.dart';
@@ -19,8 +20,8 @@ enum VoiceFilter {
   final String label;
 }
 
-/// Голоса сервера: крупные цветные карточки сверху, ниже «Все · Недавние · Избранное»
-/// и список с шариками, сердечками и «Послушать».
+/// Голоса сервера: сверху «Ваш рассказчик», ниже «Все · Недавние · Избранное» и список
+/// с пластинками (нажатие — послушать) и сердечками.
 class VoiceGallery extends StatefulWidget {
   const VoiceGallery({super.key, required this.narration, required this.preview});
 
@@ -76,7 +77,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
                   ? 'Он пропадёт с сервера. Книги, которые он читал, продолжит другой голос.'
                   : 'Он пропадёт из списка голосов. Книги, которые он читал, продолжит другой '
                         'голос. Файл голоса останется на сервере в папке voices\\removed.',
-              style: const TextStyle(fontSize: 13, height: 1.4, color: Graphite.textMuted),
+              style: TextStyle(fontSize: 13, height: 1.4, color: Graphite.textMuted),
             ),
             Wrap(
               spacing: 10,
@@ -118,20 +119,29 @@ class _VoiceGalleryState extends State<VoiceGallery> {
           spacing: 18,
           children: [
             if (n.voices.isNotEmpty)
-              _Crate(
-                voices: n.voices,
-                current: system ? null : n.voiceId,
-                preview: preview,
-                onChoose: n.chooseVoice,
-                onCreate: n.ownsVoices ? _create : null,
-              ),
+              () {
+                final voice = system
+                    ? null
+                    : n.voices.where((v) => v.id == n.voiceId).firstOrNull ?? n.voices.first;
+                return _NarratorCard(
+                  voice: voice,
+                  playing: voice != null && preview.playing == voice.id,
+                  loading: voice != null && preview.loading == voice.id,
+                  onListen: () => preview.toggle(voice!),
+                );
+              }(),
             if (preview.error case final error?)
               Text(
                 'Не прозвучал: ${error.detail.isNotEmpty ? error.detail : error.message}',
-                style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                style: TextStyle(fontSize: 13, color: Graphite.textMuted),
               ),
             if (n.voices.isNotEmpty)
-              _Segments(value: _filter, onChanged: (f) => setState(() => _filter = f)),
+              Segments<VoiceFilter>(
+                big: true,
+                values: [for (final f in VoiceFilter.values) (f, f.label)],
+                value: _filter,
+                onChanged: (f) => setState(() => _filter = f),
+              ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -140,11 +150,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
                     key: ValueKey('voice-${voice.id}'),
                     print: VoicePrint.of('${voice.id}|${voice.name}'),
                     title: voice.name,
-                    subtitle: voice.about.isNotEmpty
-                        ? voice.about
-                        : voice.custom
-                        ? 'Свой голос, сделан по описанию'
-                        : 'Голос Lumen',
+                    subtitle: voiceNote(voice),
                     selected: !system && voice.id == n.voiceId,
                     favorite: favorites.contains(voice.id),
                     playing: preview.playing == voice.id,
@@ -162,7 +168,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
                           ? 'Здесь будут голоса с сердечком.'
                           : 'Здесь будут голоса, которые вы выбирали диктором.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 14, color: Graphite.textMuted),
+                      style: TextStyle(fontSize: 14, color: Graphite.textMuted),
                     ),
                   ),
                 if (_filter == VoiceFilter.all)
@@ -184,283 +190,114 @@ class _VoiceGalleryState extends State<VoiceGallery> {
   }
 }
 
-/// Пластинки в конвертах, в ряд вбок: конверт с именем, пластинка выглядывает справа.
-/// Нажатие на пластинку — послушать (она крутится), на конверт — выбрать диктором.
-/// Последняя — пустая пластинка «Создать голос».
-class _Crate extends StatelessWidget {
-  const _Crate({
-    required this.voices,
-    required this.current,
-    required this.preview,
-    required this.onChoose,
-    required this.onCreate,
+/// «Ваш рассказчик»: кто читает книги, его пластинка и «Послушать».
+class _NarratorCard extends StatelessWidget {
+  const _NarratorCard({
+    required this.voice,
+    required this.playing,
+    required this.loading,
+    required this.onListen,
   });
 
-  final List<VoiceInfo> voices;
-  final String? current;
-  final VoicePreview preview;
-  final ValueChanged<VoiceInfo> onChoose;
-  final VoidCallback? onCreate;
-
-  static const sleeve = 150.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final count = voices.length + (onCreate == null ? 0 : 1);
-    return SizedBox(
-      height: sleeve + 62,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        itemCount: count,
-        separatorBuilder: (_, _) => const SizedBox(width: 18),
-        itemBuilder: (context, i) {
-          if (i == voices.length) {
-            return _RecordInSleeve(
-              key: const Key('create-voice-card'),
-              print: VoicePrint.system,
-              blank: true,
-              title: 'Создать голос',
-              subtitle: 'Опишите словами',
-              onTap: onCreate!,
-              onRecord: onCreate!,
-            );
-          }
-          final voice = voices[i];
-          return _RecordInSleeve(
-            key: ValueKey('record-${voice.id}'),
-            print: VoicePrint.of('${voice.id}|${voice.name}'),
-            title: voice.name,
-            subtitle: voice.about.isNotEmpty
-                ? voice.about
-                : voice.custom
-                ? 'Свой голос'
-                : 'Голос Lumen',
-            current: voice.id == current,
-            playing: preview.playing == voice.id,
-            loading: preview.loading == voice.id,
-            onTap: () => onChoose(voice),
-            onRecord: () => preview.toggle(voice),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _RecordInSleeve extends StatelessWidget {
-  const _RecordInSleeve({
-    super.key,
-    required this.print,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    required this.onRecord,
-    this.current = false,
-    this.playing = false,
-    this.loading = false,
-    this.blank = false,
-  });
-
-  final VoicePrint print;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-  final VoidCallback onRecord;
-  final bool current;
+  /// `null` — читает системный голос.
+  final VoiceInfo? voice;
   final bool playing;
   final bool loading;
-  final bool blank;
+  final VoidCallback onListen;
 
   @override
   Widget build(BuildContext context) {
-    const s = _Crate.sleeve;
-    // Звучит или выбран диктором — пластинка выдвинута дальше.
-    final out = playing || loading ? s * 0.62 : (current ? s * 0.5 : s * 0.4);
-    return SizedBox(
-      width: s + s * 0.62,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: s,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 420),
-                  curve: Curves.easeOutCubic,
-                  left: out,
-                  top: s * 0.04,
-                  child: Tooltip(
-                    message: blank
-                        ? 'Создать голос'
-                        : (playing || loading ? 'Остановить' : 'Послушать'),
-                    child: GestureDetector(
-                      onTap: onRecord,
-                      child: VinylRecord(
-                        print: print,
-                        size: s * 0.92,
-                        spinning: playing,
-                        blank: blank,
-                        child: loading
-                            ? const SizedBox.square(
-                                dimension: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
-                                  color: Graphite.amber,
-                                ),
-                              )
-                            : blank
-                            ? const Icon(Icons.add_rounded, size: 26, color: Graphite.text)
-                            : null,
-                      ),
-                    ),
-                  ),
-                ),
-                _Sleeve(size: s, print: print, current: current, blank: blank, onTap: onTap),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: Graphite.textMuted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Конверт пластинки: тёмный картон, на нём крупно отпечаток голоса; у диктора — белая рамка
-/// и «Читает книги».
-class _Sleeve extends StatelessWidget {
-  const _Sleeve({
-    required this.size,
-    required this.print,
-    required this.current,
-    required this.blank,
-    required this.onTap,
-  });
-
-  final double size;
-  final VoicePrint print;
-  final bool current;
-  final bool blank;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2C2C35), Color(0xFF17171D)],
-        ),
-        border: Border.all(
-          color: current ? Graphite.text : Graphite.glassBorder,
-          width: current ? 1.5 : 1,
-        ),
-        boxShadow: const [
-          BoxShadow(color: Color(0x73000000), blurRadius: 18, offset: Offset(6, 8)),
-        ],
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
+    final voice = this.voice;
+    const height = 236.0;
+    return Shade.over(
+      Palette.dark,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: Container(
+          height: height,
+          color: Graphite.art,
           child: Stack(
             children: [
-              if (blank)
-                const Center(child: Icon(Icons.add_rounded, size: 44, color: Graphite.textMuted))
-              else
-                Positioned.fill(
-                  child: Padding(
-                    padding: EdgeInsets.all(size * 0.1),
-                    child: VoicePrintArt(
-                      print: print,
-                      color: current ? const Color(0x47FFFFFF) : const Color(0x26FFFFFF),
-                    ),
-                  ),
+              Positioned(
+                right: -72,
+                top: 0,
+                child: VinylRecord(
+                  print: voice == null
+                      ? VoicePrint.system
+                      : VoicePrint.of('${voice.id}|${voice.name}'),
+                  size: height,
+                  spinning: playing,
                 ),
-              Padding(
-                padding: const EdgeInsets.all(11),
-                child: Text(
-                  blank ? 'НОВЫЙ ГОЛОС' : (current ? 'ЧИТАЕТ КНИГИ' : 'LUMEN'),
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    letterSpacing: 1.6,
-                    fontWeight: FontWeight.w600,
-                    color: current ? Graphite.text : Graphite.textFaint,
-                  ),
+              ),
+              Positioned(
+                left: 20,
+                top: 20,
+                bottom: 20,
+                right: 176,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ваш рассказчик',
+                      maxLines: 1,
+                      style: TextStyle(fontSize: 14, color: Palette.dark.textMuted),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      voice?.name ?? 'Системный голос',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 25,
+                        height: 1.12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: Text(
+                        voice == null ? 'Голос устройства' : voiceNote(voice),
+                        overflow: TextOverflow.fade,
+                        style: TextStyle(fontSize: 14, height: 1.35, color: Palette.dark.textMuted),
+                      ),
+                    ),
+                    if (voice != null)
+                      FilledButton.icon(
+                        onPressed: onListen,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Palette.dark.accent,
+                          foregroundColor: Palette.dark.onAccent,
+                          minimumSize: const Size(0, 46),
+                          padding: const EdgeInsets.fromLTRB(14, 0, 18, 0),
+                          shape: const StadiumBorder(),
+                          textStyle: const TextStyle(
+                            fontFamily: Graphite.font,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        icon: _ListenGlyph(playing: playing, loading: loading, size: 22),
+                        label: Text(playing || loading ? 'Остановить' : 'Послушать'),
+                      ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// «Все · Недавние · Избранное»: стеклянная капсула, выбранное — светлее.
-class _Segments extends StatelessWidget {
-  const _Segments({required this.value, required this.onChanged});
+/// Что сказать о голосе, если сервер его не описал.
+String voiceNote(VoiceInfo voice) => voice.about.isNotEmpty
+    ? voice.about
+    : voice.custom
+    ? 'Свой голос, сделан по описанию'
+    : 'Голос Lumen';
 
-  final VoiceFilter value;
-  final ValueChanged<VoiceFilter> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Glass(
-    radius: 24,
-    padding: const EdgeInsets.all(4),
-    child: Row(
-      children: [
-        for (final f in VoiceFilter.values)
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onChanged(f),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: f == value ? Graphite.islandOn : Colors.transparent,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  f.label,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: f == value ? FontWeight.w600 : FontWeight.w500,
-                    color: f == value ? Graphite.text : Graphite.islandOffText,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
-/// Строка голоса: шарик (нажатие — послушать), имя и подпись, сердечко.
+/// Строка голоса: пластинка (нажатие — послушать), имя и подпись, сердечко.
 class VoiceRow extends StatelessWidget {
   const VoiceRow({
     super.key,
@@ -538,7 +375,7 @@ class VoiceRow extends StatelessWidget {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                      style: TextStyle(fontSize: 13, color: Graphite.textMuted),
                     ),
                   ],
                 ),
@@ -547,7 +384,7 @@ class VoiceRow extends StatelessWidget {
                 IconButton(
                   tooltip: 'Убрать голос',
                   onPressed: onRemove,
-                  icon: const Icon(Icons.delete_outline_rounded, color: Graphite.textMuted),
+                  icon: Icon(Icons.delete_outline_rounded, color: Graphite.textMuted),
                 ),
               if (onFavorite != null)
                 IconButton(
@@ -586,15 +423,15 @@ class _CreateRow extends StatelessWidget {
             VinylRecord(
               print: VoicePrint.system,
               blank: true,
-              child: const Icon(Icons.add_rounded, size: 20, color: Graphite.text),
+              child: Icon(Icons.add_rounded, size: 20, color: Graphite.text),
             ),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 2,
                 children: [
                   Text(
-                    'Создать голос',
+                    'Создать голос по описанию',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
                   Text(
@@ -626,13 +463,13 @@ class _ListenGlyph extends StatelessWidget {
     if (loading) {
       return SizedBox.square(
         dimension: size * 0.85,
-        child: const CircularProgressIndicator(strokeWidth: 2.2, color: Graphite.amber),
+        child: CircularProgressIndicator(strokeWidth: 2.2, color: Graphite.amber),
       );
     }
     return Icon(
       playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
       size: size,
-      color: Colors.white,
+      color: IconTheme.of(context).color,
     );
   }
 }

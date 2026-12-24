@@ -21,7 +21,7 @@ class PreparingBar extends StatelessWidget {
         : cast?.state == CastState.voicing
         ? 'Диктор учится играть героев'
         : 'Знакомлюсь с героями книги';
-    const muted = TextStyle(fontSize: 13, color: Graphite.textMuted);
+    final muted = TextStyle(fontSize: 13, color: Graphite.textMuted);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

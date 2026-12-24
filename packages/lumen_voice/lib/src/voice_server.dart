@@ -224,6 +224,67 @@ final class VoiceServer {
     await _send(() => _client.delete(link.voice(id), headers: _headers), requestTimeout);
   }
 
+  // ——— Каталог ———
+
+  /// Список каталога, как пришёл с сервера ([Catalog.parse]). `null` — старый сервер, без
+  /// каталога.
+  Future<String?> catalog() async {
+    try {
+      final response = await _send(
+        () => _client.get(link.catalog, headers: _headers),
+        requestTimeout,
+      );
+      return utf8.decode(response.bodyBytes);
+    } on VoiceError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Книга каталога, как пришла с сервера: приложение хранит копию на диске, чтобы слушать
+  /// скачанное и без сервера ([CatalogBook.parse]). `null` — её убрали.
+  Future<String?> catalogBook(String id) async {
+    try {
+      final response = await _send(
+        () => _client.get(link.catalogBook(id), headers: _headers),
+        variantTimeout,
+      );
+      return utf8.decode(response.bodyBytes);
+    } on VoiceError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Обложка книги каталога; `null` — её нет.
+  Future<Uint8List?> catalogCover(String id) async {
+    try {
+      final response = await _send(
+        () => _client.get(link.catalogCover(id), headers: _headers),
+        requestTimeout,
+      );
+      return response.bodyBytes.isEmpty ? null : response.bodyBytes;
+    } on VoiceError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Звук части главы, озвученной заранее.
+  Future<Uint8List> catalogAudio(String id, int chapter, int part) async {
+    final response = await _send(
+      () => _client.get(link.catalogAudio(id, chapter, part), headers: _headers),
+      variantTimeout,
+    );
+    if (response.bodyBytes.isEmpty) throw const VoiceError(VoiceErrorKind.noSound);
+    return response.bodyBytes;
+  }
+
+  /// Имя файла в кеше для части главы из каталога. Текст в нём — чтобы исправленная на
+  /// сервере фраза не звучала по-старому.
+  static String catalogCacheKey(String id, int chapter, int part, String text) =>
+      sha256.convert(utf8.encode('catalog|$id|$chapter|$part|$text')).toString();
+
   static Object? _json(http.Response response) {
     try {
       return jsonDecode(utf8.decode(response.bodyBytes));
@@ -428,13 +489,16 @@ final class VoiceServer {
 
   static VoiceError parseError(int status, List<int> body) {
     var detail = '';
+    var code = '';
     try {
       final json = jsonDecode(utf8.decode(body, allowMalformed: true));
       if (json is Map && json['error'] is String) detail = json['error'] as String;
+      if (json is Map && json['code'] is String) code = json['code'] as String;
     } on FormatException {
       // Не JSON: текст ошибки не нужен.
     }
     return switch (status) {
+      402 when code == 'book' => VoiceError(VoiceErrorKind.book, status: status, detail: detail),
       402 => VoiceError(VoiceErrorKind.limit, status: status, detail: detail),
       401 || 403 => VoiceError(VoiceErrorKind.wrongKey, status: status, detail: detail),
       502 || 503 || 504 => VoiceError(VoiceErrorKind.starting, status: status, detail: detail),

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,49 +9,48 @@ import '../theme/graphite.dart';
 import 'book_actions.dart';
 import 'widgets.dart';
 
-/// Как показывать раздел «Книги» (кнопка справа от заголовка).
+/// Как показывать библиотеку.
 enum LibraryView {
-  /// Обложки сеткой.
-  covers('books', 'Обложки', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'),
+  shelves('shelves', 'Полки'),
+  list('list', 'Список'),
+  cards('cards', 'Карточки');
 
-  /// Список: строки с маленькой обложкой.
-  list('list', 'Список', 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01');
-
-  const LibraryView(this.key, this.label, this.icon);
+  const LibraryView(this.key, this.label);
 
   final String key;
   final String label;
-  final String icon;
 
-  /// Прежний «Шкаф» — теперь сама главная, «Книги» открываются обложками.
-  static LibraryView parse(String? key) => key == list.key ? list : covers;
+  static LibraryView parse(String? key) =>
+      values.firstWhere((v) => v.key == key, orElse: () => shelves);
 }
 
-/// Шкаф на главной: каждая полка целиком (все ряды, группы с табличками),
+/// Шкаф: каждая полка целиком (все ряды, группы с табличками),
 /// название над ней ведёт на экран полки; внизу книги, которых нет ни на одной полке.
 /// Нажатие на книгу — та же сцена, что на экране полки.
 class LibraryBookcase extends StatefulWidget {
   const LibraryBookcase({
     super.key,
     required this.onOpenShelf,
+    required this.onDecorate,
     this.titles = true,
-    this.afterFirst,
   });
 
   final ValueChanged<String> onOpenShelf;
 
+  /// «Украсить полку»: кисточка справа от названия.
+  final ValueChanged<String> onDecorate;
+
   /// Названия над полками; без них шкаф идёт сплошь, а полку открывает долгое
   /// нажатие на неё (Брэд, 14.12.2026).
   final bool titles;
-
-  /// Что стоит после первой своей полки («Читаю»); пустое место занимать не должно.
-  final Widget? afterFirst;
 
   @override
   State<LibraryBookcase> createState() => _LibraryBookcaseState();
 }
 
 class _LibraryBookcaseState extends State<LibraryBookcase> {
+  static const _brush = 'M14 4l6 6-8 8H6v-6zM4 21h16';
+
   String? _lifted;
 
   /// Книги без полки — на общей полке (её нет в базе, только для показа).
@@ -95,15 +96,15 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
             shelf.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.3),
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.2),
           ),
         ),
-        Text('$count', style: const TextStyle(fontSize: 15, color: Graphite.textFaint)),
-        if (real) const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
+        Text('$count', style: TextStyle(fontSize: 15, color: Graphite.textFaint)),
+        if (real) LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
       ],
     );
     final art = things.isEmpty
-        ? const Padding(
+        ? Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text('Полка пока пустая', style: TextStyle(color: Graphite.textMuted)),
           )
@@ -133,18 +134,31 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
       children: [
-        real
-            ? Semantics(
-                button: true,
-                label: 'Полка ${shelf.name}',
-                excludeSemantics: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => widget.onOpenShelf(shelf.id),
-                  child: title,
+        if (real)
+          Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label: 'Полка ${shelf.name}',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => widget.onOpenShelf(shelf.id),
+                    child: title,
+                  ),
                 ),
-              )
-            : title,
+              ),
+              GlassIconButton(
+                icon: _brush,
+                label: 'Украсить полку «${shelf.name}»',
+                onPressed: () => widget.onDecorate(shelf.id),
+              ),
+            ],
+          )
+        else
+          SizedBox(height: 44, child: title),
         art,
       ],
     );
@@ -154,28 +168,41 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
   Widget build(BuildContext context) => ShelvesBuilder(
     builder: (context, data) {
       final rest = loose(data);
-      // Первой — полка с «Первой на главной», остальные в своём порядке.
-      final shelves = [
-        ...data.shelves.where((s) => s.onHome),
-        ...data.shelves.where((s) => !s.onHome),
-      ];
+      // Первой — полка с «Первой в библиотеке», остальные в своём порядке.
       final all = [
-        for (final (i, shelf) in shelves.indexed) ...[
-          _shelf(data, shelf, real: true),
-          if (i == 0) ?widget.afterFirst,
-        ],
-        if (shelves.isEmpty) ?widget.afterFirst,
+        for (final shelf in data.shelves.where((s) => s.onHome)) _shelf(data, shelf, real: true),
+        for (final shelf in data.shelves.where((s) => !s.onHome)) _shelf(data, shelf, real: true),
         if (rest.items.isNotEmpty) _shelf(data, rest, real: false),
       ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final part in all)
-            identical(part, widget.afterFirst)
-                ? part
-                : Padding(padding: const EdgeInsets.only(bottom: 32), child: part),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // На широком окне полки стоят колонками, как шкафы вдоль стены.
+              final columns = constraints.maxWidth >= 960 && all.length > 1
+                  ? min(3, all.length)
+                  : 1;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 24,
+                children: [
+                  for (var c = 0; c < columns; c++)
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = c; i < all.length; i += columns)
+                            Padding(padding: const EdgeInsets.only(bottom: 32), child: all[i]),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
           if (data.books.isEmpty && data.shelves.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Text(
                 'Добавьте первую книгу во вкладке «Добавить» — она встанет сюда, на полку.',

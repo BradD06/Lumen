@@ -2,6 +2,7 @@
 library;
 
 export 'src/book_cast.dart';
+export 'src/catalog.dart';
 
 export 'package:lumen_core/lumen_core.dart' show detectLanguage;
 

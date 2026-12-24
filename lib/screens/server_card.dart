@@ -157,12 +157,9 @@ class _ServerCardState extends State<ServerCard> {
           if (saved.isNotEmpty)
             ServerSwitch(servers: choices, current: current, onSelect: _busy ? null : _switch),
           if (link != null && current == null)
-            Text(
-              link.baseUrl.host,
-              style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
-            ),
+            Text(link.baseUrl.host, style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
           if (link == null && !n.onBuiltIn)
-            const Text(
+            Text(
               'Голос Lumen читает книги нейроголосом с вашего сервера. Скопируйте ссылку с '
               'ключом из окна сервера и вставьте её сюда. Без сервера книги читает системный '
               'голос устройства.',
@@ -179,21 +176,21 @@ class _ServerCardState extends State<ServerCard> {
               style: const TextStyle(fontSize: 14),
               decoration: InputDecoration(
                 hintText: saved.isEmpty ? 'https://…/#key=…' : 'Ссылка ещё одного сервера',
-                hintStyle: const TextStyle(color: Graphite.textFaint),
+                hintStyle: TextStyle(color: Graphite.textFaint),
                 filled: true,
                 fillColor: Graphite.glassFillStrong,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: Graphite.glassBorder),
+                  borderSide: BorderSide(color: Graphite.glassBorder),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: Graphite.glassBorder),
+                  borderSide: BorderSide(color: Graphite.glassBorder),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: Graphite.text),
+                  borderSide: BorderSide(color: Graphite.text),
                 ),
               ),
             ),
@@ -236,9 +233,9 @@ class _ServerCardState extends State<ServerCard> {
           if (n.startupError case final error?)
             Text(
               'Звук не запустился на этом устройстве: $error',
-              style: const TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
+              style: TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
             ),
-          const Text(
+          Text(
             'При запуске приложение само подключается к серверу, выбранному последним. '
             'Ключи хранятся только в защищённом хранилище системы. «Очистить озвучку» стирает '
             'фразы, сохранённые на устройстве: нужно после обновления сервера.',
@@ -322,7 +319,7 @@ class _ServerPill extends StatelessWidget {
                 server.baseUrl.host,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: Graphite.textFaint),
+                style: TextStyle(fontSize: 12, color: Graphite.textFaint),
               ),
             ],
           ),

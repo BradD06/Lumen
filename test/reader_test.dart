@@ -37,7 +37,7 @@ Future<void> _openChapter(WidgetTester tester, String chapter) async {
   await tester.pumpAndSettle();
   if (chapter != 'Глава 1') {
     await _openSheet(tester);
-    await tester.tap(find.text('Главы'));
+    await tester.tap(find.text('Главы').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text(chapter).last);
     await tester.pumpAndSettle();
@@ -237,7 +237,7 @@ void main() {
     // Ряд значков — вкладки шторки; пластинки больше нет (Брэд, 17.12.2026).
     expect(find.byTooltip('Пластинка'), findsNothing);
     for (final label in ['Текст', 'Голос', 'Музыка', 'Главы', 'Сон']) {
-      expect(find.byTooltip(label), findsOneWidget, reason: label);
+      expect(find.text(label), findsOneWidget, reason: label);
     }
     // Стекло под шапкой и под панелью: уходящий текст размывается.
     expect(find.byType(FadingGlass), findsNWidgets(2));
@@ -245,7 +245,7 @@ void main() {
     await _openSheet(tester);
     expect(find.text('Глава 2 из 3'), findsOneWidget);
     expect(find.text('0 %'), findsOneWidget);
-    await tester.tap(find.text('Главы'));
+    await tester.tap(find.text('Главы').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Глава 3').last);
     await tester.pumpAndSettle();
@@ -284,7 +284,7 @@ void main() {
     expect(find.byTooltip('Пауза  Пробел'), findsOneWidget);
 
     await _openSheet(tester);
-    await tester.tap(find.text('Голос'));
+    await tester.tap(find.text('Голос').last);
     await tester.pumpAndSettle();
     expect(find.textContaining('Системный голос'), findsOneWidget);
     await tester.tap(find.text('1,5×'));
@@ -295,13 +295,13 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.text('Музыка'));
+    await tester.tap(find.text('Музыка').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
 
-    await tester.tap(find.text('Сон'));
+    await tester.tap(find.text('Сон').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('В конце главы'));
     await tester.pumpAndSettle();

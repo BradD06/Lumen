@@ -109,8 +109,25 @@ final class _Store implements Purchases {
   @override
   Future<String?> price() async => '9,99 \$';
   @override
-  Future<void> buy() async =>
-      deliver(StorePurchase(apple: true, proof: 'jws', finish: () async => finished++));
+  Future<void> buy() async => deliver(
+    StorePurchase(
+      apple: true,
+      product: 'lumen_monthly',
+      proof: 'jws',
+      finish: () async => finished++,
+    ),
+  );
+  @override
+  Future<String?> bookPrice(String id) async => id == 'viy' ? '3,99 \$' : null;
+  @override
+  Future<void> buyBook(String id) async => deliver(
+    StorePurchase(
+      apple: true,
+      product: 'lumen_book_$id',
+      proof: 'jws-$id',
+      finish: () async => finished++,
+    ),
+  );
   @override
   Future<void> restore() async {}
   @override
@@ -343,6 +360,19 @@ void main() {
     await app.run(app.account.refresh);
     expect(app.purchases.finished, 1);
     expect(app.account.account!.plan, Plan.subscription);
+    app.dispose();
+  });
+
+  test('книга из каталога покупается отдельно; без товара в магазине цены нет', () async {
+    final app = _App(gateway, secrets, folder, store: true);
+    await app.start();
+    await app.account.findBookPrice('viy');
+    await app.account.findBookPrice('nose');
+    expect(app.account.bookPrice('viy'), '3,99 \$');
+    expect(app.account.bookPrice('nose'), isNull);
+    await app.run(() => app.account.buyBook('viy'));
+    expect(app.purchases.finished, 1);
+    expect(app.account.storeMessage, 'Книга ваша навсегда');
     app.dispose();
   });
 

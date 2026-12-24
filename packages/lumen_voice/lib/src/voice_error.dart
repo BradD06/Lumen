@@ -22,6 +22,9 @@ enum VoiceErrorKind {
   /// Бесплатные часы этого месяца кончились (402): дальше подписка.
   limit,
 
+  /// Книгу из каталога слушают по подписке или после покупки (402, `code: book`).
+  book,
+
   /// В поле адреса не адрес.
   badAddress,
 
@@ -56,7 +59,7 @@ final class VoiceError implements Exception {
     VoiceErrorKind.noInternet => ServerState.noInternet,
     VoiceErrorKind.wrongKey => ServerState.wrongKey,
     VoiceErrorKind.badAddress => ServerState.notSet,
-    VoiceErrorKind.slow || VoiceErrorKind.limit => ServerState.connected,
+    VoiceErrorKind.slow || VoiceErrorKind.limit || VoiceErrorKind.book => ServerState.connected,
     _ => ServerState.notResponding,
   };
 
@@ -68,6 +71,7 @@ final class VoiceError implements Exception {
     VoiceErrorKind.wrongKey => 'Ключ не подходит',
     VoiceErrorKind.starting => 'Голос запускается',
     VoiceErrorKind.limit => 'Бесплатные часы закончились',
+    VoiceErrorKind.book => 'Дальше по подписке',
     VoiceErrorKind.badAddress => 'Нет адреса сервера',
     VoiceErrorKind.noSound => 'Нет звука',
     VoiceErrorKind.server => 'Ошибка сервера',
@@ -86,6 +90,8 @@ final class VoiceError implements Exception {
     VoiceErrorKind.limit =>
       'Часы озвучки на этот месяц закончились. Они вернутся в начале следующего месяца, '
           'а подписка снимает лимит. Читать глазами можно сколько угодно.',
+    VoiceErrorKind.book =>
+      'Отрывок закончился. Дальше эту книгу можно слушать по подписке или купить навсегда.',
     VoiceErrorKind.badAddress => 'Не вижу адреса сервера. Вставьте ссылку из окна сервера голоса.',
     VoiceErrorKind.noSound => 'Сервер ответил без звука.',
     VoiceErrorKind.server =>

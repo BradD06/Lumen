@@ -47,6 +47,17 @@ class AccountController extends ChangeNotifier with WidgetsBindingObserver {
   /// Цена из магазина; `null` — подписку здесь пока не купить.
   String? get price => _price;
 
+  /// Цены книг каталога в магазине; `null` — по отдельности книгу не купить.
+  final _bookPrices = <String, String?>{};
+  String? bookPrice(String id) => _bookPrices[id];
+
+  /// Узнать цену книги, когда открыли её страницу.
+  Future<void> findBookPrice(String id) async {
+    if (!purchases.supported || _bookPrices[id] != null) return;
+    _bookPrices[id] = await purchases.bookPrice(id);
+    _changed();
+  }
+
   bool _buying = false;
   bool get buying => _buying;
 
@@ -219,6 +230,8 @@ class AccountController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> buy() => _shop(purchases.buy);
 
+  Future<void> buyBook(String id) => _shop(() => purchases.buyBook(id));
+
   Future<void> restore() async {
     await _shop(purchases.restore);
     // Магазин молчит, когда восстанавливать нечего.
@@ -252,16 +265,21 @@ class AccountController extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final account = purchase.apple
           ? await client.applePurchase(token, purchase.proof)
-          : await client.googlePurchase(token, purchase.proof);
+          : await client.googlePurchase(token, purchase.proof, purchase.product);
       await purchase.finish();
-      _storeMessage = account.plan == Plan.subscription ? 'Подписка работает' : null;
+      _storeMessage = purchase.product != AppStorePurchases.product
+          ? 'Книга ваша навсегда'
+          : account.plan == Plan.subscription
+          ? 'Подписка работает'
+          : null;
       _buying = false;
       _set(account);
+      unawaited(narration.catalog.refresh());
     } on AccountException catch (e) {
       // Деньги не теряются: не подтверждённую покупку магазин пришлёт снова.
       if (e.isTemporary) _unconfirmed.add(purchase);
       _storeMessage = e.isTemporary
-          ? 'Оплата прошла, подписка включится, когда появится связь'
+          ? 'Оплата прошла, доступ откроется, когда появится связь'
           : e.message;
       _buying = false;
       _changed();

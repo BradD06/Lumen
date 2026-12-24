@@ -103,9 +103,16 @@ final class AccountClient {
     await _send('POST', 'purchases/apple', token: token, body: {'transaction': transaction}),
   );
 
-  /// Токен покупки Google Play.
-  Future<LumenAccount> googlePurchase(String token, String purchase) async =>
-      _account(await _send('POST', 'purchases/google', token: token, body: {'token': purchase}));
+  /// Токен покупки Google Play и что куплено: подписка или книга.
+  Future<LumenAccount> googlePurchase(String token, String purchase, String product) async =>
+      _account(
+        await _send(
+          'POST',
+          'purchases/google',
+          token: token,
+          body: {'token': purchase, 'product': product},
+        ),
+      );
 
   static LumenAccount _account(Map<String, Object?> json) =>
       LumenAccount.fromJson((json['account']! as Map).cast());

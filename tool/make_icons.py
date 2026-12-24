@@ -3,8 +3,8 @@
 
 Запуск из корня репозитория: python3 tool/make_icons.py  (нужен Pillow).
 Пишет готовые файлы для Windows (.ico 16–256), macOS, iOS и Android.
-Рисунок: белый лист с тремя строками и сиреневая плашка под ним
-на графитовом фоне (как в Lumen_exemple, docs/design/app-icon).
+Рисунок: лист с тремя строками и песочная плашка под ним. Иконок две, в цветах тёмного и
+светлого стиля приложения (STYLES ниже); приложение ставит ту, что подходит к выбранному.
 Зимой поверх фона гирлянда и снег (WINTER ниже).
 """
 import io
@@ -19,8 +19,31 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
 SS = 4  # сглаживание: рисуем крупнее и уменьшаем
 
-TOP, BOTTOM = (0x23, 0x23, 0x27), (0x12, 0x12, 0x14)
-PAPER, LINE, ACCENT = (255, 255, 255), (0xC9, 0xC9, 0xD0), (0x84, 0x82, 0xFF)
+
+
+def rgb(text):
+    return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
+
+
+# Цвета иконки по стилям приложения. Основная — тёмная: она же видна до первого запуска.
+STYLES = {
+    "dark": dict(
+        TOP=rgb("303848"), BOTTOM=rgb("1C202B"), PAPER=rgb("F4F1EB"), LINE=rgb("B9BEC4"), ACCENT=rgb("C8AB8A"),
+        FLAKE=rgb("F2EEE7"), BULBS=[rgb("E3C49F"), rgb("8D999F"), rgb("F4F1EB"), rgb("8D999F")],
+        WIRE=rgb("5C6779"), DRIFT=(rgb("A8B2BC"), rgb("F4F1EB")), GLOW=130, EDGE=(255, 255, 255, 31)),
+    "light": dict(
+        TOP=rgb("F7F4EE"), BOTTOM=rgb("E4DDD1"), PAPER=rgb("202430"), LINE=rgb("8D999F"), ACCENT=rgb("B6997A"),
+        FLAKE=rgb("8D999F"), BULBS=[rgb("C39A6B"), rgb("444E5E"), rgb("8D999F"), rgb("444E5E")],
+        # На светлом фоне сияние лампочек выглядит пятнами.
+        WIRE=rgb("8D999F"), DRIFT=(rgb("B9C0C5"), (255, 255, 255)), GLOW=0, EDGE=(32, 36, 48, 26)),
+}
+
+
+def use(style):
+    globals().update(STYLES[style])
+
+
+use("dark")
 
 # Размер листа относительно плитки, как в Lumen_exemple (1.0). Владелец
 # просил лист не увеличивать: крупнее должна быть сама плитка.
@@ -96,7 +119,7 @@ def draw_winter(img, box, small=False):
             if any(a[0] < x < a[2] and a[1] < y < a[3] for a in avoid):
                 continue
             r = rnd.choice([0.55, 0.7, 0.9, 1.1])
-            ellipse(d, x - r, y - r, x + r, y + r, (255, 255, 255, rnd.randint(110, 230)))
+            ellipse(d, x - r, y - r, x + r, y + r, FLAKE + (rnd.randint(110, 230),))
             placed += 1
         for x, y, r, a in [(14, 30, 4.4, 200), (86, 40, 3.6, 170), (15, 72, 3.0, 150), (85, 76, 4.0, 180)]:
             w = max(1, round(k(0.75)))
@@ -104,19 +127,19 @@ def draw_winter(img, box, small=False):
             for i in range(6):
                 ang = math.pi / 3 * i - math.pi / 2
                 d.line((cx, cy, cx + math.cos(ang) * k(r), cy + math.sin(ang) * k(r)),
-                       fill=(255, 255, 255, a), width=w)
+                       fill=FLAKE + (a,), width=w)
                 for t, length in ((0.5, 0.32), (0.75, 0.2)):
                     sx, sy = cx + math.cos(ang) * k(r) * t, cy + math.sin(ang) * k(r) * t
                     for s in (-1, 1):
                         b = ang + s * math.pi / 4
                         d.line((sx, sy, sx + math.cos(b) * k(r * length), sy + math.sin(b) * k(r * length)),
-                               fill=(255, 255, 255, a), width=w)
+                               fill=FLAKE + (a,), width=w)
         img.alpha_composite(snow)
 
     # Сугроб по низу: голубоватая тень и белый снег поверх.
     drift = layer()
     d = ImageDraw.Draw(drift)
-    for col, dy in (((205, 214, 232, 255), -0.8), ((246, 249, 255, 255), 0)):
+    for col, dy in ((DRIFT[0] + (255,), -0.8), (DRIFT[1] + (255,), 0)):
         pts = [P(0, 101)]
         for i in range(41):
             t = i / 40
@@ -133,13 +156,12 @@ def draw_winter(img, box, small=False):
     wire = layer()
     glow = layer()
     d, g = ImageDraw.Draw(wire), ImageDraw.Draw(glow)
-    d.line([P(*curve(i / 60)) for i in range(61)], fill=(70, 70, 78, 255),
+    d.line([P(*curve(i / 60)) for i in range(61)], fill=WIRE + (255,),
            width=max(1, round(k(0.45))), joint="curve")
-    colors = [(255, 214, 120), ACCENT, (255, 255, 255), ACCENT]
     for i in range(7):
         x, y = curve((i + 0.5) / 7)
-        c = colors[i % len(colors)]
-        ellipse(g, x - 5, y - 1.5, x + 5, y + 8, c + (130,))
+        c = BULBS[i % len(BULBS)]
+        ellipse(g, x - 5, y - 1.5, x + 5, y + 8, c + (GLOW,))
         d.rounded_rectangle((*P(x - 1, y - 0.3), *P(x + 1, y + 1.3)), radius=k(0.3), fill=(90, 90, 98, 255))
         ellipse(d, x - 2.1, y + 0.7, x + 2.1, y + 6, c + (255,))
         if not small:
@@ -187,7 +209,7 @@ def tile(size, inset, radius, shadow=False, border=False, scale=GLYPH_SCALE):
     if border:
         ImageDraw.Draw(body).rounded_rectangle(
             (x0 + SS, x0 + SS, x0 + side - 1 - SS, x0 + side - 1 - SS),
-            radius=r - SS, outline=(255, 255, 255, 31), width=max(1, s // 512))
+            radius=r - SS, outline=EDGE, width=max(1, s // 512))
     body.putalpha(mask)
     img.alpha_composite(body)
     return finish(img, size)
@@ -218,11 +240,11 @@ def save(im, rel):
     im.save(path, "PNG", optimize=True)
 
 
-def windows():
+def windows(name=""):
     # Плитка во весь квадрат без полей, как у других программ на панели задач
     # (GitHub, Терминал): иначе рядом с ними иконка кажется мельче.
     sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
-    write_ico(ROOT / "windows/runner/resources/app_icon.ico",
+    write_ico(ROOT / "windows/runner/resources" / f"app_icon{name}.ico",
               [tile(n, inset=0, radius=0.18, border=n >= 32) for n in sizes])
 
 
@@ -234,15 +256,15 @@ def macos():
              f"{folder}/app_icon_{n}.png")
 
 
-def ios():
-    folder = ROOT / "ios/Runner/Assets.xcassets/AppIcon.appiconset"
+def ios(name=""):
+    folder = ROOT / f"ios/Runner/Assets.xcassets/AppIcon{name}.appiconset"
     for item in json.loads((folder / "Contents.json").read_text())["images"]:
         pt = float(item["size"].split("x")[0])
         px = round(pt * int(item["scale"][0]))
         save(full_square(px), folder.relative_to(ROOT) / item["filename"])
 
 
-def android():
+def android(name=""):
     res = "android/app/src/main/res"
     # Адаптивная иконка (Android 8+): холст 108 dp, видно круг/квадрат 72 dp
     # в центре. Рисунок в безопасной зоне 66 dp, по размеру как на других
@@ -254,13 +276,13 @@ def android():
         bg = gradient(n * SS).convert("RGBA")
         if WINTER:  # украшения на фоне, в видимой части
             draw_winter(bg, (off, off, visible))
-        save(finish(bg, n).convert("RGB"), f"{res}/drawable-{name}/ic_launcher_background.png")
+        save(finish(bg, n).convert("RGB"), f"{res}/drawable-{name}/ic_launcher{name}_background.png")
         fg = Image.new("RGBA", (n * SS, n * SS), (0, 0, 0, 0))
         draw_glyph(fg, (off, off, visible))
-        save(finish(fg, n), f"{res}/drawable-{name}/ic_launcher_foreground.png")
+        save(finish(fg, n), f"{res}/drawable-{name}/ic_launcher{name}_foreground.png")
         # Старые Android (до 8): готовая плитка 48 dp.
         m = round(48 * k)
-        save(tile(m, inset=1 / 48, radius=0.2), f"{res}/mipmap-{name}/ic_launcher.png")
+        save(tile(m, inset=1 / 48, radius=0.2), f"{res}/mipmap-{name}/ic_launcher{name}.png")
 
 
 def sources():
@@ -276,4 +298,11 @@ if __name__ == "__main__":
     ios()
     android()
     sources()
+    use("light")
+    windows("_light")
+    ios("Light")
+    android("_light")
+    # Mac меняет иконку в доке картинкой, пока приложение открыто.
+    save(tile(1024, inset=100 / 1024, radius=185 / 824, shadow=True, border=True),
+         "macos/Runner/Assets.xcassets/DockIconLight.imageset/icon.png")
     print("Иконки обновлены.")

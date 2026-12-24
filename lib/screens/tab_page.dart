@@ -10,7 +10,7 @@ import '../theme/glass.dart';
 import '../theme/graphite.dart';
 
 /// Общая раскладка раздела: заголовок сверху (под кружком профиля в углу),
-/// колонка до 1100 px по центру, снизу место под остров.
+/// колонка до [maxWidth] по центру, снизу место под остров.
 class TabPage extends StatelessWidget {
   const TabPage({
     super.key,
@@ -20,13 +20,14 @@ class TabPage extends StatelessWidget {
     this.trailing,
     this.spacing = 22,
     this.showTitle = true,
+    this.maxWidth = 1200,
     required this.children,
   });
 
   final String title;
   final String? overline;
 
-  /// Нажатие на подпись над заголовком («‹ Главная» — назад).
+  /// Нажатие на подпись над заголовком («‹ Библиотека» — назад).
   final VoidCallback? onOverline;
 
   /// Кнопка справа от заголовка (вид книг).
@@ -35,8 +36,11 @@ class TabPage extends StatelessWidget {
   /// Шаг между блоками.
   final double spacing;
 
-  /// `false` — заголовок стоит в шапке окна (приветствие на главной).
+  /// `false` — раздел без заголовка (профиль).
   final bool showTitle;
+
+  /// Ширина колонки на большом окне.
+  final double maxWidth;
   final List<Widget> children;
 
   /// На Mac кнопки окна лежат поверх приложения (прозрачный заголовок).
@@ -50,7 +54,7 @@ class TabPage extends StatelessWidget {
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
+            constraints: BoxConstraints(maxWidth: maxWidth),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: spacing,
@@ -64,7 +68,7 @@ class TabPage extends StatelessWidget {
                         onOverline == null
                             ? Text(
                                 overline!,
-                                style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                                style: TextStyle(fontSize: 13, color: Graphite.textMuted),
                               )
                             : Semantics(
                                 button: true,
@@ -75,7 +79,7 @@ class TabPage extends StatelessWidget {
                                     padding: const EdgeInsets.symmetric(vertical: 4),
                                     child: Text(
                                       overline!,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w600,
                                         color: Graphite.textMuted,
@@ -84,17 +88,16 @@ class TabPage extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                      // Крупный жирный заголовок, как в Apple Music (Брэд, 02.12.2026).
                       Row(
                         children: [
                           Expanded(
                             child: Text(
                               title,
                               style: const TextStyle(
-                                fontSize: 34,
+                                fontSize: 32,
                                 height: 1.15,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.6,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.4,
                               ),
                             ),
                           ),
@@ -157,17 +160,14 @@ class EmptyCard extends StatelessWidget {
           Container(
             width: 56,
             height: 56,
-            decoration: const BoxDecoration(
-              color: Graphite.glassFillStrong,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: Graphite.glassFillStrong, shape: BoxShape.circle),
             alignment: Alignment.center,
             child: SvgPicture.string(
               '<svg viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8" '
               'stroke-linecap="round" stroke-linejoin="round"><path d="$iconPath"/></svg>',
               width: 26,
               height: 26,
-              colorFilter: const ColorFilter.mode(Graphite.text, BlendMode.srcIn),
+              colorFilter: ColorFilter.mode(Graphite.text, BlendMode.srcIn),
             ),
           ),
           Text(
@@ -180,7 +180,7 @@ class EmptyCard extends StatelessWidget {
             child: Text(
               text,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 14, height: 1.45, color: Graphite.textMuted),
+              style: TextStyle(fontSize: 14, height: 1.45, color: Graphite.textMuted),
             ),
           ),
           if (action != null) ...[
@@ -193,7 +193,7 @@ class EmptyCard extends StatelessWidget {
   }
 }
 
-/// Белая кнопка: акцент интерфейса «Графита».
+/// Песочная кнопка: главное действие экрана.
 class AccentButton extends StatelessWidget {
   const AccentButton({super.key, required this.label, this.onPressed});
 
@@ -207,14 +207,13 @@ class AccentButton extends StatelessWidget {
       style: FilledButton.styleFrom(
         backgroundColor: Graphite.accent,
         foregroundColor: Graphite.onAccent,
-        minimumSize: const Size(0, 48),
+        minimumSize: const Size(0, 52),
         padding: const EdgeInsets.symmetric(horizontal: 24),
-        // Скруглённый прямоугольник, как пара «Слушать / Текст» в макете.
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: const StadiumBorder(),
         textStyle: const TextStyle(
           fontFamily: Graphite.font,
           fontSize: 16,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
       ),
       child: Text(label),
@@ -242,14 +241,14 @@ class SettingsRow extends StatelessWidget {
     final row = Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
       decoration: BoxDecoration(
-        border: last ? null : const Border(bottom: BorderSide(color: Graphite.line)),
+        border: last ? null : Border(bottom: BorderSide(color: Graphite.line)),
       ),
       child: Row(
         spacing: 6,
         children: [
           Expanded(child: Text(label, style: const TextStyle(fontSize: 16))),
-          Text(value, style: const TextStyle(fontSize: 15, color: Graphite.textMuted)),
-          if (onTap != null) const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
+          Text(value, style: TextStyle(fontSize: 15, color: Graphite.textMuted)),
+          if (onTap != null) LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
         ],
       ),
     );
@@ -275,7 +274,7 @@ class SettingsGroup extends StatelessWidget {
           padding: const EdgeInsets.only(left: 4),
           child: Text(
             title!,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.4,
@@ -295,7 +294,7 @@ class SettingsGroup extends StatelessWidget {
   );
 }
 
-/// Вторая кнопка рядом с [AccentButton]: серая заливка без рамки, как в Apple Music.
+/// Вторая кнопка рядом с [AccentButton]: спокойная заливка без рамки.
 class QuietButton extends StatelessWidget {
   const QuietButton({super.key, required this.label, this.onPressed});
 
@@ -310,9 +309,9 @@ class QuietButton extends StatelessWidget {
       foregroundColor: Graphite.text,
       disabledBackgroundColor: Graphite.glassFill,
       disabledForegroundColor: Graphite.textFaint,
-      minimumSize: const Size(0, 48),
+      minimumSize: const Size(0, 52),
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: const StadiumBorder(),
       textStyle: const TextStyle(
         fontFamily: Graphite.font,
         fontSize: 16,
@@ -341,10 +340,10 @@ class SectionHeader extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.3),
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.2),
           ),
         ),
-        if (onTap != null) const LineIcon(Icons24.forward, size: 20, color: Graphite.textFaint),
+        if (onTap != null) LineIcon(Icons24.forward, size: 20, color: Graphite.textFaint),
       ],
     );
     if (onTap == null) return Align(alignment: Alignment.centerLeft, child: row);
@@ -379,7 +378,7 @@ class StatTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
         ),
-        Text(label, style: const TextStyle(fontSize: 12, color: Graphite.textMuted)),
+        Text(label, style: TextStyle(fontSize: 12, color: Graphite.textMuted)),
       ],
     ),
   );

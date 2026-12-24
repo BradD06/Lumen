@@ -70,12 +70,11 @@ void main() {
     await tester.pumpWidget(app(n));
     await tester.pump();
 
-    // Голос и в карточке сверху, и в списке.
-    expect(find.byKey(const ValueKey('record-b')), findsOneWidget);
+    // Сверху — нынешний рассказчик, ниже все голоса.
     expect(find.byKey(const ValueKey('voice-b')), findsOneWidget);
-    expect(find.text('Низкий и весомый'), findsNWidgets(2));
-    expect(find.byKey(const Key('create-voice-card')), findsOneWidget);
-    expect(find.text('ЧИТАЕТ КНИГИ'), findsOneWidget);
+    expect(find.text('Низкий и весомый'), findsOneWidget);
+    expect(find.text('Создать голос по описанию'), findsOneWidget);
+    expect(find.text('Ваш рассказчик'), findsOneWidget);
     expect(n.voiceId, 'a');
 
     await tester.tap(find.text('Избранное'));

@@ -11,7 +11,7 @@ import '../theme/graphite.dart';
 Future<bool?> showTextConsent(BuildContext context) => showGlassDialog<bool>(
   context,
   builder: (context) {
-    const text = TextStyle(fontSize: 15, height: 1.4, color: Graphite.textMuted);
+    final text = TextStyle(fontSize: 15, height: 1.4, color: Graphite.textMuted);
     // Кнопки видны всегда, прокручивается только текст (крупный шрифт, маленький экран).
     return Padding(
       padding: const EdgeInsets.all(20),
@@ -20,7 +20,7 @@ Future<bool?> showTextConsent(BuildContext context) => showGlassDialog<bool>(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
-          const Flexible(
+          Flexible(
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

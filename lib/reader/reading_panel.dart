@@ -39,11 +39,11 @@ class ReadingProgressBar extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                const ColoredBox(color: Graphite.track),
+                ColoredBox(color: Shade.of(context).track),
                 FractionallySizedBox(
                   alignment: Alignment.centerLeft,
                   widthFactor: v,
-                  child: const ColoredBox(color: Graphite.amber),
+                  child: ColoredBox(color: Shade.of(context).amber),
                 ),
               ],
             ),
