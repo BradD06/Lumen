@@ -27,6 +27,11 @@ final class _Gateway {
   bool storeDown = false;
 
   /// Видеокарта спит, а копии списка голосов ещё нет.
+  /// Чем сервер отказывает в озвучке.
+  Map<String, Object> refusal = {
+    'error': 'Бесплатные часы на этот месяц закончились',
+    'code': 'limit',
+  };
   bool voicesAsleep = false;
   bool speaks = false;
 
@@ -89,7 +94,7 @@ final class _Gateway {
         if (speaks) {
           return json(200, {'audio': base64Encode(utf8.encode('звук')), 'words': <Object>[]});
         }
-        return json(402, {'error': 'Бесплатные часы на этот месяц закончились'});
+        return json(402, refusal);
     }
     return json(404, {'error': 'нет'});
   });
@@ -279,6 +284,20 @@ void main() {
     expect(app.narration.state.playing, isFalse);
     expect(app.narration.state.fallback?.kind, VoiceErrorKind.limit);
     expect(_App.speech.said, 0);
+    app.dispose();
+  });
+
+  test('отказ самого сервера голоса не выдаётся за конец бесплатных часов', () async {
+    gateway.refusal = {'error': 'Payment Required'};
+    final app = _App(gateway, secrets, folder);
+    await app.start();
+    await app.run(() async {
+      app.narration
+        ..open(_book, 0)
+        ..play();
+    });
+    expect(app.narration.state.fallback, isNull);
+    expect(app.narration.state.waiting?.kind, VoiceErrorKind.paused);
     app.dispose();
   });
 

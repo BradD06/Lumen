@@ -19,7 +19,11 @@ enum VoiceErrorKind {
   /// Сервер ответил, но модель ещё запускается или упала (502, 503, 504).
   starting,
 
-  /// Бесплатные часы этого месяца кончились (402): дальше подписка.
+  /// Сервер голоса остановлен его владельцем, например кончились деньги на видеокарту
+  /// (503, `code: paused`, или 402 без кода). Часы слушателя тут ни при чём.
+  paused,
+
+  /// Бесплатные часы этого месяца кончились (402, `code: limit`): дальше подписка.
   limit,
 
   /// Книгу из каталога слушают по подписке или после покупки (402, `code: book`).
@@ -50,6 +54,7 @@ final class VoiceError implements Exception {
     VoiceErrorKind.notResponding ||
     VoiceErrorKind.noInternet ||
     VoiceErrorKind.starting ||
+    VoiceErrorKind.paused ||
     VoiceErrorKind.slow => true,
     _ => false,
   };
@@ -70,6 +75,7 @@ final class VoiceError implements Exception {
     VoiceErrorKind.slow => 'Фраза ещё готовится',
     VoiceErrorKind.wrongKey => 'Ключ не подходит',
     VoiceErrorKind.starting => 'Голос запускается',
+    VoiceErrorKind.paused => 'Голос Lumen временно недоступен',
     VoiceErrorKind.limit => 'Бесплатные часы закончились',
     VoiceErrorKind.book => 'Дальше по подписке',
     VoiceErrorKind.badAddress => 'Нет адреса сервера',
@@ -87,6 +93,9 @@ final class VoiceError implements Exception {
     VoiceErrorKind.wrongKey =>
       'Ключ не подходит. Вставьте ссылку с ключом из окна сервера целиком.',
     VoiceErrorKind.starting => 'Сервер голоса просыпается. Жду его, голос продолжит сам.',
+    VoiceErrorKind.paused =>
+      'Сервер голоса сейчас остановлен. Ваши часы не тратятся, голос продолжит сам, '
+          'когда сервер включат.',
     VoiceErrorKind.limit =>
       'Часы озвучки на этот месяц закончились. Они вернутся в начале следующего месяца, '
           'а подписка снимает лимит. Читать глазами можно сколько угодно.',
