@@ -331,11 +331,7 @@ class _BookEditorState extends State<BookEditor> {
         child: Text(
           'Изменить книгу',
           textAlign: wide ? TextAlign.start : TextAlign.center,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: Graphite.textMuted,
-          ),
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Graphite.textMuted),
         ),
       ),
       if (wide) ...[
@@ -360,7 +356,7 @@ class _BookEditorState extends State<BookEditor> {
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: _save,
-                child: const SizedBox(
+                child: SizedBox(
                   width: 44,
                   height: 44,
                   child: Center(child: LineIcon(Icons24.check, size: 20, color: Graphite.onAccent)),
@@ -397,7 +393,7 @@ class _BookEditorState extends State<BookEditor> {
     children: [
       Container(
         width: 380,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: Graphite.hairlineFill,
           border: Border(right: BorderSide(color: Graphite.line)),
         ),
@@ -459,8 +455,8 @@ class _BookEditorState extends State<BookEditor> {
       button: true,
       label: label,
       child: Material(
-        color: const Color(0xB817171C),
-        shape: const CircleBorder(side: BorderSide(color: Graphite.glassHighlight)),
+        color: Graphite.islandFill,
+        shape: CircleBorder(side: BorderSide(color: Graphite.glassHighlight)),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
@@ -568,7 +564,7 @@ class _BookEditorState extends State<BookEditor> {
         _underlined(
           _author,
           hint: 'Автор',
-          style: const TextStyle(fontSize: 16, color: Graphite.textMuted),
+          style: TextStyle(fontSize: 16, color: Graphite.textMuted),
         ),
         Wrap(
           spacing: 8,
@@ -612,7 +608,7 @@ class _BookEditorState extends State<BookEditor> {
               backgroundColor: Graphite.track,
             ),
           ),
-          Text(readText, style: const TextStyle(fontSize: 12, color: Graphite.textFaint)),
+          Text(readText, style: TextStyle(fontSize: 12, color: Graphite.textFaint)),
         ],
       ],
     );
@@ -636,10 +632,8 @@ class _BookEditorState extends State<BookEditor> {
       hintText: hint,
       hintStyle: style.copyWith(color: Graphite.textFaint),
       contentPadding: const EdgeInsets.only(bottom: 8),
-      enabledBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: Graphite.glassBorder),
-      ),
-      focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Graphite.text)),
+      enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Graphite.glassBorder)),
+      focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Graphite.text)),
     ),
   );
 
@@ -768,7 +762,7 @@ class _BookEditorState extends State<BookEditor> {
           ),
         ],
       ),
-      const Padding(
+      Padding(
         padding: EdgeInsets.symmetric(horizontal: 4),
         child: Text(
           'Со страницами прогресс показывает и номер страницы, как в бумажной книге.',
@@ -869,7 +863,7 @@ class _BookEditorState extends State<BookEditor> {
           ),
         ],
       ),
-      const Padding(
+      Padding(
         padding: EdgeInsets.symmetric(horizontal: 4),
         child: Text(
           'Можно указать только месяц, если точный день не помните.',
@@ -971,7 +965,7 @@ class _BookEditorState extends State<BookEditor> {
     ),
     const SizedBox(height: 16),
     if (_info.quotes.isEmpty)
-      const Padding(
+      Padding(
         padding: EdgeInsets.symmetric(vertical: 24, horizontal: 12),
         child: Text(
           'В книге нажмите на предложение и подержите — оно попадёт сюда. '
@@ -1000,7 +994,7 @@ class _BookEditorState extends State<BookEditor> {
                   Expanded(
                     child: Text(
                       q.chapter == null ? 'своя цитата' : 'Глава ${q.chapter! + 1}',
-                      style: const TextStyle(fontSize: 12, color: Graphite.textFaint),
+                      style: TextStyle(fontSize: 12, color: Graphite.textFaint),
                     ),
                   ),
                   if (q.chapter != null) ...[
@@ -1028,7 +1022,7 @@ class _BookEditorState extends State<BookEditor> {
                     onPressed: () => _set(
                       _info.copyWith(quotes: [..._info.quotes]..removeWhere((x) => x.id == q.id)),
                     ),
-                    icon: const LineIcon(Icons24.trash, size: 17, color: Graphite.textMuted),
+                    icon: LineIcon(Icons24.trash, size: 17, color: Graphite.textMuted),
                   ),
                 ],
               ),
@@ -1230,7 +1224,7 @@ class _BookEditorState extends State<BookEditor> {
       },
     ),
     const SizedBox(height: 8),
-    const Text(
+    Text(
       'Нажмите на арт: подпись, обложка книги, фигурка на полке или картинка персонажа.',
       textAlign: TextAlign.center,
       style: TextStyle(fontSize: 12, height: 1.4, color: Graphite.textFaint),
@@ -1253,7 +1247,7 @@ class _BookEditorState extends State<BookEditor> {
               fit: StackFit.expand,
               children: [
                 path == null
-                    ? const ColoredBox(color: Graphite.glassFillStrong)
+                    ? ColoredBox(color: Graphite.glassFillStrong)
                     : Image.file(File(path), fit: BoxFit.cover),
                 if (art.title.isNotEmpty)
                   Positioned(
@@ -1265,7 +1259,7 @@ class _BookEditorState extends State<BookEditor> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xB817171C),
+                          color: Graphite.islandFill,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -1299,7 +1293,7 @@ class _BookEditorState extends State<BookEditor> {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: Graphite.glassBorder, width: 1.5),
         ),
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           spacing: 6,
           children: [

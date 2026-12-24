@@ -38,7 +38,8 @@ void main() {
     final server = VoiceServer(
       ServerLink.parse('https://voice.example.ts.net/#key=k')!,
       client: MockClient((request) async {
-        asked.add(request.url);
+        // Каталог — список книг, текста пользователя в запросе нет.
+        if (request.url.path != '/v1/catalog') asked.add(request.url);
         return http.Response('{}', 404);
       }),
     );

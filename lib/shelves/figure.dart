@@ -499,7 +499,7 @@ class _FigureSheetState extends State<_FigureSheet> {
                 ),
             ],
           ),
-          const Text('Рамка', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+          Text('Рамка', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
           Pills<FrameStyle?>(
             values: [(null, 'Без рамки'), for (final f in FrameStyle.values) (f, f.title)],
             value: frame?.style,
@@ -524,14 +524,14 @@ class _FigureSheetState extends State<_FigureSheet> {
               label: frame.picture == null ? 'Выбрать картинку рамки' : 'Другая рамка',
               onPressed: _pickFrame,
             ),
-            const Text(
+            Text(
               'Своя рамка — картинка PNG с прозрачной серединой. Углы рамки не растягиваются, '
               'поэтому она подходит к фото любого размера. Ползунок «Где окно» — сколько от '
               'края картинки занимает сама рамка.',
               style: TextStyle(fontSize: 13, color: Graphite.textMuted),
             ),
           ] else
-            const Text(
+            Text(
               'Лучше всего смотрится картинка с прозрачным фоном (PNG): на iPhone '
               'долгое нажатие на предмет на фото — «Скопировать» или «Поделиться».',
               style: TextStyle(fontSize: 13, color: Graphite.textMuted),
@@ -729,7 +729,7 @@ class _FigureCropEditorState extends State<FigureCropEditor> {
         children: [
           const Text('Обрезать фото', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           Flexible(child: SizedBox(height: 360, child: p == null ? const SizedBox() : _frame(p))),
-          const Text(
+          Text(
             'Тяните края рамки: бока — ширина, верх и низ — высота. Рамку можно двигать '
             'целиком. На полке будет видно только то, что внутри.',
             style: TextStyle(fontSize: 13, color: Graphite.textMuted),
@@ -839,6 +839,6 @@ class _Caption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: Text(text, style: const TextStyle(fontSize: 13, color: Graphite.textMuted)),
+    child: Text(text, style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
   );
 }

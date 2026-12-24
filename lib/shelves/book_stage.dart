@@ -212,7 +212,7 @@ class _BookStage extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14, color: Graphite.textMuted),
+            style: TextStyle(fontSize: 14, color: Graphite.textMuted),
           ),
         const SizedBox(height: 14),
         if (state?.status(context) case final status?) ...[status, const SizedBox(height: 12)],
@@ -247,7 +247,7 @@ class _BookStage extends StatelessWidget {
       child: Column(
         children: [
           for (final (i, a) in actions.indexed) ...[
-            if (i > 0) const Divider(height: 1, thickness: 1, color: Graphite.hairlineBorder),
+            if (i > 0) Divider(height: 1, thickness: 1, color: Graphite.hairlineBorder),
             _Row(action: a, danger: danger),
           ],
         ],

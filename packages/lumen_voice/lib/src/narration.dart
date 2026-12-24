@@ -1,5 +1,6 @@
 import 'package:lumen_core/lumen_core.dart';
 
+import 'catalog.dart';
 import 'language.dart';
 import 'phrase_cache.dart';
 import 'phrase_queue.dart';
@@ -18,6 +19,7 @@ final class NarrationText {
     List<TextRange> paragraphs = const [],
     this.title = '',
     this.bookLanguage,
+    this.recording,
   }) : blocks = SpeechBlock.paragraphs(text, paragraphs);
 
   /// Из готовых абзацев: склеиваются через пустую строку, места считаются сами.
@@ -42,6 +44,10 @@ final class NarrationText {
   /// Язык всей книги: для главы, по которой самой язык не понять.
   final String? bookLanguage;
 
+  /// Глава уже озвучена на сервере (книга из каталога): диктор играет этот звук, а не
+  /// просит фразы заново. `null` — обычная озвучка на лету.
+  final Recording? recording;
+
   /// Предложения: по ним идёт подсветка, и ими читает системный голос.
   late final List<SpeechPart> sentences = SpeechText.parts(blocks);
 
@@ -56,7 +62,7 @@ final class NarrationText {
   /// внутри его звука. Части те же при любом месте старта, поэтому готовый звук из кеша
   /// подходит при любом переходе. `offset` оставлен для разгона (`SpeechText.ramped`).
   List<SpeechPart> serverParts(int offset) =>
-      SpeechText.parts(blocks, groupLength: SpeechText.paragraphLength);
+      recording?.parts ?? SpeechText.parts(blocks, groupLength: SpeechText.paragraphLength);
 
   /// Доля прочитанного 0…1 по месту в тексте.
   double progressAt(int offset) {

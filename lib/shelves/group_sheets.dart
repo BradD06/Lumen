@@ -160,7 +160,7 @@ class _PlaqueSheetState extends State<_PlaqueSheet> {
                   ),
                 ),
                 if (_members.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(top: 6),
                     child: Text(
                       'Без книг группа пропадёт, книги останутся на полке.',
@@ -239,7 +239,7 @@ class _PlaqueSheetState extends State<_PlaqueSheet> {
 
   static Widget _label(String text) => Padding(
     padding: const EdgeInsets.only(top: 14, bottom: 8),
-    child: Text(text, style: const TextStyle(fontSize: 13, color: Graphite.textMuted)),
+    child: Text(text, style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
   );
 
   static Widget _dot(Color color, bool on, VoidCallback onTap) => Semantics(
@@ -256,7 +256,7 @@ class _PlaqueSheetState extends State<_PlaqueSheet> {
           color: color,
           shape: BoxShape.circle,
           border: Border.all(
-            color: on ? Graphite.accent : Graphite.glassBorder,
+            color: on ? Graphite.amber : Graphite.glassBorder,
             width: on ? 2.5 : 1,
           ),
         ),
@@ -355,7 +355,7 @@ class _StyleTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: Graphite.glassFill,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: on ? Graphite.accent : Graphite.glassBorder, width: on ? 2 : 1),
+          border: Border.all(color: on ? Graphite.amber : Graphite.glassBorder, width: on ? 2 : 1),
         ),
         child: Plaque(
           group: ShelfGroup(id: '', name: style.title, style: style, size: .2),
@@ -400,12 +400,12 @@ class GroupsPane extends StatelessWidget {
       padding: EdgeInsets.zero,
       children: [
         if (bookThings.isEmpty)
-          const Text(
+          Text(
             'Поставьте на полку книги, потом их можно собрать в группу.',
             style: TextStyle(color: Graphite.textMuted),
           )
         else ...[
-          const Text(
+          Text(
             'Отметьте книги — они встанут рядом, под ними повиснет табличка. '
             'Или добавьте их в готовую группу.',
             style: TextStyle(fontSize: 12, color: Graphite.textMuted),
@@ -445,7 +445,7 @@ class GroupsPane extends StatelessWidget {
         ],
         if (shelf.groups.isNotEmpty) ...[
           const SizedBox(height: 14),
-          const Text('Группы', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+          Text('Группы', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
           for (final g in shelf.groups)
             CheckRow(
               label: g.name,
@@ -504,9 +504,7 @@ class _PickCover extends StatelessWidget {
                   border: Border.all(color: Graphite.accent, width: 1.5),
                 ),
                 child: on
-                    ? const Center(
-                        child: LineIcon('M5 12l5 5 9-10', size: 12, color: Graphite.onAccent),
-                      )
+                    ? Center(child: LineIcon('M5 12l5 5 9-10', size: 12, color: Graphite.onAccent))
                     : null,
               ),
             ),

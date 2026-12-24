@@ -98,7 +98,7 @@ class _SyncPanelState extends State<SyncPanel> {
     final sync = SyncScope.of(context);
     if (sync == null) return const SizedBox.shrink();
     final user = sync.user;
-    const muted = TextStyle(fontSize: 14, height: 1.35, color: Graphite.textMuted);
+    final muted = TextStyle(fontSize: 14, height: 1.35, color: Graphite.textMuted);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
       child: Column(
@@ -106,7 +106,7 @@ class _SyncPanelState extends State<SyncPanel> {
         spacing: 14,
         children: [
           const Text('Синхронизация', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-          const Text(
+          Text(
             'Место в книге и в прослушивании, библиотека вместе с файлами книг, полки '
             'с украшениями, минуты чтения и настройки — одинаковые на всех устройствах. '
             'Всё хранится в вашем облаке, в скрытой папке Lumen. Озвучка не копируется: '
@@ -137,7 +137,7 @@ class _SyncPanelState extends State<SyncPanel> {
                               if (user.name != null && user.email != null) user.email!,
                               sync.provider?.storage ?? '',
                             ].join(' · '),
-                            style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                            style: TextStyle(fontSize: 13, color: Graphite.textMuted),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ],
@@ -217,7 +217,7 @@ class _SignInButton extends StatelessWidget {
           Text(
             reason,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, color: Graphite.textFaint),
+            style: TextStyle(fontSize: 12, color: Graphite.textFaint),
           ),
       ],
     );
@@ -235,12 +235,12 @@ class _Badge extends StatelessWidget {
     width: 40,
     height: 40,
     alignment: Alignment.center,
-    decoration: const BoxDecoration(color: Graphite.accent, shape: BoxShape.circle),
+    decoration: BoxDecoration(color: Graphite.accent, shape: BoxShape.circle),
     child: provider == CloudProvider.google
-        ? const Text(
+        ? Text(
             'G',
             style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Graphite.onAccent),
           )
-        : const Icon(Icons.cloud_outlined, size: 20, color: Graphite.onAccent),
+        : Icon(Icons.cloud_outlined, size: 20, color: Graphite.onAccent),
   );
 }

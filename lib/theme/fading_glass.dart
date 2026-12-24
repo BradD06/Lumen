@@ -47,9 +47,9 @@ class FadingGlass extends StatelessWidget {
                       end: up ? Alignment.topCenter : Alignment.bottomCenter,
                       stops: [0, total == 0 ? 0 : solid / total, 1],
                       colors: [
-                        Graphite.background.withValues(alpha: .72),
-                        Graphite.background.withValues(alpha: .45),
-                        Graphite.background.withValues(alpha: 0),
+                        Shade.of(context).background.withValues(alpha: .72),
+                        Shade.of(context).background.withValues(alpha: .45),
+                        Shade.of(context).background.withValues(alpha: 0),
                       ],
                     ),
                   ),

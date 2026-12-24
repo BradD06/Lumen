@@ -1,20 +1,19 @@
 import 'package:lumen_core/lumen_core.dart' show Book;
 import 'package:material_ui/material_ui.dart';
 
+import '../catalog/catalog_shelf.dart';
 import '../library/book_cover.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
 import '../reader/narration_controls.dart' show PlayerPaths;
-import '../screens/library_screen.dart' show openBookInLibrary;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
-import 'app_shell.dart' show TabSwitcher;
-import 'tabs.dart';
+import 'app_navigator.dart';
 
 /// Мини-плеер, как в Apple Music (Брэд, 02.12.2026): книга играет, пока ходишь по
 /// разделам. Стеклянная плашка над островом на любой ширине окна (Брэд, 06.12.2026):
-/// обложка, книга и глава, пауза и следующая фраза, снизу тонкая янтарная полоска
-/// главы. На широком окне добавлены «предыдущая фраза» и белая пауза. На паузе вместо
+/// обложка, книга и глава, пауза и следующая фраза, снизу тонкая песочная полоска
+/// главы. На широком окне добавлены «предыдущая фраза» и песочная пауза. На паузе вместо
 /// следующей фразы — крестик: убрать книгу из плеера. Нажатие — открыть книгу.
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key});
@@ -36,10 +35,10 @@ class MiniPlayer extends StatelessWidget {
     final wide = MediaQuery.sizeOf(context).width >= wideFrom;
     final s = n.state;
     final chapter = book.chapters[n.chapterIndex];
-    void open() {
-      TabSwitcher.of(context)(AppTab.home);
-      openBookInLibrary(book, n.chapterIndex);
-    }
+    // Отрывок из каталога: у него страница книги, а не читалка.
+    void open() => CatalogShelf.isSample(book)
+        ? openCatalogBook(book.catalog!.id)
+        : openBook(book, n.chapterIndex);
 
     final playing = s.playing;
     // На паузе вместо «следующей фразы» — крестик.
@@ -91,7 +90,7 @@ class MiniPlayer extends StatelessWidget {
               ],
             ),
           ),
-          // Сколько главы прослушано — тонкая янтарная полоска по низу.
+          // Сколько главы прослушано — тонкая песочная полоска по низу.
           Positioned(left: 50, right: 18, bottom: 0, height: 2, child: bar),
         ],
       ),
@@ -155,11 +154,11 @@ class _Bar extends StatelessWidget {
     child: Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: Graphite.track),
+        ColoredBox(color: Graphite.track),
         FractionallySizedBox(
           alignment: Alignment.centerLeft,
           widthFactor: value.clamp(0.0, 1.0),
-          child: const ColoredBox(color: Graphite.amber),
+          child: ColoredBox(color: Graphite.amber),
         ),
       ],
     ),
@@ -180,7 +179,7 @@ class _MiniButton extends StatelessWidget {
   final String path;
   final VoidCallback onPressed;
 
-  /// Белый круг с тёмным значком (пауза рядом с островом).
+  /// Песочный круг с тёмным значком (пауза рядом с островом).
   final bool white;
 
   /// Значок линией (крестик), а не заливкой.
@@ -221,7 +220,7 @@ class _MiniButton extends StatelessWidget {
               ),
             ),
             if (loading)
-              const IgnorePointer(
+              IgnorePointer(
                 child: SizedBox(
                   width: 44,
                   height: 44,

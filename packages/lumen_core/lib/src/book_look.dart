@@ -29,7 +29,7 @@ enum CoverPattern {
 
 /// Шрифт названия на обложке.
 enum LookFont {
-  onest('Onest', 'Onest'),
+  onest('Geologica', 'Geologica'),
   literata('Literata', 'Literata'),
   ptSerif('PT Serif', 'PT Serif');
 

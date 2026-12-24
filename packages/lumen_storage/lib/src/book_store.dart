@@ -2,6 +2,16 @@ import 'dart:async';
 
 import 'package:lumen_core/lumen_core.dart';
 
+/// Место в начатой книге: сколько в ней знаков и какая доля прочитана.
+final class ReadShare {
+  const ReadShare({required this.total, required this.done});
+
+  final int total;
+
+  /// От 0 до 1.
+  final double done;
+}
+
 abstract interface class BookStore {
   /// Все книги без глав, новые сверху; новое значение после каждого изменения.
   Stream<List<Book>> watchBooks();
@@ -28,6 +38,9 @@ abstract interface class BookStore {
   /// Запомнить место: глава [chapter] прочитана на [fraction], она теперь текущая;
   /// [place] — точное место, с которого глава откроется в следующий раз.
   Future<void> saveProgress(String bookId, int chapter, double fraction, {ChapterPlace? place});
+
+  /// Сколько прочитано в начатых книгах, без их текста: id книги → доля.
+  Future<Map<String, ReadShare>> readShares();
 
   /// Книги, дочитанные или дослушанные до конца: последняя глава прочитана.
   Future<Set<String>> finishedBooks();
@@ -209,6 +222,7 @@ final class MemoryBookStore implements BookStore {
         coverPath: b.coverPath,
         addedAt: b.addedAt,
         sourceName: b.sourceName,
+        catalog: b.catalog,
       ),
     ),
   );
@@ -256,6 +270,16 @@ final class MemoryBookStore implements BookStore {
 
   List<Shelf> get _shelfList =>
       [..._shelves.values]..sort((a, b) => a.position.compareTo(b.position));
+
+  @override
+  Future<Map<String, ReadShare>> readShares() async => {
+    for (final MapEntry(key: id, value: progress) in _progress.entries)
+      if (_books[id] case final book? when progress.current != null)
+        id: ReadShare(
+          total: book.chapters.fold(0, (sum, c) => sum + c.text.length),
+          done: progress.ofBook([for (final c in book.chapters) c.text.length]),
+        ),
+  };
 
   @override
   Future<Set<String>> finishedBooks() async => {

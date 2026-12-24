@@ -48,15 +48,20 @@ class ChapterItemView extends StatelessWidget {
   const ChapterItemView({
     super.key,
     required this.item,
-    this.style = textStyle,
+    this._style,
     this.justify = false,
     this.heading = false,
     this.word,
     this.sentence,
+    this.sentenceColor,
   });
 
   final ChapterItem item;
-  final TextStyle style;
+
+  /// Цвет плашки под предложением; `null` — по стилю приложения.
+  final Color? sentenceColor;
+  final TextStyle? _style;
+  TextStyle get style => _style ?? textStyle;
   final bool justify;
 
   /// Абзац — название главы: по центру, без красной строки.
@@ -66,7 +71,7 @@ class ChapterItemView extends StatelessWidget {
   final TextRange? word;
   final TextRange? sentence;
 
-  static const textStyle = TextStyle(fontSize: 17, height: 1.55, color: Graphite.text);
+  static TextStyle get textStyle => TextStyle(fontSize: 17, height: 1.55, color: Graphite.text);
 
   @override
   Widget build(BuildContext context) => switch (item) {
@@ -90,35 +95,56 @@ class ChapterItemView extends StatelessWidget {
         r == null ? null : TextRange(at(r.start), at(r.end) - at(r.start));
     return word == null && sentence == null
         ? child
-        : NarrationMarks(word: local(word), sentence: local(sentence), child: child);
+        : NarrationMarks(
+            word: local(word),
+            sentence: local(sentence),
+            sentenceColor: sentenceColor ?? Graphite.sentenceMark,
+            child: child,
+          );
   }
 }
 
-/// Подсветка голоса под текстом: предложение — серая плашка, слово — янтарная, у каждой
+/// Подсветка голоса под текстом: предложение — серая плашка, слово — песочная с тёмными буквами, у каждой
 /// строки свои скруглённые углы. Рисуется за абзацем, сам текст не меняется.
 class NarrationMarks extends SingleChildRenderObjectWidget {
-  const NarrationMarks({super.key, this.word, this.sentence, required Text super.child});
+  const NarrationMarks({
+    super.key,
+    this.word,
+    this.sentence,
+    required this.sentenceColor,
+    required Text super.child,
+  });
+
+  final Color sentenceColor;
 
   final TextRange? word;
   final TextRange? sentence;
 
   @override
   RenderNarrationMarks createRenderObject(BuildContext context) =>
-      RenderNarrationMarks(word: word, sentence: sentence);
+      RenderNarrationMarks(word: word, sentence: sentence, sentenceColor: sentenceColor);
 
   @override
   void updateRenderObject(BuildContext context, RenderNarrationMarks renderObject) => renderObject
     ..word = word
-    ..sentence = sentence;
+    ..sentence = sentence
+    ..sentenceColor = sentenceColor;
 }
 
 class RenderNarrationMarks extends RenderProxyBox {
-  RenderNarrationMarks({TextRange? word, TextRange? sentence}) {
+  RenderNarrationMarks({TextRange? word, TextRange? sentence, required this._sentenceColor}) {
     _word = word;
     _sentence = sentence;
   }
 
   static const _radius = Radius.circular(6);
+
+  Color _sentenceColor;
+  set sentenceColor(Color value) {
+    if (value == _sentenceColor) return;
+    _sentenceColor = value;
+    markNeedsPaint();
+  }
 
   TextRange? get word => _word;
   TextRange? _word;
@@ -176,20 +202,36 @@ class RenderNarrationMarks extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final paragraph = _paragraph();
-    if (paragraph != null && (word != null || sentence != null)) {
-      final shift = offset + paragraph.localToGlobal(Offset.zero, ancestor: this);
-      void draw(TextRange? range, Color color) {
-        if (range == null || range.end <= range.start) return;
-        final paint = Paint()..color = color;
-        for (final r in lines(paragraph, range)) {
-          context.canvas.drawRRect(RRect.fromRectAndRadius(r.shift(shift), _radius), paint);
-        }
-      }
+    if (paragraph == null || (word == null && sentence == null)) {
+      return super.paint(context, offset);
+    }
+    final canvas = context.canvas;
+    final shift = offset + paragraph.localToGlobal(Offset.zero, ancestor: this);
+    List<RRect> marks(TextRange? range) => [
+      if (range != null && range.end > range.start)
+        for (final r in lines(paragraph, range)) RRect.fromRectAndRadius(r.shift(shift), _radius),
+    ];
 
-      draw(sentence, Graphite.sentenceMark);
-      draw(word, Graphite.wordMark);
+    for (final mark in marks(sentence)) {
+      canvas.drawRRect(mark, Paint()..color = _sentenceColor);
     }
     super.paint(context, offset);
+    // Слово: песочная плашка, а на ней те же буквы тёмными. На светлой и тёмной странице
+    // читается одинаково.
+    for (final mark in marks(word)) {
+      canvas
+        ..drawRRect(mark, Paint()..color = Graphite.accent)
+        ..save()
+        ..clipRRect(mark)
+        ..saveLayer(
+          mark.outerRect,
+          Paint()..colorFilter = ColorFilter.mode(Graphite.onAccent, BlendMode.srcIn),
+        );
+      super.paint(context, offset);
+      canvas
+        ..restore()
+        ..restore();
+    }
   }
 }
 

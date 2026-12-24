@@ -17,4 +17,22 @@ void main() {
     expect(seen, [0, 1, 0]);
     await sub.cancel();
   });
+
+  test('сколько прочитано: часть книги считается по знакам глав', () async {
+    final store = MemoryBookStore();
+    await store.save(
+      Book(
+        id: 'b',
+        title: 'Книга',
+        chapters: [
+          Chapter.fromParagraphs(id: 'b/0', title: 'I', paragraphs: ['а' * 100]),
+          Chapter.fromParagraphs(id: 'b/1', index: 1, title: 'II', paragraphs: ['б' * 300]),
+        ],
+      ),
+    );
+    await store.saveProgress('b', 1, .5);
+    final share = (await store.readShares())['b']!;
+    expect(share.total, 400);
+    expect(share.done, closeTo(250 / 400, .01));
+  });
 }

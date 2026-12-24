@@ -647,10 +647,8 @@ class ShelfArt extends StatelessWidget {
               child: Container(
                 width: 22,
                 height: 22,
-                decoration: const BoxDecoration(color: Graphite.accent, shape: BoxShape.circle),
-                child: const Center(
-                  child: LineIcon(Icons24.close, size: 12, color: Graphite.onAccent),
-                ),
+                decoration: BoxDecoration(color: Graphite.accent, shape: BoxShape.circle),
+                child: Center(child: LineIcon(Icons24.close, size: 12, color: Graphite.onAccent)),
               ),
             ),
           ),
@@ -817,9 +815,7 @@ class _HandleDot extends StatelessWidget {
       color: Graphite.text,
       shape: BoxShape.circle,
       border: Border.all(color: Graphite.background, width: 2),
-      boxShadow: const [
-        BoxShadow(color: Graphite.glassShadow, blurRadius: 6, offset: Offset(0, 2)),
-      ],
+      boxShadow: [BoxShadow(color: Graphite.glassShadow, blurRadius: 6, offset: Offset(0, 2))],
     ),
   );
 }

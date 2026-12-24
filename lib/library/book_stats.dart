@@ -90,7 +90,7 @@ class _BookStatsScreenState extends State<BookStatsScreen> {
                     label: 'Назад',
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Статистика книги',
                       textAlign: TextAlign.center,
@@ -195,7 +195,7 @@ class _Head extends StatelessWidget {
             book.author!,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14, color: Graphite.textMuted),
+            style: TextStyle(fontSize: 14, color: Graphite.textMuted),
           ),
       ],
     );
@@ -263,7 +263,7 @@ class _StatsBody extends StatelessWidget {
                   if (s.chapter != null && chapters > 0)
                     Text(
                       'глава ${math.min(s.chapter!, chapters)} из $chapters',
-                      style: const TextStyle(fontSize: 13, color: Graphite.textMuted),
+                      style: TextStyle(fontSize: 13, color: Graphite.textMuted),
                     ),
                 ],
               ),
@@ -280,7 +280,7 @@ class _StatsBody extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 remainingLine,
-                style: const TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
+                style: TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
               ),
             ],
           ),
@@ -340,7 +340,7 @@ class _StatsBody extends StatelessWidget {
                 if (info.quotes.isNotEmpty) ('Цитат сохранено', '${info.quotes.length}'),
                 if (info.rating case final r?) ('Оценка', '${_num(r)} из 10'),
               ].indexed) ...[
-                if (i > 0) const Divider(height: 1, thickness: 1, color: Graphite.hairlineBorder),
+                if (i > 0) Divider(height: 1, thickness: 1, color: Graphite.hairlineBorder),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                   child: Row(
@@ -351,7 +351,7 @@ class _StatsBody extends StatelessWidget {
                         child: Text(
                           v,
                           textAlign: TextAlign.end,
-                          style: const TextStyle(fontSize: 15, color: Graphite.textMuted),
+                          style: TextStyle(fontSize: 15, color: Graphite.textMuted),
                         ),
                       ),
                     ],
@@ -418,7 +418,7 @@ class _Figure extends StatelessWidget {
     spacing: 2,
     children: [
       Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-      Text(label, style: const TextStyle(fontSize: 12, height: 1.3, color: Graphite.textMuted)),
+      Text(label, style: TextStyle(fontSize: 12, height: 1.3, color: Graphite.textMuted)),
     ],
   );
 }
@@ -435,13 +435,13 @@ class _Section extends StatelessWidget {
   );
 }
 
-/// Две недели столбиками: светлое — читали, серое — слушали.
+/// Две недели столбиками: светлое — читали, песочное — слушали.
 class _Chart extends StatelessWidget {
   const _Chart({required this.days});
 
   final List<(DateTime, BookDay)> days;
 
-  static const _listen = Color(0xFF6E6E7A);
+  static Color get _listen => Graphite.amber;
 
   @override
   Widget build(BuildContext context) {
@@ -455,7 +455,7 @@ class _Chart extends StatelessWidget {
           height: 9,
           decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)),
         ),
-        Text(t, style: const TextStyle(fontSize: 12, color: Graphite.textMuted)),
+        Text(t, style: TextStyle(fontSize: 12, color: Graphite.textMuted)),
       ],
     );
     return Column(
@@ -526,10 +526,10 @@ class _Chart extends StatelessWidget {
                 children: [
                   Text(
                     _short(days.first.$1),
-                    style: const TextStyle(fontSize: 11, color: Graphite.textFaint),
+                    style: TextStyle(fontSize: 11, color: Graphite.textFaint),
                   ),
                   const Spacer(),
-                  const Text('сегодня', style: TextStyle(fontSize: 11, color: Graphite.textFaint)),
+                  Text('сегодня', style: TextStyle(fontSize: 11, color: Graphite.textFaint)),
                 ],
               ),
             ],

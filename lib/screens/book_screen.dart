@@ -4,7 +4,8 @@ import 'package:flutter/rendering.dart' hide TextRange;
 import 'package:flutter/services.dart' hide TextRange;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
-import 'package:lumen_voice/lumen_voice.dart' show SpeechBlock, SpeechPart, SpeechText;
+import 'package:lumen_voice/lumen_voice.dart'
+    show CatalogChapterState, SpeechBlock, SpeechPart, SpeechText;
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
 import '../library/book_transitions.dart';
@@ -79,7 +80,7 @@ enum BookMode {
 
   static String _key(String bookId) => 'reader.mode.$bookId';
 
-  /// Как книгу открывали в прошлый раз; впервые — слушать.
+  /// Как книгу открывали в прошлый раз; впервые — слушать (книги из каталога озвучены).
   static BookMode of(NarrationController n, String bookId) =>
       n.prefs.getString(_key(bookId)) == 'read' ? read : listen;
 
@@ -126,7 +127,10 @@ class _BookScreenState extends State<BookScreen> {
   Future<void> _load() async {
     final store = LibraryScope.of(context).store;
     // Книга и место читаются одновременно; книга — в фоновом потоке.
+    final narration = NarrationScope.read(context);
     final (book, progress) = await (store.book(widget.bookId), store.progress(widget.bookId)).wait;
+    // Книга из каталога: какие главы уже озвучены.
+    if (book != null) await narration.catalog.prepare(book);
     if (!mounted) return;
     setState(() {
       _book = book;
@@ -198,10 +202,13 @@ class _BookScreenState extends State<BookScreen> {
                       : ChapterTextScreen(
                           key: ValueKey(('listen', _switches)),
                           book: book,
-                          index: BookScreen.startChapter(
-                            _progress,
-                            book.chapters.length,
-                            _switches == 0 ? widget.openChapter : _progress.current,
+                          index: NarrationScope.read(context).catalog.nearest(
+                            book,
+                            BookScreen.startChapter(
+                              _progress,
+                              book.chapters.length,
+                              _switches == 0 ? widget.openChapter : _progress.current,
+                            ),
                           ),
                           progress: _progress,
                           onRead: () => _switch(BookMode.read),
@@ -500,6 +507,11 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
 
   void _go(int index, {bool byVoice = false}) {
     if (index < 0 || index >= _chapters.length || index == _index) return;
+    // Книга из каталога: эту главу сервер ещё не озвучил.
+    if (!byVoice && !_narration.catalog.available(widget.book, index)) {
+      showNotice(context, 'Эта глава ещё не озвучена');
+      return;
+    }
     // Голос читает эту главу — он тоже переходит.
     if (!byVoice && _narrated) _narration.goToChapter(index);
     _save();
@@ -743,6 +755,15 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       view: _viewNow(),
       actions: _actions,
       chapters: [for (final c in _chapters) c.title],
+      chapterNotes: [
+        if (widget.book.catalog != null)
+          for (var i = 0; i < _chapters.length; i++)
+            switch (_narration.catalog.state(widget.book, i)) {
+              null || CatalogChapterState.ready => null,
+              CatalogChapterState.working || CatalogChapterState.queued => 'Озвучивается',
+              CatalogChapterState.none => 'Не озвучена',
+            },
+      ],
       chapter: _index,
       progress: _progress.value,
       onSeek: _seek,
@@ -776,6 +797,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
 
   /// Примерная длина главы при текущей скорости: время под полосой плеера.
   double get _chapterSeconds =>
+      _narration.catalog.seconds(widget.book, _index) ??
       SpeechText.estimatedSeconds(_sentencesOf(_chapters[_index]), rate: _view.speed);
 
   @override
@@ -819,6 +841,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
                 item: item,
                 range: chapter.paragraphs[item.index],
                 marks: _marks,
+                sentenceColor: theme.sentenceMark,
                 onTap: _readFrom,
                 style: heading ? chapterTitleStyle(style) : style,
                 justify: _look.justify,
@@ -863,7 +886,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
         const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): () => _go(_index + 1),
         const SingleActivator(LogicalKeyboardKey.space): _playPause,
       },
-      // Свой фокус, чтобы клавиши экрана работали; ⌘1…⌘4 окна выше по дереву.
+      // Свой фокус, чтобы клавиши экрана работали; ⌘1…⌘5 окна выше по дереву.
       child: Focus(
         autofocus: true,
         // Уходя из книги, сразу запоминаем место.
@@ -871,68 +894,71 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) _save();
           },
-          child: Material(
-            type: MaterialType.transparency,
-            child: Stack(
-              children: [
-                // Цвет страницы и свет — из вида текста, как в чтении.
-                Positioned.fill(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 260),
-                    color: theme.page,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(child: list),
-                        Positioned.fill(child: PageLight(light: _look.light)),
+          child: Shade.over(
+            theme.palette,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Stack(
+                children: [
+                  // Цвет страницы и свет — из вида текста, как в чтении.
+                  Positioned.fill(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 260),
+                      color: theme.page,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(child: list),
+                          Positioned.fill(child: PageLight(light: _look.light)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    child: ChapterHeader(
+                      book: widget.book,
+                      chapterTitle: chapter.title,
+                      onMore: _openSheet,
+                      actions: [
+                        if (widget.onRead != null)
+                          HeaderAction(
+                            label: 'Читать страницами',
+                            icon: ReaderIcons.book,
+                            onPressed: () {
+                              _save();
+                              widget.onRead!();
+                            },
+                          ),
                       ],
                     ),
                   ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  child: ChapterHeader(
-                    book: widget.book,
-                    chapterTitle: chapter.title,
-                    onMore: _openSheet,
-                    actions: [
-                      if (widget.onRead != null)
-                        HeaderAction(
-                          label: 'Читать страницами',
-                          icon: ReaderIcons.book,
-                          onPressed: () {
-                            _save();
-                            widget.onRead!();
-                          },
-                        ),
-                    ],
+                  // Текст, уходящий под панель плеера, размывается и тает.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: panelBottom + TextPlayerPanel.height + ChapterHeader.fade,
+                    child: const FadingGlass(fadeEdge: AxisDirection.up, fade: ChapterHeader.fade),
                   ),
-                ),
-                // Текст, уходящий под панель плеера, размывается и тает.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: panelBottom + TextPlayerPanel.height + ChapterHeader.fade,
-                  child: const FadingGlass(fadeEdge: AxisDirection.up, fade: ChapterHeader.fade),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: panelBottom,
-                  child: Center(
-                    child: TextPlayerPanel(
-                      view: _view,
-                      actions: _actions,
-                      progress: _progress,
-                      seconds: _chapterSeconds,
-                      onSeek: _seek,
-                      onTab: _openSheet,
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: panelBottom,
+                    child: Center(
+                      child: TextPlayerPanel(
+                        view: _view,
+                        actions: _actions,
+                        progress: _progress,
+                        seconds: _chapterSeconds,
+                        onSeek: _seek,
+                        onTab: _openSheet,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -966,10 +992,12 @@ class _NarratedParagraph extends StatefulWidget {
     required this.onTap,
     required this.style,
     required this.justify,
+    required this.sentenceColor,
     this.heading = false,
   });
 
   final ParagraphItem item;
+  final Color sentenceColor;
   final TextStyle style;
   final bool justify;
   final bool heading;
@@ -1085,6 +1113,7 @@ class _NarratedParagraphState extends State<_NarratedParagraph> {
         heading: widget.heading,
         word: _local?.word,
         sentence: _local?.sentence,
+        sentenceColor: widget.sentenceColor,
       ),
     ),
   );
@@ -1145,7 +1174,7 @@ class FactTile extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 11, color: Graphite.textMuted)),
+        Text(label, style: TextStyle(fontSize: 11, color: Graphite.textMuted)),
         Text(
           value,
           maxLines: 1,

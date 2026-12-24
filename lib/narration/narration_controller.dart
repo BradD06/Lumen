@@ -10,6 +10,7 @@ import 'package:lumen_voice/lumen_voice.dart';
 
 import '../library/chapter_content.dart';
 import 'audio_outputs.dart';
+import '../catalog/catalog_shelf.dart';
 import 'media_session.dart';
 import 'music.dart';
 import 'prefs.dart';
@@ -68,6 +69,13 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       NarrationController(player: _SilentPlayer(), speech: _SilentSpeech())
         ..startupError = startupError;
 
+  /// Готовые книги сервера.
+  late final catalog = CatalogShelf(
+    server: () => _server,
+    folder: cacheFolder,
+    cache: () => _cache,
+  );
+
   /// Запас озвучки впереди: «Слушать» звучит сразу, пока сервер просыпается.
   late final _reserve = VoiceReserve(
     ahead: _ahead,
@@ -86,6 +94,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final voice = _serverVoice;
     // Пока диктор учится играть героев, каждая фраза ещё сменит озвучку.
     if (book == null || voice == null || preparing(book.id)) return;
+    // Книга из каталога уже озвучена: её звук скачивается, а не готовится заново.
+    if (book.catalog != null) return;
     var from = state.offset;
     for (final chapter in book.chapters.skip(_chapter)) {
       final (text, parts) = _chapterParts[chapter] ??= _split(book, chapter);
@@ -113,13 +123,15 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     return (text, text.serverParts(0));
   }
 
-  static NarrationText _narrationText(Book book, Chapter chapter) => NarrationText(
-    id: chapter.id,
-    text: chapter.text,
-    paragraphs: chapter.paragraphs,
-    title: book.title,
-    bookLanguage: _language(book),
-  );
+  static NarrationText _narrationText(Book book, Chapter chapter, {Recording? recording}) =>
+      NarrationText(
+        id: chapter.id,
+        text: chapter.text,
+        paragraphs: chapter.paragraphs,
+        title: book.title,
+        bookLanguage: _language(book),
+        recording: recording,
+      );
 
   static final _languages = Expando<String>();
 
@@ -429,7 +441,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _chapter = i;
     if (newBook) _playWhenReady = null;
     final chapter = book.chapters[i];
-    final text = _text = _narrationText(book, chapter);
+    final text = _text = _narrationText(book, chapter, recording: catalog.recording(book, i));
     final at = offset ?? offsetOfPlace(chapter, place);
     _savedOffset = at;
     narrator.load(text, offset: at.clamp(0, text.text.length));
@@ -442,6 +454,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void goToChapter(int index, {bool? play}) {
     final book = _book;
     if (book == null || index < 0 || index >= book.chapters.length) return;
+    if (!catalog.available(book, index)) return;
     final playing = play ?? state.playing;
     _saveNow();
     _text = null;
@@ -474,12 +487,14 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       notifyListeners();
       return;
     }
-    _store?.saveProgress(book.id, _chapter, 1, place: null);
+    if (!CatalogShelf.isSample(book)) _store?.saveProgress(book.id, _chapter, 1, place: null);
     final stop = sleep.chapterEnded() || falling;
     if (stop) _fadeMusicOut();
-    if (_chapter + 1 < book.chapters.length) {
+    // Книга из каталога: следующую главу сервер ещё не озвучил или кончился отрывок.
+    if (_chapter + 1 < book.chapters.length && catalog.available(book, _chapter + 1)) {
       goToChapter(_chapter + 1, play: !stop);
     } else {
+      if (CatalogShelf.isSample(book)) catalog.sampleEnded.value = book.catalog?.id;
       notifyListeners();
     }
   }
@@ -490,6 +505,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void play() {
     final book = _book;
     if (_text == null || book == null) return;
+    // Готовая озвучка каталога: текст никуда не отправляется, и ждать нечего.
+    if (_text?.recording != null) return _startVoice();
     if (_needsConsent) {
       consentAsked.value++;
       return;
@@ -754,7 +771,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   void _applyServer() {
     // Системный голос сменили на голос Lumen посреди чтения: без согласия текст не отправляем.
-    if (_needsConsent && state.playing) {
+    if (_needsConsent && state.playing && _text?.recording == null) {
       narrator.pause();
       consentAsked.value++;
     }
@@ -785,6 +802,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   /// Для тестов: сервер [server] без проверки, диктор [voice]; с [cache] читает голос сервера.
   @visibleForTesting
   void debugUseServer(VoiceServer server, {required String voice, PhraseCache? cache}) {
+    _link = server.link;
     _server = server;
     _voiceId = voice;
     if (cache != null) {
@@ -1185,7 +1203,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final text = _text;
     final store = _store;
     if (book == null || text == null || store == null) return;
-    if (_readers.containsKey(book.id)) return;
+    if (_readers.containsKey(book.id) || CatalogShelf.isSample(book)) return;
     final offset = state.offset;
     if (offset == _savedOffset) return;
     _savedOffset = offset;
@@ -1203,6 +1221,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   double get _chapterSeconds {
     final text = _text;
     if (text == null) return 0;
+    // Записанная глава из каталога: длина звука точно известна.
+    if (text.recording?.seconds case final seconds? when seconds > 0) return seconds.toDouble();
     return SpeechText.estimatedSeconds(text.sentences);
   }
 
@@ -1283,7 +1303,14 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       _listeningFrom = playing ? now : null;
       // Больше пяти минут без единого события — скорее сон устройства, чем слушание.
       if (seconds > 0 && seconds <= 300) {
-        unawaited(_store?.addReadingTime(now, seconds, bookId: _book?.id, listening: true));
+        unawaited(
+          _store?.addReadingTime(
+            now,
+            seconds,
+            bookId: _book == null || CatalogShelf.isSample(_book!) ? null : _book!.id,
+            listening: true,
+          ),
+        );
       }
     }
   }

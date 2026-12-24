@@ -23,7 +23,7 @@ class FieldLabel extends StatelessWidget {
     padding: const EdgeInsets.only(left: 4, bottom: 8),
     child: Text(
       text,
-      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Graphite.textMuted),
+      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Graphite.textMuted),
     ),
   );
 }
@@ -65,13 +65,13 @@ class EditField extends StatelessWidget {
               ? const TextInputType.numberWithOptions(decimal: true)
               : (lines > 1 ? TextInputType.multiline : TextInputType.text),
           textCapitalization: number ? TextCapitalization.none : TextCapitalization.sentences,
-          style: const TextStyle(fontSize: 16, color: Graphite.text, height: 1.35),
+          style: TextStyle(fontSize: 16, color: Graphite.text, height: 1.35),
           cursorColor: Graphite.text,
           decoration: InputDecoration(
             isCollapsed: true,
             border: InputBorder.none,
             hintText: hint,
-            hintStyle: const TextStyle(color: Graphite.textFaint),
+            hintStyle: TextStyle(color: Graphite.textFaint),
           ),
         ),
       ),
@@ -131,13 +131,13 @@ class PickRow extends StatelessWidget {
                             note!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, color: Graphite.textFaint),
+                            style: TextStyle(fontSize: 12, color: Graphite.textFaint),
                           ),
                       ],
                     ),
                   ),
                   ?trailing,
-                  const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
+                  LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
                 ],
               ),
             ),
@@ -242,10 +242,7 @@ class SheetTitle extends StatelessWidget {
           children: [
             Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
             if (note != null)
-              Text(
-                note!,
-                style: const TextStyle(fontSize: 14, height: 1.35, color: Graphite.textMuted),
-              ),
+              Text(note!, style: TextStyle(fontSize: 14, height: 1.35, color: Graphite.textMuted)),
           ],
         ),
       ),
@@ -299,7 +296,7 @@ Future<(ReadStatus?,)?> pickStatus(
           onTap: () => Navigator.of(context).pop((s,)),
         ),
       const SizedBox(height: 8),
-      const Text(
+      Text(
         '«Читаю» и «Дочитана» Lumen ставит сам, пока вы не выбрали статус. '
         'Статус меняет полку «Читаю» на главной и «Дочитаны» в библиотеке.',
         style: TextStyle(fontSize: 12, height: 1.4, color: Graphite.textFaint),
@@ -360,7 +357,7 @@ class _RatingSheetState extends State<_RatingSheet> {
             text(_rating),
             style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800, letterSpacing: -1),
           ),
-          const Text('/ 10', style: TextStyle(fontSize: 20, color: Graphite.textFaint)),
+          Text('/ 10', style: TextStyle(fontSize: 20, color: Graphite.textFaint)),
         ],
       ),
       const SizedBox(height: 12),
@@ -380,7 +377,7 @@ class _RatingSheetState extends State<_RatingSheet> {
               IconButton(
                 tooltip: 'Убрать',
                 onPressed: () => setState(() => _parts.remove(part)),
-                icon: const LineIcon(Icons24.close, size: 14, color: Graphite.textFaint),
+                icon: LineIcon(Icons24.close, size: 14, color: Graphite.textFaint),
               ),
           ],
         ),
@@ -499,7 +496,7 @@ class _TagsSheetState extends State<_TagsSheet> {
             child: Row(
               spacing: 10,
               children: [
-                const LineIcon(Icons24.search, size: 18, color: Graphite.textFaint),
+                LineIcon(Icons24.search, size: 18, color: Graphite.textFaint),
                 Expanded(
                   child: TextField(
                     controller: _field,
@@ -507,7 +504,7 @@ class _TagsSheetState extends State<_TagsSheet> {
                     onSubmitted: (_) => _create(),
                     style: const TextStyle(fontSize: 16),
                     cursorColor: Graphite.text,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
                       hintText: 'Найти или создать тег',
@@ -558,7 +555,7 @@ class _TagsSheetState extends State<_TagsSheet> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Свой тег — напишите его в поле и нажмите «Создать». '
                   'По жанрам и тегам можно искать в библиотеке.',
                   style: TextStyle(fontSize: 12, height: 1.4, color: Graphite.textFaint),

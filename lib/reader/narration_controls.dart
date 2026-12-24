@@ -175,7 +175,7 @@ class PlayerIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = this.color ?? IconTheme.of(context).color ?? Graphite.text;
+    final color = this.color ?? IconTheme.of(context).color ?? Shade.of(context).text;
     final paint = filled
         ? 'fill="#FFFFFF"'
         : 'fill="none" stroke="#FFFFFF" stroke-width="1.6" '
@@ -206,8 +206,8 @@ class HairlineGlass extends StatelessWidget {
   Widget build(BuildContext context) => Glass(
     radius: radius,
     blur: 24,
-    fill: Graphite.hairlineFill,
-    border: Graphite.hairlineBorder,
+    fill: Shade.of(context).hairlineFill,
+    border: Shade.of(context).hairlineBorder,
     shadow: false,
     padding: padding,
     child: child,
@@ -246,7 +246,9 @@ class PlayerButton extends StatelessWidget {
             dimension: size,
             child: Center(
               child: IconTheme(
-                data: IconThemeData(color: on ? Graphite.textMuted : Graphite.track),
+                data: IconThemeData(
+                  color: on ? Shade.of(context).textMuted : Shade.of(context).track,
+                ),
                 child: child,
               ),
             ),
@@ -257,9 +259,7 @@ class PlayerButton extends StatelessWidget {
   }
 }
 
-/// Пауза / «Слушать» белым значком; пока голос готовит фразу — янтарное кольцо вокруг.
-/// [glass] — в тонком стеклянном круге; [bare] — крупный значок без круга, как в
-/// полноэкранном плеере Apple Music.
+/// Пауза / «Слушать»: песочный круг; пока голос готовит фразу — в нём бежит кольцо.
 class PlayPauseButton extends StatelessWidget {
   const PlayPauseButton({
     super.key,
@@ -267,33 +267,26 @@ class PlayPauseButton extends StatelessWidget {
     required this.loading,
     this.onPressed,
     this.size = 52,
-    this.glass = false,
-    this.bare = false,
   });
 
   final bool playing;
   final bool loading;
   final VoidCallback? onPressed;
   final double size;
-  final bool glass;
-  final bool bare;
 
   @override
   Widget build(BuildContext context) {
+    final c = Shade.of(context);
     final label = playing ? 'Пауза' : 'Слушать';
     final icon = AnimatedSwitcher(
       duration: const Duration(milliseconds: 160),
       child: PlayerIcon(
         playing ? PlayerPaths.pause : PlayerPaths.play,
         key: ValueKey(playing),
-        size: size * (bare ? .62 : .46),
+        size: size * .46,
         filled: true,
-        color: onPressed == null ? Graphite.track : Graphite.text,
+        color: c.onAccent,
       ),
-    );
-    final face = SizedBox.square(
-      dimension: size,
-      child: Center(child: icon),
     );
     return Tooltip(
       message: '$label  Пробел',
@@ -308,15 +301,21 @@ class PlayPauseButton extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              if (glass) HairlineGlass(radius: size / 2, child: face) else face,
+              Container(
+                width: size,
+                height: size,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: onPressed == null ? c.track : c.accent,
+                ),
+                child: icon,
+              ),
               if (loading)
                 IgnorePointer(
                   child: SizedBox.square(
-                    dimension: size,
-                    child: CircularProgressIndicator(
-                      strokeWidth: bare ? 2.5 : 1.5,
-                      color: Graphite.amber,
-                    ),
+                    dimension: size - 10,
+                    child: CircularProgressIndicator(strokeWidth: 2.5, color: c.onAccent),
                   ),
                 ),
             ],

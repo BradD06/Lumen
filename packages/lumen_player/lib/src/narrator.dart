@@ -157,7 +157,9 @@ final class Narrator {
   TextRange? _systemWord;
   Timer? _ticker;
 
+  /// Голос сервера: озвучка на лету или записанный заранее звук главы (`recording`).
   bool get _wantServer {
+    if (_text?.recording != null) return true;
     final server = _server?.server;
     return server != null && (_text?.readableBy(server) ?? false);
   }
@@ -180,6 +182,8 @@ final class Narrator {
     final waited = _awaiting;
     _server = voice;
     _awaiting = voice == null ? awaiting : null;
+    // Записанной главе сервер не нужен: появился он или пропал, она играет дальше.
+    if (_text?.recording != null) return;
     if (old == null && waited != null && _awaiting != null) {
       if (_state.playing) _await(_awaiting!);
       return;
@@ -188,6 +192,8 @@ final class Narrator {
         voice != null &&
         identical(old.server, voice.server) &&
         identical(old.cache, voice.cache)) {
+      // Записанная глава звучит своим голосом, смена диктора её не трогает.
+      if (_text?.recording != null) return;
       // Диктор научился играть ещё одного героя — тоже: дальнейшие реплики уже в его манере.
       if (old.voice != voice.voice || old.book != voice.book || old.cast != voice.cast) {
         _queue?.invalidate();
@@ -210,6 +216,10 @@ final class Narrator {
 
   void _makeQueue() {
     _queue?.close();
+    if (_text?.recording case final recording?) {
+      _queue = PhraseQueue(load: recording.load, onWaiting: _onWaiting, onLoading: _onLoading);
+      return;
+    }
     final voice = _server;
     _queue = voice == null
         ? null
@@ -242,7 +252,7 @@ final class Narrator {
     final wasPlaying = _state.playing;
     _halt();
     final server = _wantServer;
-    final awaiting = _awaiting != null;
+    final awaiting = _awaiting != null && text.recording == null;
     if (server) {
       _parts = text.serverParts(offset);
       _queue!.start(_parts);
@@ -280,7 +290,7 @@ final class Narrator {
       // Дослушано до конца: «Слушать» начинает главу сначала.
       _relayout(0);
     }
-    if (_awaiting case final error?) return _await(error);
+    if (_awaiting case final error? when _text?.recording == null) return _await(error);
     final run = ++_run;
     _set(_state.copyWith(playing: true, clearFallback: true));
     _startTicker();

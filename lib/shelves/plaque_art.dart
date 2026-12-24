@@ -4,7 +4,6 @@ import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_look_art.dart' show inkOn;
-import '../theme/graphite.dart';
 
 /// Во сколько раз табличка крупнее обычной: размер 0…1 → 0.75…1.45.
 double _grow(ShelfGroup g) => .75 + .7 * g.size;
@@ -88,7 +87,7 @@ Color plaqueBase(PlaqueStyle style) => switch (style) {
   PlaqueStyle.wood => const Color(0xFF6E4C33),
   PlaqueStyle.chalk => const Color(0xFF2E3532),
   PlaqueStyle.paper => const Color(0xFFEDE4CF),
-  PlaqueStyle.glow => Graphite.amber,
+  PlaqueStyle.glow => const Color(0xFFF2C166),
 };
 
 /// Табличка с названием группы книг: латунь, дерево, мел, бумажный ярлык или подсветка.

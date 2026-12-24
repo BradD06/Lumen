@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:lumen/app.dart';
 import 'package:lumen/library/book_cover.dart';
 import 'package:lumen/library/chapter_content.dart';
-import 'package:lumen/library/library_scope.dart';
+import 'package:lumen/library/library_scope.dart' hide openLibrary;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_import/lumen_import.dart';
 import 'package:lumen_storage/lumen_storage.dart';
@@ -11,7 +11,7 @@ import 'package:lumen_storage/lumen_storage.dart';
 import 'open_books.dart';
 
 void main() {
-  testWidgets('добавленная книга видна в «Книгах» и сразу открывается текстом', (tester) async {
+  testWidgets('добавленная книга видна в библиотеке и сразу открывается текстом', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -38,7 +38,7 @@ void main() {
     // Вторая глава — через «Главы» в шторке плеера.
     await tester.tap(find.byTooltip('Плеер и настройки'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Главы'));
+    await tester.tap(find.text('Главы').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Глава 2').last);
     await tester.pumpAndSettle();
@@ -126,7 +126,7 @@ void main() {
     );
   });
 
-  testWidgets('«Обложки»: книга вылетает с кнопками, статистика, удаление в самом низу', (
+  testWidgets('«Карточки»: книга вылетает с кнопками, статистика, удаление в самом низу', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -179,10 +179,8 @@ void main() {
     final store = MemoryBookStore();
     await store.save(parsePlainText('Глава 1\n\nРаз.', title: 'Тихая ночь').toBook('b1'));
     await tester.pumpWidget(LumenApp(store: store));
-    await openBooks(tester);
-    await tester.tap(find.bySemanticsLabel(RegExp('^Вид книг')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Список').last);
+    await openLibrary(tester);
+    await tester.tap(find.text('Список'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Тихая ночь'));
     await tester.pumpAndSettle();

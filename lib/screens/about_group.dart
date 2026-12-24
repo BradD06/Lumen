@@ -45,7 +45,7 @@ class AboutGroup extends StatelessWidget {
 /// Лицензии шрифтов (OFL): пакеты Flutter добавляет сам, шрифты из `assets/fonts` — нет.
 void registerFontLicenses() => LicenseRegistry.addLicense(() async* {
   for (final (font, file) in const [
-    ('Onest', 'OFL.txt'),
+    ('Geologica', 'OFL-Geologica.txt'),
     ('Literata', 'OFL-Literata.txt'),
     ('PT Serif', 'OFL-PTSerif.txt'),
   ]) {

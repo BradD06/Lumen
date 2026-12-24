@@ -22,16 +22,19 @@ import 'shelves_data.dart';
 /// Одна полка: стена своего цвета, полка с книгами и предметами.
 /// «Украсить» — рамки у вещей, перетаскивание, шторка с предметами и видом полки.
 class ShelfScreen extends StatefulWidget {
-  const ShelfScreen({super.key, required this.shelfId});
+  const ShelfScreen({super.key, required this.shelfId, this.decorate = false});
 
   final String shelfId;
+
+  /// Открыть сразу с панелью украшений.
+  final bool decorate;
 
   @override
   State<ShelfScreen> createState() => _ShelfScreenState();
 }
 
 class _ShelfScreenState extends State<ShelfScreen> {
-  var _decorating = false;
+  late var _decorating = widget.decorate;
   var _tab = 0;
   final _picked = <int>{};
 
@@ -185,7 +188,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
     final choice = await showMenu<String>(
       context: context,
-      color: const Color(0xF2202028),
+      color: Graphite.sheetFill,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
       items: [
@@ -266,7 +269,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
   }
 
   Future<void> _setOnHome(ShelvesData data, Shelf shelf, bool on) async {
-    // На главной — одна полка.
+    // Первой бывает одна полка.
     for (final s in data.shelves) {
       if (s.id != shelf.id && s.onHome && on) await _save(s.copyWith(onHome: false));
     }
@@ -277,7 +280,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
   Widget build(BuildContext context) => ShelvesBuilder(
     builder: (context, data) {
       final saved = data.byId(widget.shelfId);
-      if (saved == null) return const ColoredBox(color: Graphite.background);
+      if (saved == null) return ColoredBox(color: Graphite.background);
       final shelf = _moving == null ? saved : saved.withHang(_moving!);
       final things = data.thingsOf(shelf);
       final media = MediaQuery.of(context);
@@ -310,10 +313,10 @@ class _ShelfScreenState extends State<ShelfScreen> {
                             Text(
                               shelf.name,
                               style: const TextStyle(
-                                fontSize: 34,
+                                fontSize: 32,
                                 height: 1.15,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.6,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.4,
                               ),
                             ),
                             Text(
@@ -322,7 +325,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
                                 shelf.wood.title,
                                 if (shelf.rule != null) 'собирается сама',
                               ].join(' · '),
-                              style: const TextStyle(fontSize: 14, color: Graphite.textMuted),
+                              style: TextStyle(fontSize: 14, color: Graphite.textMuted),
                             ),
                           ],
                         ),
@@ -354,7 +357,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
                                   ? 'Полка пустая. Добавьте книги или поставьте предметы.'
                                   : 'Здесь появятся книги, которые вы дочитаете или дослушаете.',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: Graphite.textMuted),
+                              style: TextStyle(color: Graphite.textMuted),
                             ),
                           ),
                         ShelfArt(
@@ -579,7 +582,7 @@ class _DecorSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          const Text(
+          Text(
             'Нажмите на предмет — он встанет в конец полки, или перетащите его на нужное место. '
             'Новые предметы открываются за дни, когда вы читали или слушали. '
             '«Своя фигурка» — любая ваша картинка; нажмите на неё на полке, чтобы поменять размер.',
@@ -604,7 +607,7 @@ class _DecorSheet extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        const Text(
+        Text(
           'Эти украшения висят на краю доски, а не стоят между книгами. Следующее висит поверх '
           'предыдущего — например, горшок поверх гирлянды. Нажмите на украшение на полке, '
           'чтобы поменять длину, провисание, цвет и доску.',
@@ -617,7 +620,7 @@ class _DecorSheet extends StatelessWidget {
   Widget _look() => ListView(
     padding: EdgeInsets.zero,
     children: [
-      const Text('Дерево', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+      Text('Дерево', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
       const SizedBox(height: 8),
       Segments<ShelfWood>(
         values: [for (final w in ShelfWood.values) (w, w.title)],
@@ -635,7 +638,7 @@ class _DecorSheet extends StatelessWidget {
         value: shelf.crown,
         onChanged: (v) => onShelf(shelf.copyWith(crown: v)),
       ),
-      SwitchRow(label: 'Первой на главной', value: shelf.onHome, onChanged: onHome),
+      SwitchRow(label: 'Первой в библиотеке', value: shelf.onHome, onChanged: onHome),
       SwitchRow(
         label: 'Собирать сама: дочитанные',
         value: shelf.rule == ShelfRule.finished,
@@ -724,7 +727,7 @@ class _FigureTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: Graphite.glassBorder),
         ),
-        child: const Column(
+        child: Column(
           spacing: 6,
           children: [
             Expanded(child: Center(child: LineIcon(figureIcon, size: 34))),

@@ -36,7 +36,7 @@ Widget _row({
   title: Text(title),
   subtitle: subtitle == null
       ? null
-      : Text(subtitle, style: const TextStyle(fontSize: 12, color: Graphite.textMuted)),
+      : Text(subtitle, style: TextStyle(fontSize: 12, color: Graphite.textMuted)),
   trailing: trailing ?? (selected ? const Icon(Icons.check, size: 18) : null),
   onTap: onTap,
 );
@@ -105,7 +105,7 @@ class _VoiceList extends StatelessWidget {
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(
                 foregroundColor: Graphite.text,
-                side: const BorderSide(color: Graphite.glassBorder),
+                side: BorderSide(color: Graphite.glassBorder),
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
               onPressed: () {
@@ -174,13 +174,13 @@ class ServerProblem extends StatelessWidget {
         Text(error.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
         Text(
           error.message,
-          style: const TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
+          style: TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
         ),
         for (final check in checksFor(error, ownServer: ownServer))
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 6, right: 8),
                 child: SizedBox(
                   width: 5,
@@ -193,7 +193,7 @@ class ServerProblem extends StatelessWidget {
               Expanded(
                 child: Text(
                   check,
-                  style: const TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
+                  style: TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
                 ),
               ),
             ],
@@ -227,7 +227,7 @@ class _CastList extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
     final cast = n.cast;
-    const note = TextStyle(fontSize: 13, color: Graphite.textMuted);
+    final note = TextStyle(fontSize: 13, color: Graphite.textMuted);
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.only(bottom: 10),

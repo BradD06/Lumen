@@ -47,5 +47,17 @@ final class ServerLink {
     return voice == null ? at : at.replace(queryParameters: {'voice': voice});
   }
 
+  /// Каталог: книги, озвученные на сервере заранее.
+  Uri get catalog => _at('/v1/catalog');
+
+  /// Книга каталога: карточка, текст по главам и что озвучено.
+  Uri catalogBook(String id) => _at('/v1/catalog/${Uri.encodeComponent(id)}');
+
+  Uri catalogCover(String id) => _at('/v1/catalog/${Uri.encodeComponent(id)}/cover');
+
+  /// Звук части [part] главы [chapter].
+  Uri catalogAudio(String id, int chapter, int part) =>
+      _at('/v1/catalog/${Uri.encodeComponent(id)}/audio/$chapter/$part');
+
   Uri _at(String path) => baseUrl.replace(path: '${baseUrl.path}$path');
 }

@@ -35,12 +35,13 @@ class _VoicesScreenState extends State<VoicesScreen> {
     final preview = _preview ??= VoicePreview(n);
     return TabPage(
       title: 'Голоса',
+      maxWidth: 640,
       children: [
         if (n.serverLink == null)
           // Голос Lumen подключается сам, ему нужен только интернет.
           AccountScope.of(context) == null
               ? const _NoServer()
-              : const Text(
+              : Text(
                   'Жду голоса Lumen: они появятся сами, нужен только интернет. «Слушать» тоже '
                   'дождётся.',
                   style: TextStyle(fontSize: 14, height: 1.4, color: Graphite.textMuted),
@@ -62,7 +63,7 @@ class _NoServer extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
       children: [
-        const Text(
+        Text(
           'Голоса Lumen приходят с сервера голоса. Подключите его в настройках, а пока книги '
           'читает системный голос устройства.',
           style: TextStyle(fontSize: 14, height: 1.4, color: Graphite.textMuted),

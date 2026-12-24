@@ -60,19 +60,19 @@ flutter:
   assets:
     - assets/music/
     # Лицензии шрифтов (OFL) — в «О приложении» → «Лицензии».
-    - assets/fonts/OFL.txt
+    - assets/fonts/OFL-Geologica.txt
     - assets/fonts/OFL-Literata.txt
     - assets/fonts/OFL-PTSerif.txt
   fonts:
-    - family: Onest
+    - family: Geologica
       fonts:
-        - asset: assets/fonts/Onest-400.ttf
+        - asset: assets/fonts/Geologica-Regular.ttf
           weight: 400
-        - asset: assets/fonts/Onest-500.ttf
+        - asset: assets/fonts/Geologica-Medium.ttf
           weight: 500
-        - asset: assets/fonts/Onest-600.ttf
+        - asset: assets/fonts/Geologica-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/Onest-700.ttf
+        - asset: assets/fonts/Geologica-Bold.ttf
           weight: 700
     # Шрифты текста книги в читалке (OFL): Literata — переменный, PT Serif — обычный.
     - family: Literata

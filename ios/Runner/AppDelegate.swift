@@ -31,5 +31,19 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    iconChannel(engineBridge.applicationRegistrar.messenger())
+  }
+
+  /// Иконка в цветах стиля приложения (lib/theme/app_icon.dart). iPhone сам сообщает о смене,
+  /// поэтому ставим её, только если она другая.
+  private func iconChannel(_ messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "lumen/icon", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        guard call.method == "set" else { return result(FlutterMethodNotImplemented) }
+        let name = (call.arguments as? Bool) == true ? "AppIconLight" : nil
+        let app = UIApplication.shared
+        guard app.supportsAlternateIcons, app.alternateIconName != name else { return result(false) }
+        app.setAlternateIconName(name) { error in result(error == nil) }
+      }
   }
 }

@@ -14,11 +14,15 @@ class BookCover extends StatelessWidget {
     this.radius = 14,
     this.titleSize = 12,
     this.look,
+    this.sharp = false,
   });
 
   final Book book;
   final double radius;
   final double titleSize;
+
+  /// Обложка во всю ширину экрана: картинка грузится крупнее.
+  final bool sharp;
 
   /// Вид для предпросмотра; `null` — сохранённый вид книги.
   final BookLook? look;
@@ -65,7 +69,7 @@ class BookCover extends StatelessWidget {
       art = Image.file(
         File(path),
         fit: BoxFit.cover,
-        cacheWidth: 400,
+        cacheWidth: sharp ? 1200 : 400,
         errorBuilder: (_, _, _) => drawn,
       );
     } else {

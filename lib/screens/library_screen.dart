@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:lumen_core/lumen_core.dart';
+import 'package:lumen_storage/lumen_storage.dart' show ReadShare;
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_actions.dart';
@@ -11,107 +12,34 @@ import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
 import '../narration/prefs.dart';
+import '../reading/reader_controls.dart' show Segments;
 import '../shell/app_shell.dart';
+import '../shell/tabs.dart';
 import '../shelves/shelf_screen.dart';
 import '../shelves/shelf_sheets.dart';
-import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'book_screen.dart';
-import 'home_screen.dart' show HomeBody;
+import 'catalog_screen.dart' show SearchPill;
+import 'home_screen.dart' show leftLabel;
 import 'tab_page.dart';
 
-/// Вкладка «Главная»: свой стек экранов (главная с библиотекой → полка, текст книги),
-/// чтобы остров оставался внизу.
-class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key});
-
-  @override
-  State<LibraryScreen> createState() => _LibraryScreenState();
-}
-
-/// Стек экранов главной: мини-плеер открывает через него играющую книгу.
-final libraryNavigator = GlobalKey<NavigatorState>(debugLabel: 'Главная');
-
-/// Открыть в библиотеке книгу на главе `chapter` (нажатие на мини-плеер);
-/// без главы — с места, где остановился (полка на главной).
-void openBookInLibrary(Book book, [int? chapter, BookMode? mode]) {
-  final navigator = libraryNavigator.currentState;
-  if (navigator == null) return;
-  navigator.popUntil((route) => route.isFirst);
-  navigator.push(bookRoute(book, chapter: chapter, mode: mode));
-}
-
 /// Переход к полке: экран полки проявляется.
-Route<void> shelfRoute(String id) => PageRouteBuilder<void>(
+/// [decorate] — сразу украшать.
+Route<void> shelfRoute(String id, {bool decorate = false}) => PageRouteBuilder<void>(
   transitionDuration: const Duration(milliseconds: 320),
   reverseTransitionDuration: const Duration(milliseconds: 240),
-  pageBuilder: (_, _, _) => ShelfScreen(shelfId: id),
+  pageBuilder: (_, _, _) => ShelfScreen(shelfId: id, decorate: decorate),
   transitionsBuilder: (_, animation, _, child) => FadeTransition(
     opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
     child: child,
   ),
 );
 
-class _LibraryScreenState extends State<LibraryScreen> {
-  GlobalKey<NavigatorState> get _navigator => libraryNavigator;
-
-  /// Свой контроллер перелётов: вложенному навигатору нужен отдельный.
-  final _heroes = MaterialApp.createMaterialHeroController();
-  late final _depth = _DepthObserver(() {
-    // Окно прячет профиль, пока над списком книг открыт экран книги.
-    final open = _navigator.currentState?.canPop() ?? false;
-    final notifier = TabSwitcher.bookOpenOf(context);
-    if (notifier != null && notifier.value != open) notifier.value = open;
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return NavigatorPopHandler(
-      onPopWithResult: (_) => _navigator.currentState?.maybePop(),
-      child: HeroControllerScope(
-        controller: _heroes,
-        child: Navigator(
-          key: _navigator,
-          // Фокус остаётся у окна, иначе ⌘1…⌘4 перестают работать.
-          requestFocus: false,
-          observers: [_depth],
-          onGenerateRoute: (_) => PageRouteBuilder<void>(
-            pageBuilder: (_, _, _) => const _LibraryList(),
-            transitionDuration: Duration.zero,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Сообщает о каждом переходе в стеке библиотеки.
-class _DepthObserver extends NavigatorObserver {
-  _DepthObserver(this.changed);
-
-  final VoidCallback changed;
-
-  // Во время перехода Navigator занят: проверяем глубину после кадра.
-  void _later() => WidgetsBinding.instance.addPostFrameCallback((_) => changed());
-
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _later();
-
-  @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _later();
-
-  @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _later();
-
-  @override
-  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) => _later();
-}
-
 /// Кружок «Поиск» в шапке: открыть поиск с полем в фокусе.
 final librarySearchRequests = ValueNotifier<int>(0);
 
-/// Открыта сама главная, а не её раздел: тогда окно показывает шапку с приветствием.
-final homeAtRoot = ValueNotifier<bool>(true);
+/// Открыта сама библиотека, а не её раздел: тогда в углу есть «Поиск».
+final libraryAtRoot = ValueNotifier<bool>(true);
 
 /// В настройках переключили «Названия полок».
 final shelfTitlesChanges = ValueNotifier<int>(0);
@@ -119,19 +47,20 @@ final shelfTitlesChanges = ValueNotifier<int>(0);
 /// Названия над полками на главной; без них полку открывает долгое нажатие.
 bool shelfTitlesOn(Prefs prefs) => prefs.getString('library.shelfTitles') != 'off';
 
-/// Что показывает главная: полки, поиск, все книги, авторы, книги автора, дочитанные.
-enum _Section { root, search, all, authors, author, finished }
+/// Что показывает библиотека: свои книги, поиск, авторы, книги автора, дочитанные.
+enum _Section { root, search, authors, author, finished }
 
-class _LibraryList extends StatefulWidget {
-  const _LibraryList();
+/// Вкладка «Библиотека» (Брэд, 23.12.2026): то, что добавил читатель. Полки с украшениями,
+/// список или карточки. Раздел («Авторы», поиск) открывается на том же месте, сверху
+/// «‹ Библиотека» — назад.
+class LibraryScreen extends StatefulWidget {
+  const LibraryScreen({super.key});
 
   @override
-  State<_LibraryList> createState() => _LibraryListState();
+  State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-/// Главная вместе с библиотекой (Брэд, 21.12.2026). Раздел («Книги», «Авторы», поиск)
-/// открывается на том же месте, сверху «‹ Главная» — назад.
-class _LibraryListState extends State<_LibraryList> {
+class _LibraryScreenState extends State<LibraryScreen> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   Stream<List<Book>>? _books;
@@ -143,10 +72,13 @@ class _LibraryListState extends State<_LibraryList> {
   Future<Set<String>>? _finished;
   List<Book>? _finishedFor;
 
+  /// Сколько прочитано в начатых книгах.
+  Future<Map<String, ReadShare>>? _shares;
+
   @override
   void initState() {
     super.initState();
-    homeAtRoot.value = true;
+    libraryAtRoot.value = true;
     librarySearchRequests.addListener(_openSearch);
     shelfTitlesChanges.addListener(_rebuild);
   }
@@ -186,7 +118,7 @@ class _LibraryListState extends State<_LibraryList> {
       _section = section;
       _author = author;
     });
-    homeAtRoot.value = section == _Section.root;
+    libraryAtRoot.value = section == _Section.root;
   }
 
   /// Дочитанные по месту чтения, поправленные своим статусом книги (Брэд, 16.12.2026).
@@ -202,7 +134,7 @@ class _LibraryListState extends State<_LibraryList> {
   /// Дочитанные и дослушанные книги (место чтения в конце последней главы).
   Future<Set<String>> _findFinished(List<Book> books) => _library!.store.finishedBooks();
 
-  /// Вид раздела «Книги» (кнопка справа от заголовка); выбор запоминается.
+  /// Полки, список или карточки; выбор запоминается.
   LibraryView get _view =>
       LibraryView.parse(NarrationScope.read(context).prefs.getString('library.view'));
 
@@ -211,36 +143,8 @@ class _LibraryListState extends State<_LibraryList> {
     setState(() {});
   }
 
-  Future<void> _pickView(Offset at) async {
-    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final current = _view;
-    final choice = await showMenu<LibraryView>(
-      context: context,
-      color: const Color(0xF2202028),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
-      items: [
-        for (final v in LibraryView.values)
-          PopupMenuItem(
-            value: v,
-            child: Row(
-              spacing: 14,
-              children: [
-                SizedBox(
-                  width: 18,
-                  child: v == current ? const LineIcon(Icons24.check, size: 16) : null,
-                ),
-                Expanded(child: Text(v.label, style: const TextStyle(fontSize: 16))),
-                LineIcon(v.icon, size: 18),
-              ],
-            ),
-          ),
-      ],
-    );
-    if (choice != null && mounted) _setView(choice);
-  }
-
-  void _openShelf(String id) => Navigator.of(context).push(shelfRoute(id));
+  void _openShelf(String id, {bool decorate = false}) =>
+      Navigator.of(context).push(shelfRoute(id, decorate: decorate));
 
   Future<void> _newShelf() async {
     final shelf = await showNewShelf(context);
@@ -257,6 +161,7 @@ class _LibraryListState extends State<_LibraryList> {
         if (!identical(_finishedFor, books)) {
           _finishedFor = books;
           _finished = _findFinished(books);
+          _shares = _library!.store.readShares();
         }
         return FutureBuilder<Set<String>>(
           future: _finished,
@@ -269,71 +174,95 @@ class _LibraryListState extends State<_LibraryList> {
     );
   }
 
-  /// Главная остаётся под открытым разделом: по «‹ Главная» она на том же месте
+  /// Библиотека остаётся под открытым разделом: по «‹ Библиотека» она на том же месте
   /// прокрутки, и полки не загружаются заново.
   Widget _page(List<Book> books, Set<String> finished) {
-    final home = _section == _Section.root;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Offstage(
-          offstage: !home,
-          child: TickerMode(enabled: home, child: _home(books, finished)),
+    final root = _section == _Section.root;
+    return FutureBuilder<Map<String, ReadShare>>(
+      future: _shares,
+      builder: (context, shares) => _ReadScope(
+        shares: shares.data ?? const {},
+        finished: finished,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Offstage(
+              offstage: !root,
+              child: HeroMode(
+                enabled: root,
+                child: TickerMode(enabled: root, child: _root(books, finished)),
+              ),
+            ),
+            if (!root) _sectionPage(books, finished),
+          ],
         ),
-        if (!home) _sectionPage(books, finished),
+      ),
+    );
+  }
+
+  Widget _root(List<Book> books, Set<String> finished) {
+    final view = _view;
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final views = Segments<LibraryView>(
+      big: true,
+      values: [for (final v in LibraryView.values) (v, v.label)],
+      value: view,
+      onChanged: _setView,
+    );
+    final sorted = [...books]
+      ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    return TabPage(
+      key: const PageStorageKey('library'),
+      title: 'Библиотека',
+      trailing: Row(
+        spacing: 12,
+        children: [
+          if (wide) SizedBox(width: 380, child: views),
+          GlassIconButton(icon: _plus, label: 'Новая полка', onPressed: _newShelf),
+        ],
+      ),
+      children: [
+        if (!wide) views,
+        if (books.isEmpty && view != LibraryView.shelves)
+          EmptyCard(
+            iconPath: Icons24.books,
+            title: 'Здесь будут ваши книги',
+            text: 'Добавьте файл книги или возьмите готовую в каталоге.',
+            action: 'Добавить книгу',
+            onAction: () => TabSwitcher.of(context)(AppTab.add),
+          )
+        else
+          switch (view) {
+            LibraryView.shelves => LibraryBookcase(
+              titles: shelfTitlesOn(NarrationScope.read(context).prefs),
+              onOpenShelf: _openShelf,
+              onDecorate: (id) => _openShelf(id, decorate: true),
+            ),
+            LibraryView.list => _BookList(books: sorted),
+            LibraryView.cards => _BookGrid(books: sorted),
+          },
+        if (books.isNotEmpty)
+          _Rows(
+            rows: [
+              (Icons24.person, 'Авторы', _authorsOf(books).length, () => _open(_Section.authors)),
+              (Icons24.check, 'Дочитаны', finished.length, () => _open(_Section.finished)),
+            ],
+          ),
       ],
     );
   }
 
-  Widget _home(List<Book> books, Set<String> finished) => HomeBody(
-    books: books,
-    store: _library!.store,
-    titles: shelfTitlesOn(NarrationScope.read(context).prefs),
-    onOpenShelf: _openShelf,
-    rows: _Rows(
-      rows: [
-        (Icons24.books, 'Книги', books.length, () => _open(_Section.all)),
-        (Icons24.person, 'Авторы', _authorsOf(books).length, () => _open(_Section.authors)),
-        (Icons24.check, 'Дочитаны', finished.length, () => _open(_Section.finished)),
-        (Icons24.newShelf, 'Новая полка', null, _newShelf),
-      ],
-    ),
-  );
+  static const _plus = 'M12 5v14M5 12h14';
 
   Widget _sectionPage(List<Book> books, Set<String> finished) {
     void back() => _open(_section == _Section.author ? _Section.authors : _Section.root);
     final authors = _authorsOf(books);
     switch (_section) {
-      case _Section.all:
-        final sorted = [...books]
-          ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-        return TabPage(
-          key: const PageStorageKey('all'),
-          title: 'Книги',
-          overline: '‹ Главная',
-          onOverline: back,
-          trailing: Builder(
-            builder: (button) => GlassIconButton(
-              icon: _view.icon,
-              label: 'Вид книг: ${_view.label}',
-              onPressed: () {
-                final box = button.findRenderObject()! as RenderBox;
-                _pickView(box.localToGlobal(box.size.bottomRight(Offset.zero)));
-              },
-            ),
-          ),
-          children: [
-            switch (_view) {
-              LibraryView.covers => _BookGrid(books: sorted),
-              LibraryView.list => _BookList(books: sorted),
-            },
-          ],
-        );
       case _Section.authors:
         return TabPage(
           key: const PageStorageKey('authors'),
           title: 'Авторы',
-          overline: '‹ Главная',
+          overline: '‹ Библиотека',
           onOverline: back,
           children: [
             SettingsGroup(
@@ -372,11 +301,11 @@ class _LibraryListState extends State<_LibraryList> {
         return TabPage(
           key: const PageStorageKey('finished'),
           title: 'Дочитаны',
-          overline: '‹ Главная',
+          overline: '‹ Библиотека',
           onOverline: back,
           children: [
             if (done.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 32),
                 child: Text(
                   'Здесь будут книги, которые вы дочитали или дослушали до конца',
@@ -393,12 +322,12 @@ class _LibraryListState extends State<_LibraryList> {
         return TabPage(
           key: const PageStorageKey('search'),
           title: 'Поиск',
-          overline: '‹ Главная',
+          overline: '‹ Библиотека',
           onOverline: back,
           children: [
-            _SearchField(controller: _search, focus: _searchFocus),
+            SearchPill(controller: _search, focus: _searchFocus, hint: 'Название или автор'),
             if (found.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 32),
                 child: Text(
                   'Ничего не нашлось',
@@ -445,8 +374,7 @@ class _LibraryListState extends State<_LibraryList> {
 class _Rows extends StatelessWidget {
   const _Rows({required this.rows});
 
-  /// Без числа — действие («Новая полка»).
-  final List<(String, String, int?, VoidCallback)> rows;
+  final List<(String, String, int, VoidCallback)> rows;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -456,7 +384,7 @@ class _Rows extends StatelessWidget {
         for (final (i, (icon, label, count, onTap)) in rows.indexed)
           Semantics(
             button: true,
-            label: count == null ? label : '$label, $count',
+            label: '$label, $count',
             excludeSemantics: true,
             child: InkWell(
               onTap: onTap,
@@ -466,69 +394,21 @@ class _Rows extends StatelessWidget {
                 decoration: BoxDecoration(
                   border: i == rows.length - 1
                       ? null
-                      : const Border(bottom: BorderSide(color: Graphite.line)),
+                      : Border(bottom: BorderSide(color: Graphite.line)),
                 ),
                 child: Row(
                   spacing: 16,
                   children: [
                     LineIcon(icon, size: 22),
                     Expanded(child: Text(label, style: const TextStyle(fontSize: 19))),
-                    if (count != null)
-                      Text(
-                        '$count',
-                        style: const TextStyle(fontSize: 15, color: Graphite.textFaint),
-                      ),
-                    const LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
+                    Text('$count', style: TextStyle(fontSize: 15, color: Graphite.textFaint)),
+                    LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
                   ],
                 ),
               ),
             ),
           ),
       ],
-    ),
-  );
-}
-
-class _SearchField extends StatelessWidget {
-  const _SearchField({required this.controller, required this.focus});
-
-  final TextEditingController controller;
-  final FocusNode focus;
-
-  @override
-  Widget build(BuildContext context) => Glass(
-    radius: 23,
-    shadow: false,
-    child: SizedBox(
-      height: 46,
-      child: Row(
-        children: [
-          const SizedBox(width: 16),
-          const LineIcon(Icons24.search, size: 18, color: Graphite.textMuted),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              focusNode: focus,
-              style: const TextStyle(fontSize: 15, color: Graphite.text),
-              cursorColor: Graphite.text,
-              decoration: const InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: 'Название или автор',
-                hintStyle: TextStyle(color: Graphite.textMuted),
-              ),
-            ),
-          ),
-          if (controller.text.isNotEmpty)
-            IconButton(
-              tooltip: 'Очистить',
-              onPressed: controller.clear,
-              icon: const LineIcon(Icons24.close, size: 16, color: Graphite.textMuted),
-            ),
-          const SizedBox(width: 6),
-        ],
-      ),
     ),
   );
 }
@@ -542,9 +422,10 @@ class _BookGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Телефон — 3 колонки, планшет — 4–5, компьютер — 6 (макет «Графит»).
+        // Телефон — 2 колонки, планшет — 4, компьютер — 8 (макет «Экран»).
         final width = constraints.maxWidth;
-        final columns = width >= 900 ? 6 : (width >= 640 ? 5 : (width >= 480 ? 4 : 3));
+        final columns = width >= 960 ? 8 : (width >= 700 ? 6 : (width >= 500 ? 4 : 2));
+        const gap = 14.0;
         return GridView.builder(
           shrinkWrap: true,
           // Без своего отступа: иначе сетка добавляет сверху высоту «чёлки» iPhone.
@@ -552,10 +433,13 @@ class _BookGrid extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 18,
-            // Обложка 2:3 и две строки подписи.
-            mainAxisExtent: (width - 12 * (columns - 1)) / columns * 1.5 + 62,
+            crossAxisSpacing: gap,
+            mainAxisSpacing: 20,
+            // Обложка 2:3, две строки названия, статус и полоса.
+            mainAxisExtent:
+                (width - gap * (columns - 1)) / columns * 1.5 +
+                26 +
+                MediaQuery.textScalerOf(context).scale(56),
           ),
           itemCount: books.length,
           itemBuilder: (context, i) => BookTile(book: books[i]),
@@ -565,7 +449,7 @@ class _BookGrid extends StatelessWidget {
   }
 }
 
-/// Книга в сетке: обложка, название, автор. Нажатие — книга вылетает к вам обложкой
+/// Книга в сетке: обложка, название, сколько осталось. Нажатие — книга вылетает к вам обложкой
 /// с кнопками, как на полке (Брэд, 17.12.2026); двойное нажатие на компьютере и
 /// «Читать» на сцене открывают текст с места чтения.
 class BookTile extends StatefulWidget {
@@ -633,20 +517,15 @@ class _BookTileState extends State<BookTile> {
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 9),
               Text(
                 book.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600),
+                style: const TextStyle(fontSize: 15, height: 1.2, fontWeight: FontWeight.w600),
               ),
-              if (book.author != null)
-                Text(
-                  book.author!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: Graphite.textMuted),
-                ),
+              const SizedBox(height: 3),
+              _ReadStatusLine(book: book, size: 13),
             ],
           ),
         ),
@@ -655,7 +534,7 @@ class _BookTileState extends State<BookTile> {
   }
 }
 
-/// «Список»: строка на книгу — маленькая обложка, название, автор. Нажатие —
+/// «Список»: строка на книгу — маленькая обложка, название, сколько осталось. Нажатие —
 /// та же сцена книги, что в «Обложках» и на полке (Брэд, 17.12.2026).
 class _BookList extends StatelessWidget {
   const _BookList({required this.books});
@@ -718,7 +597,7 @@ class _BookListRowState extends State<_BookListRow> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          border: widget.last ? null : const Border(bottom: BorderSide(color: Graphite.line)),
+          border: widget.last ? null : Border(bottom: BorderSide(color: Graphite.line)),
         ),
         child: Row(
           spacing: 14,
@@ -729,13 +608,13 @@ class _BookListRowState extends State<_BookListRow> {
               opacity: _lifted ? 0 : 1,
               child: SizedBox(
                 key: _cover,
-                width: 44,
-                height: 66,
+                width: 52,
+                height: 78,
                 child: FittedBox(
                   child: SizedBox(
                     width: 100,
                     height: 150,
-                    child: BookCover(book: book, radius: 12),
+                    child: BookCover(book: book, radius: 11),
                   ),
                 ),
               ),
@@ -749,22 +628,73 @@ class _BookListRowState extends State<_BookListRow> {
                     book.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
-                  if (book.author != null)
-                    Text(
-                      book.author!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14, color: Graphite.textMuted),
-                    ),
+                  _ReadStatusLine(book: book, size: 14),
                 ],
               ),
             ),
-            const LineIcon(Icons24.more, size: 18, color: Graphite.textFaint),
+            LineIcon(Icons24.more, size: 18, color: Graphite.textMuted),
           ],
         ),
       ),
     ),
   );
+}
+
+/// Что прочитано: общие для списка и карточек сведения.
+class _ReadScope extends InheritedWidget {
+  const _ReadScope({required this.shares, required this.finished, required super.child});
+
+  final Map<String, ReadShare> shares;
+  final Set<String> finished;
+
+  static _ReadScope of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ReadScope>()!;
+
+  @override
+  bool updateShouldNotify(_ReadScope old) => shares != old.shares || finished != old.finished;
+}
+
+/// «Каталог · осталось 52 минуты» и полоса; у дочитанной книги — «Дочитана».
+class _ReadStatusLine extends StatelessWidget {
+  const _ReadStatusLine({required this.book, required this.size});
+
+  final Book book;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = _ReadScope.of(context);
+    final finished = scope.finished.contains(book.id);
+    final share = finished ? null : scope.shares[book.id];
+    final status = finished
+        ? 'Дочитана'
+        : share == null
+        ? book.author ?? 'Не начата'
+        : leftLabel(Duration(minutes: (share.total * (1 - share.done) / 900).ceil()));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          status,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: size, color: Graphite.textMuted),
+        ),
+        if (share != null) ...[
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              value: share.done,
+              minHeight: 4,
+              color: Graphite.amber,
+              backgroundColor: Graphite.track,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }

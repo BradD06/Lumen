@@ -331,7 +331,7 @@ class _VoiceDesignFlowState extends State<VoiceDesignFlow> {
   List<Widget> _unavailable() => [
     Text(
       _error?.message ?? _info?.reason ?? 'Подключите сервер голоса: голоса по описанию делает он.',
-      style: const TextStyle(fontSize: 14, height: 1.4, color: Graphite.textMuted),
+      style: TextStyle(fontSize: 14, height: 1.4, color: Graphite.textMuted),
     ),
     Align(
       alignment: Alignment.centerLeft,
@@ -343,7 +343,7 @@ class _VoiceDesignFlowState extends State<VoiceDesignFlow> {
     final max = _info?.maxDescription ?? 500;
     final ready = _description.text.trim().length >= 3 && !_sending;
     return [
-      const Text(
+      Text(
         'Опишите голос словами: кто говорит, возраст, тембр, манера. Сервер сделает три '
         'варианта, вы послушаете и оставите лучший.',
         style: TextStyle(fontSize: 13, height: 1.4, color: Graphite.textMuted),
@@ -379,7 +379,7 @@ class _VoiceDesignFlowState extends State<VoiceDesignFlow> {
             _Hint(label: word, onTap: _sending ? null : () => _hint(word)),
         ],
       ),
-      const Text(
+      Text(
         'Займёт 2–5 минут. Пока сервер делает голос, чтение книг может ненадолго '
         'остановиться.',
         style: TextStyle(fontSize: 12, height: 1.35, color: Graphite.textFaint),
@@ -400,10 +400,7 @@ class _VoiceDesignFlowState extends State<VoiceDesignFlow> {
   }
 
   List<Widget> _jobView(DesignJob job) => [
-    Text(
-      job.description,
-      style: const TextStyle(fontSize: 13, height: 1.4, color: Graphite.textMuted),
-    ),
+    Text(job.description, style: TextStyle(fontSize: 13, height: 1.4, color: Graphite.textMuted)),
     if (job.busy) ...[
       _Progress(
         text: job.step.isEmpty ? 'Сервер делает голос…' : '${job.step}…',
@@ -412,7 +409,7 @@ class _VoiceDesignFlowState extends State<VoiceDesignFlow> {
         value: job.progress,
         time: designTime(job),
       ),
-      const Text(
+      Text(
         'Можно закрыть окно: варианты дождутся вас на сервере.',
         style: TextStyle(fontSize: 12, color: Graphite.textFaint),
       ),
@@ -487,22 +484,22 @@ class _VoiceDesignFlowState extends State<VoiceDesignFlow> {
 InputDecoration glassInput(String hint, {int hintLines = 1}) => InputDecoration(
   hintText: hint,
   hintMaxLines: hintLines,
-  hintStyle: const TextStyle(color: Graphite.textFaint),
-  counterStyle: const TextStyle(fontSize: 11, color: Graphite.textFaint),
+  hintStyle: TextStyle(color: Graphite.textFaint),
+  counterStyle: TextStyle(fontSize: 11, color: Graphite.textFaint),
   filled: true,
   fillColor: Graphite.glassFillStrong,
   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
   border: OutlineInputBorder(
     borderRadius: BorderRadius.circular(14),
-    borderSide: const BorderSide(color: Graphite.glassBorder),
+    borderSide: BorderSide(color: Graphite.glassBorder),
   ),
   enabledBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(14),
-    borderSide: const BorderSide(color: Graphite.glassBorder),
+    borderSide: BorderSide(color: Graphite.glassBorder),
   ),
   focusedBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(14),
-    borderSide: const BorderSide(color: Graphite.text),
+    borderSide: BorderSide(color: Graphite.text),
   ),
 );
 
@@ -552,7 +549,7 @@ class _Progress extends StatelessWidget {
               style: const TextStyle(fontSize: 14, height: 1.35),
             ),
             if (time case final time?)
-              Text(time, style: const TextStyle(fontSize: 12, color: Graphite.textFaint)),
+              Text(time, style: TextStyle(fontSize: 12, color: Graphite.textFaint)),
           ],
         ),
       ),
@@ -601,7 +598,7 @@ class _Hint extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: Graphite.glassFill,
-    shape: const StadiumBorder(side: BorderSide(color: Graphite.glassBorder)),
+    shape: StadiumBorder(side: BorderSide(color: Graphite.glassBorder)),
     child: InkWell(
       customBorder: const StadiumBorder(),
       onTap: onTap,
@@ -628,6 +625,6 @@ class _ErrorText extends StatelessWidget {
         : error.kind == VoiceErrorKind.server && error.detail.isNotEmpty
         ? error.detail
         : error.message,
-    style: const TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
+    style: TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
   );
 }
