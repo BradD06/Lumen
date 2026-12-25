@@ -160,6 +160,6 @@ void main() {
     expect(find.bySemanticsLabel('Открыть книгу «Книга old»'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Книга new, ')), findsOneWidget);
     // Баннер невысокий (Брэд, 25.12.2026): следующая книга видна в верхней половине экрана.
-    expect(tester.getBottomLeft(find.text('Книга new')).dy, lessThan(844 / 2));
+    expect(tester.getBottomLeft(find.text('Книга new').last).dy, lessThan(844 / 2));
   });
 }
