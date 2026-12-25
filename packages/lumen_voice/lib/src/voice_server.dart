@@ -499,7 +499,14 @@ final class VoiceServer {
     }
     return switch (status) {
       402 when code == 'book' => VoiceError(VoiceErrorKind.book, status: status, detail: detail),
-      402 => VoiceError(VoiceErrorKind.limit, status: status, detail: detail),
+      402 when code == 'limit' => VoiceError(VoiceErrorKind.limit, status: status, detail: detail),
+      // Чужой 402 — не про часы слушателя: так RunPod отвечает, когда кончился баланс.
+      402 => VoiceError(VoiceErrorKind.paused, status: status, detail: detail),
+      503 when code == 'paused' => VoiceError(
+        VoiceErrorKind.paused,
+        status: status,
+        detail: detail,
+      ),
       401 || 403 => VoiceError(VoiceErrorKind.wrongKey, status: status, detail: detail),
       502 || 503 || 504 => VoiceError(VoiceErrorKind.starting, status: status, detail: detail),
       _ => VoiceError(VoiceErrorKind.server, status: status, detail: detail),

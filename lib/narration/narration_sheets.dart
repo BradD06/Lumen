@@ -131,6 +131,10 @@ class ServerProblem extends StatelessWidget {
 
   static List<String> checksFor(VoiceError error, {bool ownServer = true}) => switch (error.kind) {
     VoiceErrorKind.limit => const ['Подписка и подарочный ключ — в профиле'],
+    VoiceErrorKind.paused => const [
+      'Бесплатные часы и подписка на месте',
+      'Голос Lumen продолжит сам, когда сервер включат',
+    ],
     VoiceErrorKind.noInternet => const [
       'Wi-Fi или мобильная сеть включены',
       'Режим полёта выключен',
