@@ -20,7 +20,6 @@ import '../shell/app_navigator.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import '../theme/graphite.dart';
-import 'catalog_book_screen.dart' show HeroCover;
 import 'catalog_screen.dart';
 import 'tab_page.dart';
 
@@ -78,10 +77,10 @@ Future<List<StartedBook>> findStarted(
   return [if (fresh.isNotEmpty) await whole(fresh.first)];
 }
 
-/// Большая обложка и строки под ней.
+/// Книга в баннере и строки под ним.
 const _shown = 5;
 
-/// Вкладка «Главная» (Брэд, 23.12.2026): большая обложка «Продолжить слушать», другие начатые
+/// Вкладка «Главная» (Брэд, 23.12.2026): баннер «Продолжить слушать», другие начатые
 /// книги, готовые книги каруселями по жанрам, «Озвучить свою книгу» и подписка.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -176,11 +175,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final media = MediaQuery.of(context);
     final wide = media.size.width >= 760;
     final top = media.padding.top + TabPage.windowBar;
-    _coverHeight = shown == null
-        ? 0
-        : wide
-        ? 441 + top
-        : (Graphite.isLight ? 470 : 500) + top;
+    // На телефоне — карточка под кнопками, обложка под часы не заходит.
+    _coverHeight = shown == null || !wide ? 0 : 340 + top;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scrolled();
     });
@@ -188,7 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       key: const PageStorageKey('home'),
       controller: _scroll,
-      padding: EdgeInsets.only(top: shown == null ? top + 76 : 0),
+      padding: EdgeInsets.only(top: shown == null || !wide ? top + 76 : 0),
       children: [
         if (shown != null) _Hero(started: shown, wide: wide, height: _coverHeight, store: _store!),
         Center(
@@ -271,7 +267,7 @@ void _listen(BuildContext context, StartedBook started, BookStore store) {
   }());
 }
 
-/// Большая обложка книги, которую слушают сейчас.
+/// Книга, которую слушают сейчас: на телефоне карточка, на компьютере широкий баннер.
 class _Hero extends StatelessWidget {
   const _Hero({
     required this.started,
@@ -335,55 +331,94 @@ class _Hero extends StatelessWidget {
             play: play,
           );
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            open,
-            Transform.translate(
-              // В тёмном стиле подпись стоит на растворённом низе обложки.
-              offset: Offset(0, Graphite.isLight ? 0 : -24),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(20, Graphite.isLight ? 16 : 0, 20, 0),
-                child: Column(
-                  spacing: 14,
-                  children: [
-                    Row(
-                      spacing: 12,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 4,
-                            children: [
-                              Text(over, style: TextStyle(fontSize: 15, color: Graphite.textMuted)),
-                              Text(
-                                left == null ? book.title : _capital(left),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                              ),
-                            ],
-                          ),
-                        ),
-                        play,
-                      ],
-                    ),
-                    _Progress(value: now.done, height: 5),
-                  ],
-                ),
-              ),
-            ),
-          ],
+        return _HeroCard(
+          cover: open,
+          over: over,
+          book: book,
+          left: left,
+          done: now.done,
+          play: play,
         );
       },
       child: wide
           ? BookCover(book: book, radius: 0, titleSize: 44, sharp: true)
-          : HeroCover(
-              height: height,
-              child: BookCover(book: book, radius: 0, titleSize: 44, sharp: true),
-            ),
+          : BookCover(book: book, radius: 12, titleSize: 15),
     );
   }
+}
+
+/// На телефоне: карточка с обложкой слева, чтобы под ней сразу были видны другие книги
+/// (Брэд, 25.12.2026: обложка во весь экран слишком большая).
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({
+    required this.cover,
+    required this.over,
+    required this.book,
+    required this.left,
+    required this.done,
+    required this.play,
+  });
+
+  final Widget cover;
+  final String over;
+  final Book book;
+  final String? left;
+  final double done;
+  final Widget play;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    child: DecoratedBox(
+      decoration: BoxDecoration(color: Graphite.glassFill, borderRadius: BorderRadius.circular(24)),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          spacing: 16,
+          children: [
+            SizedBox(width: 100, child: cover),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(over, style: TextStyle(fontSize: 14, color: Graphite.textMuted)),
+                  const SizedBox(height: 4),
+                  Text(
+                    book.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Literata',
+                      fontSize: 21,
+                      height: 1.15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (left != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _capital(left!),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, color: Graphite.textMuted),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Row(
+                    spacing: 14,
+                    children: [
+                      Expanded(child: _Progress(value: done, height: 5)),
+                      play,
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// На компьютере обложка справа и уходит в тёмный фон, слева крупное название.
@@ -411,7 +446,7 @@ class _WideHero extends StatelessWidget {
     const dark = Palette.dark;
     final light = Graphite.isLight;
     final size = MediaQuery.sizeOf(context).width;
-    final title = size >= 1100 ? 64.0 : 44.0;
+    final title = size >= 1100 ? 48.0 : 38.0;
     return Padding(
       padding: light ? const EdgeInsets.fromLTRB(20, 20, 20, 0) : EdgeInsets.zero,
       child: ClipRRect(
@@ -446,8 +481,9 @@ class _WideHero extends StatelessWidget {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 0,
-                  height: 120,
+                  // Нахлёст в точку: иначе по краю остаётся полоска обложки.
+                  bottom: -1,
+                  height: 121,
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
@@ -462,7 +498,7 @@ class _WideHero extends StatelessWidget {
                 ),
                 Positioned(
                   left: 40,
-                  bottom: 40,
+                  bottom: 28,
                   width: size * .5 - 40,
                   child: Shade.over(
                     dark,
@@ -489,7 +525,7 @@ class _WideHero extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 17),
                         ),
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 18),
                         Row(
                           spacing: 20,
                           children: [
@@ -531,11 +567,11 @@ class _PlayCircle extends StatelessWidget {
         child: InkWell(
           onTap: onPressed,
           child: SizedBox.square(
-            dimension: 76,
+            dimension: 56,
             child: Center(
               child: LineIcon(
                 playing ? PlayerPaths.pause : PlayerPaths.play,
-                size: 34,
+                size: 26,
                 color: Graphite.onAccent,
                 filled: true,
               ),
