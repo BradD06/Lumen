@@ -175,8 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final media = MediaQuery.of(context);
     final wide = media.size.width >= 760;
     final top = media.padding.top + TabPage.windowBar;
-    // На телефоне — карточка под кнопками, обложка под часы не заходит.
-    _coverHeight = shown == null || !wide ? 0 : 340 + top;
+    _coverHeight = shown == null ? 0 : (wide ? 340 : 335) + top;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scrolled();
     });
@@ -184,7 +183,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       key: const PageStorageKey('home'),
       controller: _scroll,
-      padding: EdgeInsets.only(top: shown == null || !wide ? top + 76 : 0),
+      padding: EdgeInsets.only(top: shown == null ? top + 76 : 0),
       children: [
         if (shown != null) _Hero(started: shown, wide: wide, height: _coverHeight, store: _store!),
         Center(
@@ -267,7 +266,7 @@ void _listen(BuildContext context, StartedBook started, BookStore store) {
   }());
 }
 
-/// Книга, которую слушают сейчас: на телефоне карточка, на компьютере широкий баннер.
+/// Книга, которую слушают сейчас: обложка во весь баннер, рядом подпись и «слушать».
 class _Hero extends StatelessWidget {
   const _Hero({
     required this.started,
@@ -331,94 +330,122 @@ class _Hero extends StatelessWidget {
             play: play,
           );
         }
-        return _HeroCard(
+        return _PhoneHero(
+          height: height,
           cover: open,
           over: over,
-          book: book,
-          left: left,
+          title: left == null ? book.title : _capital(left),
           done: now.done,
           play: play,
         );
       },
-      child: wide
-          ? BookCover(book: book, radius: 0, titleSize: 44, sharp: true)
-          : BookCover(book: book, radius: 12, titleSize: 15),
+      child: BookCover(book: book, radius: 0, titleSize: 44, sharp: true),
     );
   }
 }
 
-/// На телефоне: карточка с обложкой слева, чтобы под ней сразу были видны другие книги
-/// (Брэд, 25.12.2026: обложка во весь экран слишком большая).
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({
+/// На телефоне обложка во всю ширину уходит вниз в тёмный фон, подпись и кнопка лежат на ней.
+/// Высота — меньше половины экрана, чтобы сразу были видны другие книги (Брэд, 25.12.2026).
+class _PhoneHero extends StatelessWidget {
+  const _PhoneHero({
+    required this.height,
     required this.cover,
     required this.over,
-    required this.book,
-    required this.left,
+    required this.title,
     required this.done,
     required this.play,
   });
 
+  final double height;
   final Widget cover;
   final String over;
-  final Book book;
-  final String? left;
+  final String title;
   final double done;
   final Widget play;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 20),
-    child: DecoratedBox(
-      decoration: BoxDecoration(color: Graphite.glassFill, borderRadius: BorderRadius.circular(24)),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          spacing: 16,
+  Widget build(BuildContext context) {
+    const dark = Palette.dark;
+    return ClipRRect(
+      borderRadius: BorderRadius.vertical(bottom: Radius.circular(Graphite.isLight ? 32 : 0)),
+      child: SizedBox(
+        height: height,
+        child: Stack(
           children: [
-            SizedBox(width: 100, child: cover),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(over, style: TextStyle(fontSize: 14, color: Graphite.textMuted)),
-                  const SizedBox(height: 4),
-                  Text(
-                    book.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'Literata',
-                      fontSize: 21,
-                      height: 1.15,
-                      fontWeight: FontWeight.w700,
+            Positioned.fill(
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  maxHeight: double.infinity,
+                  child: cover,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              // Нахлёст в точку: иначе по краю остаётся полоска обложки.
+              bottom: -1,
+              height: 165,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        dark.background.withValues(alpha: 0),
+                        dark.background.withValues(alpha: .9),
+                        dark.background,
+                      ],
+                      stops: const [0, .5, .8],
                     ),
                   ),
-                  if (left != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      _capital(left!),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, color: Graphite.textMuted),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: 20,
+              child: Shade.over(
+                dark,
+                child: Column(
+                  spacing: 14,
+                  children: [
+                    Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: IgnorePointer(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 4,
+                              children: [
+                                Text(over, style: TextStyle(fontSize: 15, color: dark.textMuted)),
+                                Text(
+                                  title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        play,
+                      ],
                     ),
+                    _Progress(value: done, height: 5),
                   ],
-                  const SizedBox(height: 6),
-                  Row(
-                    spacing: 14,
-                    children: [
-                      Expanded(child: _Progress(value: done, height: 5)),
-                      play,
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// На компьютере обложка справа и уходит в тёмный фон, слева крупное название.
