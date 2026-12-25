@@ -214,7 +214,7 @@ class _AppShellState extends State<AppShell> {
                   // В открытой книге остров уезжает вниз, его место занимает плеер
                   // (Брэд, 27.11.2026).
                   // Ключ: кнопка «Поиск» выше то есть, то нет, а остров должен оставаться тем же,
-                  // иначе плашка прыгает, а не едет.
+                  // иначе кружок прыгает, а не едет.
                   Positioned(
                     key: const Key('island'),
                     left: 12,
@@ -261,9 +261,10 @@ double islandBottom(BuildContext context) {
   return (bottom > 0 ? bottom : 12) + 12;
 }
 
-/// Сколько места занимает остров:
+/// Сколько места снизу занимает остров вместе с кружком над ним:
 /// панели экрана (прогресс, плеер) ставятся выше.
-double islandClearance(BuildContext context) => islandBottom(context) + IslandMetrics.height;
+double islandClearance(BuildContext context) =>
+    islandBottom(context) + IslandMetrics.height + IslandMetrics.lift;
 
 /// Разделы: видно один, остальные помнят своё место.
 class _TabStack extends StatelessWidget {

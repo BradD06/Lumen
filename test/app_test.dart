@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show AnimatedOpacity, Key;
+import 'package:flutter/widgets.dart' show Key, Opacity, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/app.dart';
 import 'package:lumen/shell/island.dart';
@@ -51,30 +51,36 @@ void main() {
     expect(find.text('Сервер голоса'), findsOneWidget);
   });
 
-  /// Середина песочной плашки против середины подписи раздела.
-  double pillOff(WidgetTester tester, AppTab tab) =>
-      tester.getCenter(find.byKey(const Key('island-pill'))).dx -
+  /// Середина песочного кружка против середины подписи раздела.
+  double bubbleOff(WidgetTester tester, AppTab tab) =>
+      tester.getCenter(find.byKey(const Key('island-bubble'))).dx -
       tester.getCenter(find.bySemanticsLabel(tab.label)).dx;
 
-  testWidgets('плашка выбранного раздела плавно едет по острову', (tester) async {
+  testWidgets('кружок выбранного раздела плавно едет по острову', (tester) async {
     await tester.pumpWidget(const LumenApp());
     await tester.pumpAndSettle();
-    expect(pillOff(tester, AppTab.home), closeTo(0, 1));
+    expect(bubbleOff(tester, AppTab.home), closeTo(0, 1));
 
     await tester.tap(find.bySemanticsLabel(AppTab.voices.label));
     await tester.pump();
-    await tester.pump(IslandMetrics.move ~/ 6);
-    expect(pillOff(tester, AppTab.home), greaterThan(5));
-    expect(pillOff(tester, AppTab.voices), lessThan(-5));
+    await tester.pump(IslandMetrics.move ~/ 2);
+    expect(bubbleOff(tester, AppTab.home), greaterThan(5));
+    expect(bubbleOff(tester, AppTab.voices), lessThan(-5));
 
     await tester.pumpAndSettle();
-    expect(pillOff(tester, AppTab.voices), closeTo(0, 1));
+    expect(bubbleOff(tester, AppTab.voices), closeTo(0, 1));
   });
 
-  testWidgets('в профиле плашка прячется и возвращается', (tester) async {
+  testWidgets('в профиле кружок прячется в остров и возвращается', (tester) async {
     await tester.pumpWidget(const LumenApp());
-    double opacity() =>
-        tester.widget<AnimatedOpacity>(find.byKey(const Key('island-pill'))).opacity;
+    double opacity() => tester
+        .widget<Opacity>(
+          find.descendant(
+            of: find.byKey(const Key('island-bubble')),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .opacity;
     expect(opacity(), 1);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -87,7 +93,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel(AppTab.add.label));
     await tester.pumpAndSettle();
     expect(opacity(), 1);
-    expect(pillOff(tester, AppTab.add), closeTo(0, 1));
+    expect(bubbleOff(tester, AppTab.add), closeTo(0, 1));
   });
 
   testWidgets('порядок острова', (tester) async {
@@ -153,5 +159,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Открыть книгу «Книга old»'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Книга new, ')), findsOneWidget);
+    // Баннер невысокий (Брэд, 25.12.2026): следующая книга видна в верхней половине экрана.
+    expect(tester.getBottomLeft(find.text('Книга new').last).dy, lessThan(844 / 2));
   });
 }

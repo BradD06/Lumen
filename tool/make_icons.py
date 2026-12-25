@@ -269,20 +269,20 @@ def android(name=""):
     # Адаптивная иконка (Android 8+): холст 108 dp, видно круг/квадрат 72 dp
     # в центре. Рисунок в безопасной зоне 66 dp, по размеру как на других
     # платформах относительно видимой части.
-    for name, k in [("mdpi", 1), ("hdpi", 1.5), ("xhdpi", 2), ("xxhdpi", 3), ("xxxhdpi", 4)]:
+    for density, k in [("mdpi", 1), ("hdpi", 1.5), ("xhdpi", 2), ("xxhdpi", 3), ("xxxhdpi", 4)]:
         n = round(108 * k)
         visible = n * SS * 72 / 108
         off = (n * SS - visible) / 2
         bg = gradient(n * SS).convert("RGBA")
         if WINTER:  # украшения на фоне, в видимой части
             draw_winter(bg, (off, off, visible))
-        save(finish(bg, n).convert("RGB"), f"{res}/drawable-{name}/ic_launcher{name}_background.png")
+        save(finish(bg, n).convert("RGB"), f"{res}/drawable-{density}/ic_launcher{name}_background.png")
         fg = Image.new("RGBA", (n * SS, n * SS), (0, 0, 0, 0))
         draw_glyph(fg, (off, off, visible))
-        save(finish(fg, n), f"{res}/drawable-{name}/ic_launcher{name}_foreground.png")
+        save(finish(fg, n), f"{res}/drawable-{density}/ic_launcher{name}_foreground.png")
         # Старые Android (до 8): готовая плитка 48 dp.
         m = round(48 * k)
-        save(tile(m, inset=1 / 48, radius=0.2), f"{res}/mipmap-{name}/ic_launcher{name}.png")
+        save(tile(m, inset=1 / 48, radius=0.2), f"{res}/mipmap-{density}/ic_launcher{name}.png")
 
 
 def sources():
