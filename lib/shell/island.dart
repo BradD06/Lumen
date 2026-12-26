@@ -5,20 +5,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'tabs.dart';
 
-/// Размеры острова. Открытый раздел выпрыгивает над капсулой песочным кружком, под кружком
-/// в капсуле вырез; при переключении кружок с вырезом едет по острову. В макете «Экран» была
-/// плашка внутри капсулы, Брэд попросил вернуть кружок (25.12.2026).
+/// Размеры острова. Открытый раздел выпрыгивает над капсулой кружком в цвет книги, под кружком
+/// в капсуле вырез; при переключении кружок с вырезом едет по острову. Так решил Брэд (25.12.2026).
 abstract final class IslandMetrics {
   static const buttonHeight = 58.0;
   static const padding = 5.0;
   static const height = buttonHeight + padding * 2;
-  static const maxWidth = 520.0;
+  static const maxWidth = 540.0;
 
   /// Диаметр кружка.
-  static const bubble = 46.0;
+  static const bubble = 52.0;
 
   /// Зазор между кружком и краем выреза.
   static const gap = 6.0;
@@ -209,7 +209,7 @@ class _NotchedGlass extends StatelessWidget {
       child: ClipPath(
         clipper: _NotchClipper(notchX, notch),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          filter: glassFilter(14),
           child: CustomPaint(painter: _IslandFill(notchX, notch), child: const SizedBox.expand()),
         ),
       ),
@@ -296,16 +296,6 @@ class _IslandFill extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     canvas.drawRect(rect, Paint()..color = Graphite.islandFill);
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment(0, -0.6),
-          colors: [Graphite.glassHighlight, const Color(0x00FFFFFF)],
-          stops: [0, 0.08],
-        ).createShader(rect),
-    );
     // Половина линии обрезается формой, внутри остаётся рамка в 1 точку.
     canvas.drawPath(
       notchedIsland(size, notchX, notch),
@@ -314,13 +304,17 @@ class _IslandFill extends CustomPainter {
         ..strokeWidth = 2
         ..color = Graphite.islandBorder,
     );
+    canvas.drawPath(
+      notchedIsland(size, notchX, notch),
+      GlassEdge.paintFor(rect, Graphite.palette, width: 2),
+    );
   }
 
   @override
   bool shouldRepaint(_IslandFill old) => old.notchX != notchX || old.notch != notch;
 }
 
-/// Кружок открытого раздела: значок раздела, тёмный на песочном.
+/// Кружок открытого раздела: значок раздела на акценте, сверху светлая кромка стекла.
 class _Bubble extends StatelessWidget {
   const _Bubble({required this.tab});
 
@@ -334,6 +328,16 @@ class _Bubble extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: Graphite.accent,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color.lerp(Graphite.accent, Colors.white, .22)!,
+                Graphite.accent,
+                Graphite.accent,
+              ],
+              stops: const [0, .4, 1],
+            ),
             boxShadow: [
               BoxShadow(color: Graphite.glassShadow, blurRadius: 14, offset: const Offset(0, 6)),
             ],

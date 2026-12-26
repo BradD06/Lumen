@@ -23,7 +23,7 @@ abstract final class ReaderIcons {
 enum ReaderCard { chapters, type, theme, width, search }
 
 /// Панель внизу при чтении страницами: на месте панели плеера, но без плеера —
-/// полоса страниц главы и кнопки настроек читалки. Открытая — песочная.
+/// полоса страниц главы и кнопки настроек читалки. Открытая — в цвет акцента.
 class ReaderSettingsPanel extends StatelessWidget {
   const ReaderSettingsPanel({
     super.key,
@@ -106,7 +106,7 @@ class ReaderCardPanel extends StatelessWidget {
   );
 }
 
-/// Выбор из нескольких: выбранное на песочной плашке. [big] — для экранов разделов,
+/// Выбор из нескольких: выбранное на светлом стекле. [big] — для экранов разделов,
 /// обычный — для панелей и окон.
 class Segments<T> extends StatelessWidget {
   const Segments({
@@ -132,7 +132,7 @@ class Segments<T> extends StatelessWidget {
       padding: EdgeInsets.all(padding),
       decoration: ShapeDecoration(
         color: big ? shade.glassFill : shade.glassFillStrong,
-        shape: const StadiumBorder(),
+        shape: StadiumBorder(side: BorderSide(color: shade.glassRim)),
       ),
       child: Row(
         spacing: big ? 4 : 0,
@@ -143,7 +143,11 @@ class Segments<T> extends StatelessWidget {
                 button: true,
                 selected: v == value,
                 child: Material(
-                  color: v == value ? shade.accent : Colors.transparent,
+                  color: v != value
+                      ? Colors.transparent
+                      : shade.brightness == Brightness.light
+                      ? Colors.white
+                      : const Color(0x38FFFFFF),
                   shape: const StadiumBorder(),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
@@ -159,7 +163,7 @@ class Segments<T> extends StatelessWidget {
                             style: TextStyle(
                               fontSize: big ? 15 : 13,
                               fontWeight: v == value ? FontWeight.w600 : FontWeight.w500,
-                              color: v == value ? shade.onAccent : shade.text,
+                              color: shade.text,
                             ),
                           ),
                         ),

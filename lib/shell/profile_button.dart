@@ -1,17 +1,16 @@
-import 'dart:ui';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../profile/avatar.dart';
+import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'tabs.dart';
 
 /// Профиль — стеклянный кружок в левом верхнем углу (Брэд, 27.11.2026).
 /// На нём аватарка: фото или первая буква имени, а без них — значок (Брэд, 21.12.2026).
-/// Когда профиль открыт, вокруг аватарки кольцо, а кружок со значком — песочный
-/// с тёмным значком, как кружок раздела над островом.
+/// Когда профиль открыт, вокруг аватарки кольцо, а кружок со значком —
+/// в цвет акцента, как кружок раздела над островом.
 class ProfileButton extends StatefulWidget {
   const ProfileButton({super.key, required this.selected, required this.onTap});
 
@@ -70,7 +69,7 @@ class _ProfileButtonState extends State<ProfileButton> {
                 ? _avatar(on, photo, avatar.letter, duration)
                 : ClipOval(
                     child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                      filter: glassFilter(13),
                       child: AnimatedContainer(
                         duration: duration,
                         curve: Curves.easeOutCubic,

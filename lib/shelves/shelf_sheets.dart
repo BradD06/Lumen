@@ -40,7 +40,7 @@ class _NewShelf extends StatefulWidget {
 
 class _NewShelfState extends State<_NewShelf> {
   final _name = TextEditingController();
-  var _wood = ShelfWood.walnut;
+  var _wood = ShelfWood.glass;
   var _finished = false;
   late final _picked = <String>{?widget.withBook};
 
@@ -479,7 +479,7 @@ class BookChecks extends StatelessWidget {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: on ? Graphite.accent : const Color(0x66000000),
-                            border: Border.all(color: Palette.dark.accent, width: 1.5),
+                            border: Border.all(color: Graphite.dark.accent, width: 1.5),
                           ),
                           child: on
                               ? Center(

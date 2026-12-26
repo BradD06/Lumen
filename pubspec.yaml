@@ -60,10 +60,25 @@ flutter:
   assets:
     - assets/music/
     # Лицензии шрифтов (OFL) — в «О приложении» → «Лицензии».
+    - assets/fonts/OFL-WixMadeforDisplay.txt
     - assets/fonts/OFL-Geologica.txt
     - assets/fonts/OFL-Literata.txt
     - assets/fonts/OFL-PTSerif.txt
   fonts:
+    # Интерфейс (OFL).
+    - family: Wix Madefor Display
+      fonts:
+        - asset: assets/fonts/WixMadeforDisplay-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/WixMadeforDisplay-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/WixMadeforDisplay-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/WixMadeforDisplay-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/WixMadeforDisplay-ExtraBold.ttf
+          weight: 800
+    # Прежний шрифт интерфейса: остался на выбор для текста книги и нарисованных обложек.
     - family: Geologica
       fonts:
         - asset: assets/fonts/Geologica-Regular.ttf

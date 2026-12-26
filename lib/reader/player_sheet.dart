@@ -1,11 +1,10 @@
-import 'dart:ui';
-
 import 'package:lumen_player/lumen_player.dart' show SleepTimer;
 import 'package:material_ui/material_ui.dart';
 
 import '../library/widgets.dart' show ThickSlider;
 import '../reading/reader_controls.dart';
 import '../reading/reader_look.dart';
+import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'narration_controls.dart';
 import 'reading_panel.dart';
@@ -157,11 +156,11 @@ class _PlayerSheetState extends State<PlayerSheet> {
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+          filter: glassFilter(26),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: Shade.of(context).panelFill,
-              border: Border(top: BorderSide(color: Shade.of(context).islandBorder)),
+              border: Border(top: BorderSide(color: Shade.of(context).glassHighlight)),
             ),
             child: Material(
               type: MaterialType.transparency,
@@ -245,7 +244,7 @@ class _Tabs extends StatelessWidget {
 
   Widget _pill(BuildContext context, PlayerTab tab) {
     final on = tab == selected;
-    // Выбранная вкладка — песочная таблетка с тёмным текстом, остальные — серые
+    // Выбранная вкладка — таблетка в цвет акцента, остальные — серые
     // таблетки (макет в стиле Apple Music, Брэд, 02.12.2026).
     return Semantics(
       button: true,

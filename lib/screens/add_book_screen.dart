@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_import/lumen_import.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_cover.dart';
 import '../library/library_scope.dart';
+import '../library/fluted_glass.dart';
 import '../library/widgets.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
@@ -159,7 +159,8 @@ class _AddBookScreenState extends State<AddBookScreen> {
   }
 }
 
-/// Открытая книга и «Выбрать файл»; на компьютере файл можно бросить на экран.
+/// Страница книги, наполовину закрытая рифлёным стеклом, и «Выбрать файл»; на компьютере файл
+/// можно бросить на экран.
 class _DropZone extends StatelessWidget {
   const _DropZone({required this.busy, required this.dragging, required this.onTap});
 
@@ -167,47 +168,110 @@ class _DropZone extends StatelessWidget {
   final bool dragging;
   final VoidCallback onTap;
 
-  static const _book =
-      '<svg viewBox="0 0 350 240">'
-      '<path d="M175 214C140 188 90 184 44 196V92c46-12 96-8 131 18 35-26 85-30 131-18v104'
-      'c-46-12-96-8-131 18z" fill="#F5F6F7"/>'
-      '<path d="M175 110v104c-35-26-85-30-131-18v-12c46-12 96-8 131 18 35-26 85-30 131-18v12'
-      'c-46-12-96-8-131 18z" fill="#C6CBD2"/>'
-      '<path d="M68 122c28-5 54-3 82 8M68 144c28-5 54-3 82 8M200 130c28-11 54-13 82-8'
-      'M200 152c28-11 54-13 82-8" stroke="#AEB4BD" stroke-width="6" stroke-linecap="round" '
-      'fill="none"/><circle cx="175" cy="70" r="40" fill="#C8AB8A"/>'
-      '<path d="M175 53v34M158 70h34" stroke="#1C202B" stroke-width="6" stroke-linecap="round"/>'
-      '</svg>';
+  static const _text =
+      'Наступила душная январская ночь аргентинского лета. Чёрное небо покрылось звёздами. '
+      '«Медуза» спокойно стояла на якоре. Тишина ночи не нарушалась ни всплеском волны, ни '
+      'скрипом снастей. Казалось, океан спал глубоким сном. На палубе шхуны лежали полуголые '
+      'ловцы жемчуга.';
 
   @override
   Widget build(BuildContext context) => GestureDetector(
     onTap: busy ? null : onTap,
-    child: AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-      decoration: BoxDecoration(
-        color: Graphite.art,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: dragging ? Graphite.accent : Colors.transparent, width: 2),
+    child: CustomPaint(
+      foregroundPainter: GlassEdge(
+        radius: 30,
+        palette: Graphite.palette,
+        border: dragging ? Graphite.accent : null,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 6,
-        children: [
-          ExcludeSemantics(
-            child: AspectRatio(aspectRatio: 350 / 240, child: SvgPicture.string(_book)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(30),
+        child: SizedBox(
+          height: 310,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: TweenAnimationBuilder<double>(
+                    // Файл над окном: стекло отъезжает и открывает страницу.
+                    tween: Tween(end: dragging ? .85 : .42),
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, done, page) =>
+                        FlutedGlass(done: done, edge: 2.5, child: page!),
+                    child: const _Page(text: _text),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12,
+                child: Glass(
+                  radius: 26,
+                  fill: Graphite.panelFill,
+                  padding: const EdgeInsets.all(12),
+                  child: AccentButton(
+                    label: busy
+                        ? 'Разбираю книгу…'
+                        : dragging
+                        ? 'Отпустите файл'
+                        : Platform.isIOS
+                        ? 'Открыть «Файлы»'
+                        : 'Выбрать файл',
+                    onPressed: onTap,
+                  ),
+                ),
+              ),
+            ],
           ),
-          AccentButton(
-            label: busy
-                ? 'Разбираю книгу…'
-                : dragging
-                ? 'Отпустите файл'
-                : Platform.isIOS
-                ? 'Открыть «Файлы»'
-                : 'Выбрать файл',
-            onPressed: onTap,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Нарисованная страница: одинаковая в обоих стилях, как бумага.
+class _Page extends StatelessWidget {
+  const _Page({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withNoTextScaling(
+    child: ColoredBox(
+      color: const Color(0xFFF6F7F5),
+      child: ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.topCenter,
+          maxHeight: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(26, 24, 26, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: [
+                const Text(
+                  'Морской дьявол',
+                  style: TextStyle(
+                    fontFamily: 'Literata',
+                    fontSize: 24,
+                    fontVariations: [FontVariation('wght', 700)],
+                    color: Color(0xFF1B1F23),
+                  ),
+                ),
+                Text(
+                  text,
+                  style: const TextStyle(
+                    fontFamily: 'Literata',
+                    fontSize: 18,
+                    height: 1.55,
+                    color: Color(0xFF1B1F23),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     ),
   );
@@ -242,7 +306,11 @@ class _WayRow extends StatelessWidget {
                 width: 44,
                 height: 44,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: Graphite.glassFill),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Graphite.glassFill,
+                  border: Border.all(color: Graphite.glassRim),
+                ),
                 child: LineIcon(icon),
               ),
               Expanded(

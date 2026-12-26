@@ -5,6 +5,8 @@ import '../catalog/catalog_shelf.dart';
 import '../catalog/catalog_widgets.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
+import '../library/fluted_glass.dart';
+import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'catalog_book_screen.dart';
 import 'tab_page.dart';
@@ -158,7 +160,10 @@ class SearchPill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     height: 50,
     padding: const EdgeInsets.only(left: 16, right: 4),
-    decoration: ShapeDecoration(shape: const StadiumBorder(), color: Graphite.glassFill),
+    decoration: ShapeDecoration(
+      shape: StadiumBorder(side: BorderSide(color: Graphite.glassRim)),
+      color: Graphite.glassFill,
+    ),
     child: Row(
       children: [
         LineIcon(Icons24.search, color: Graphite.textMuted),
@@ -212,7 +217,7 @@ class _Genres extends StatelessWidget {
             selected: genre == value,
             child: Material(
               color: genre == value ? Graphite.accent : Graphite.glassFill,
-              shape: const StadiumBorder(),
+              shape: StadiumBorder(side: BorderSide(color: Graphite.glassRim)),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => onChanged(genre),
@@ -237,143 +242,116 @@ class _Genres extends StatelessWidget {
   );
 }
 
-/// «Книга недели», её выбирает владелец в админ-панели.
+/// «Книга недели», её выбирает владелец в админ-панели: обложка на рифлёном стекле из неё же.
 class _WeekCard extends StatelessWidget {
   const _WeekCard({required this.entry});
 
   final CatalogEntry entry;
 
-  static const _ink = Color(0xFFF5F6F7);
-
   @override
   Widget build(BuildContext context) {
     void open() => Navigator.of(context).push(catalogBookRoute(entry.id));
-    final button = ExcludeSemantics(
-      child: AccentButton(label: 'Открыть', onPressed: open),
+    final plate = Glass(
+      radius: 24,
+      fill: Graphite.panelFill,
+      padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+      child: Row(
+        spacing: 12,
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text('Книга недели', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
+                Text(
+                  entry.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 20, height: 1.15, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  catalogLength(entry),
+                  style: TextStyle(fontSize: 14, color: Graphite.textMuted),
+                ),
+              ],
+            ),
+          ),
+          ExcludeSemantics(
+            child: AccentButton(label: 'Открыть', onPressed: open),
+          ),
+        ],
+      ),
     );
     return Semantics(
       button: true,
       label: 'Книга недели: ${entry.title}',
       child: GestureDetector(
         onTap: open,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(26),
-          child: ColoredBox(
-            color: Graphite.art,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final wide = constraints.maxWidth >= 700;
-                final cover = CatalogCover(entry: entry, radius: 0, titleSize: 40, sharp: true);
-                if (!wide) {
-                  return SizedBox(
-                    height: 330,
-                    child: Stack(
-                      children: [
-                        Positioned(left: 0, right: 0, top: 0, child: cover),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            padding: const EdgeInsets.fromLTRB(18, 44, 18, 18),
-                            decoration: const BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [Color(0x001C202B), Color(0xF01C202B)],
-                                stops: [0, .55],
-                              ),
-                            ),
-                            child: Row(
-                              spacing: 12,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Книга недели\n${catalogLength(entry)}',
-                                    style: const TextStyle(fontSize: 15, height: 1.35, color: _ink),
-                                  ),
-                                ),
-                                button,
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                return SizedBox(
-                  height: 300,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 700;
+            final height = wide ? 330.0 : 370.0;
+            return CustomPaint(
+              foregroundPainter: GlassEdge(radius: 30, palette: Graphite.palette),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(30),
+                child: SizedBox(
+                  height: height,
                   child: Stack(
                     children: [
-                      Positioned(
-                        right: 60,
-                        top: 0,
-                        bottom: 0,
-                        width: 360,
-                        child: ShaderMask(
-                          // Края обложки сходят в карточку, а не режут её.
-                          blendMode: BlendMode.dstIn,
-                          shaderCallback: (rect) => const LinearGradient(
-                            colors: [
-                              Colors.transparent,
-                              Colors.black,
-                              Colors.black,
-                              Colors.transparent,
-                            ],
-                            stops: [0, .2, .8, 1],
-                          ).createShader(rect),
+                      Positioned.fill(
+                        child: FlutedGlass(
+                          done: 0,
+                          edge: 0,
+                          ribs: wide ? 30 : 15,
                           child: ClipRect(
                             child: OverflowBox(
-                              alignment: const Alignment(0, -.9),
                               maxHeight: double.infinity,
-                              child: cover,
+                              child: CatalogCover(
+                                entry: entry,
+                                radius: 0,
+                                titleSize: 40,
+                                sharp: true,
+                              ),
                             ),
                           ),
                         ),
                       ),
                       Positioned(
-                        left: 36,
-                        top: 0,
-                        bottom: 0,
-                        width: constraints.maxWidth - 36 - 360 - 60 - 36,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Книга недели', style: TextStyle(fontSize: 16, color: _ink)),
-                            const SizedBox(height: 8),
-                            Text(
-                              entry.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'Literata',
-                                fontSize: 44,
-                                height: 1.08,
-                                fontWeight: FontWeight.w700,
-                                color: _ink,
-                              ),
+                        left: wide ? 44 : 0,
+                        right: wide ? null : 0,
+                        top: wide ? 36 : 24,
+                        height: wide ? 258 : 222,
+                        child: Center(
+                          child: DecoratedBox(
+                            decoration: const BoxDecoration(
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Color(0x66000000),
+                                  blurRadius: 34,
+                                  offset: Offset(0, 14),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 10),
-                            Text(
-                              [
-                                if (entry.author.isNotEmpty) entry.author,
-                                catalogLength(entry),
-                              ].join(' · '),
-                              style: const TextStyle(fontSize: 17, color: _ink),
-                            ),
-                            const SizedBox(height: 20),
-                            button,
-                          ],
+                            child: CatalogCover(entry: entry, radius: 14, titleSize: 18),
+                          ),
                         ),
+                      ),
+                      Positioned(
+                        left: wide ? null : 12,
+                        right: wide ? 20 : 12,
+                        bottom: wide ? 20 : 12,
+                        width: wide ? 420 : null,
+                        child: plate,
                       ),
                     ],
                   ),
-                );
-              },
-            ),
-          ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

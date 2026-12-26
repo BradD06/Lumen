@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:lumen_voice/lumen_voice.dart' show CatalogBook, CatalogEntry, VoiceError;
 import 'package:material_ui/material_ui.dart';
@@ -9,11 +10,15 @@ import '../catalog/catalog_widgets.dart';
 import '../catalog/plans_sheet.dart';
 import '../library/book_transitions.dart';
 import '../library/library_scope.dart';
+import '../library/book_cover.dart';
+import '../library/cover_tint.dart';
+import '../library/fluted_glass.dart';
 import '../library/widgets.dart';
 import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
 import '../reader/narration_controls.dart' show PlayerPaths;
 import '../theme/fading_glass.dart';
+import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'book_screen.dart';
 import 'tab_page.dart';
@@ -152,103 +157,170 @@ class _CatalogBookScreenState extends State<CatalogBookScreen> {
   Widget build(BuildContext context) {
     NarrationScope.of(context);
     final entry = _book?.entry ?? _catalog.list.books.where((b) => b.id == widget.id).firstOrNull;
+    if (entry != null && !_tintAsked) {
+      _tintAsked = true;
+      unawaited(_findTint(entry));
+    }
     final media = MediaQuery.of(context);
     final wide = media.size.width >= 900;
     final top = media.padding.top + TabPage.windowBar;
-    return Material(
-      color: Graphite.background,
-      child: Stack(
-        children: [
-          if (entry != null)
-            NotificationListener<ScrollUpdateNotification>(
-              onNotification: (n) {
-                final scrolled = n.metrics.pixels > (wide ? 20 : 390 - 80);
-                if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
-                return false;
-              },
-              child: ListView(
-                padding: EdgeInsets.only(
-                  top: wide ? top + 76 : 0,
-                  bottom: media.padding.bottom + 40,
-                ),
-                children: [
-                  if (wide)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 40),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 56,
-                        children: [
-                          SizedBox(
-                            width: media.size.width >= 1120 ? 390 : 300,
-                            child: CatalogCover(
-                              entry: entry,
-                              radius: 28,
-                              titleSize: 40,
-                              sharp: true,
+    // Кнопки страницы — в цвет её обложки, а не книги, которую слушают.
+    return Shade.over(
+      _palette,
+      child: Material(
+        color: Graphite.background,
+        child: Stack(
+          children: [
+            if (entry != null)
+              NotificationListener<ScrollUpdateNotification>(
+                onNotification: (n) {
+                  final scrolled = n.metrics.pixels > (wide ? 20 : 330 - 80);
+                  if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
+                  return false;
+                },
+                child: ListView(
+                  padding: EdgeInsets.only(bottom: media.padding.bottom + 40),
+                  children: [
+                    Stack(
+                      children: [
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          child: ExcludeSemantics(
+                            child: CoverStage(
+                              height: wide ? 270 : 330 + top,
+                              done: 0,
+                              align: 0,
+                              cover: CatalogCover(
+                                entry: entry,
+                                radius: 0,
+                                titleSize: 40,
+                                sharp: true,
+                              ),
                             ),
                           ),
-                          Flexible(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 600),
-                              child: _details(entry),
-                            ),
+                        ),
+                        Padding(
+                          padding: EdgeInsets.only(top: wide ? top + 76 : 0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (wide)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 40),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    spacing: 56,
+                                    children: [
+                                      SizedBox(
+                                        width: media.size.width >= 1120 ? 300 : 250,
+                                        child: _Lifted(
+                                          child: CatalogCover(
+                                            entry: entry,
+                                            radius: 20,
+                                            titleSize: 30,
+                                            sharp: true,
+                                          ),
+                                        ),
+                                      ),
+                                      Flexible(
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(maxWidth: 600),
+                                          child: Padding(
+                                            padding: EdgeInsets.only(top: math.max(0, 190 - top)),
+                                            child: _details(entry),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else ...[
+                                Padding(
+                                  padding: EdgeInsets.only(top: top + 46),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 200,
+                                      child: _Lifted(
+                                        child: CatalogCover(
+                                          entry: entry,
+                                          radius: 18,
+                                          titleSize: 24,
+                                          sharp: true,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                                  child: _details(entry),
+                                ),
+                              ],
+                            ],
                           ),
-                        ],
-                      ),
-                    )
-                  else ...[
-                    HeroCover(
-                      height: 390 + top,
-                      child: CatalogCover(entry: entry, radius: 0, titleSize: 40, sharp: true),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                      child: _details(entry),
+                        ),
+                      ],
                     ),
                   ],
-                ],
-              ),
-            )
-          else
-            Center(
-              child: _loading
-                  ? CircularProgressIndicator(color: Graphite.amber)
-                  : Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        _error?.message ?? 'Этой книги больше нет в каталоге',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 16, color: Graphite.textMuted),
+                ),
+              )
+            else
+              Center(
+                child: _loading
+                    ? CircularProgressIndicator(color: Graphite.amber)
+                    : Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(
+                          _error?.message ?? 'Этой книги больше нет в каталоге',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 16, color: Graphite.textMuted),
+                        ),
                       ),
-                    ),
-            ),
-          if (_scrolled)
+              ),
+            if (_scrolled)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: top + 88,
+                child: const FadingGlass(fadeEdge: AxisDirection.down),
+              ),
             Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: top + 88,
-              child: const FadingGlass(fadeEdge: AxisDirection.down),
-            ),
-          Positioned(
-            left: 20,
-            top: top + 14,
-            child: Shade.over(
-              Palette.dark,
-              child: CoverButton(
+              left: 20,
+              top: top + 14,
+              child: GlassIconButton(
                 icon: Icons24.back,
                 label: 'Назад',
-                // Без обложки под ним тёмный кружок слился бы с тёмным фоном.
-                color: Graphite.isLight || !(wide || _scrolled) ? null : Graphite.art,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  /// Цвет обложки этой книги.
+  Color? _tint;
+  var _tintAsked = false;
+
+  (Palette, Color?, Palette)? _tinted;
+
+  Palette get _palette {
+    final known = _tinted;
+    if (known != null && known.$1 == Graphite.palette && known.$2 == _tint) return known.$3;
+    final made = _tint == null ? Graphite.palette : Graphite.palette.tinted(_tint);
+    _tinted = (Graphite.palette, _tint, made);
+    return made;
+  }
+
+  Future<void> _findTint(CatalogEntry entry) async {
+    final cover = entry.hasCover ? await _catalog.cover(entry.id) : null;
+    final color = cover == null ? BookCover.colorsFor(entry.id).$1 : await CoverTint.ofBytes(cover);
+    if (mounted && color != null) setState(() => _tint = color);
   }
 
   Widget _details(CatalogEntry entry) {
@@ -270,7 +342,7 @@ class _CatalogBookScreenState extends State<CatalogBookScreen> {
       if (entry.author.isNotEmpty) entry.author,
       if (entry.year.isNotEmpty) entry.year,
     ].join(', ');
-    const heading = TextStyle(fontSize: 21, fontWeight: FontWeight.w600);
+    const heading = TextStyle(fontSize: 21, fontWeight: FontWeight.w700);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -284,7 +356,7 @@ class _CatalogBookScreenState extends State<CatalogBookScreen> {
                 children: [
                   Text(
                     entry.title,
-                    style: const TextStyle(fontSize: 29, height: 1.12, fontWeight: FontWeight.w600),
+                    style: const TextStyle(fontSize: 30, height: 1.12, fontWeight: FontWeight.w700),
                   ),
                   if (by.isNotEmpty)
                     Text(by, style: TextStyle(fontSize: 16, color: Graphite.textMuted)),
@@ -419,87 +491,20 @@ class _SampleButton extends StatelessWidget {
   );
 }
 
-/// Обложка во всю ширину телефона. В тёмном стиле низ растворяется в фоне, в светлом у неё
-/// скруглённый низ.
-class HeroCover extends StatelessWidget {
-  const HeroCover({super.key, required this.height, required this.child});
+/// Обложка поверх своего же рифлёного отражения в стекле: с тенью.
+class _Lifted extends StatelessWidget {
+  const _Lifted({required this.child});
 
-  final double height;
-
-  /// Обложка 2:3, лишнее снизу срезается.
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final cover = SizedBox(
-      height: height,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.topCenter,
-          maxHeight: double.infinity,
-          child: child,
-        ),
-      ),
-    );
-    if (Graphite.isLight) {
-      return ClipRRect(
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
-        child: cover,
-      );
-    }
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.bottomCenter,
-          end: Alignment.topCenter,
-          colors: [
-            Graphite.background,
-            Graphite.background,
-            Graphite.background.withValues(alpha: 0),
-          ],
-          stops: [0, 64 / height, 230 / height],
-        ),
-      ),
-      child: cover,
-    );
-  }
-}
-
-/// Кружок поверх обложки: тёмный в обоих стилях, чтобы читаться на любой картинке.
-class CoverButton extends StatelessWidget {
-  const CoverButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.color,
-  });
-
-  final String icon;
-  final String label;
-  final VoidCallback onPressed;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: label,
-    child: Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      child: Material(
-        color: color ?? Palette.dark.background,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPressed,
-          child: SizedBox.square(
-            dimension: 44,
-            child: Center(child: LineIcon(icon, color: Palette.dark.text)),
-          ),
-        ),
-      ),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      boxShadow: [BoxShadow(color: Color(0x80000000), blurRadius: 44, offset: Offset(0, 20))],
+    ),
+    child: CustomPaint(
+      foregroundPainter: GlassEdge(radius: 19, palette: Graphite.dark),
+      child: child,
     ),
   );
 }

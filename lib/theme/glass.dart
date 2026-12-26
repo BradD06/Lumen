@@ -4,8 +4,22 @@ import 'package:material_ui/material_ui.dart';
 
 import 'graphite.dart';
 
-/// Стеклянная поверхность: размытие того, что под ней, полупрозрачная заливка,
-/// тонкая рамка и светлая кромка сверху, как в макете «Графит».
+/// Размытие под стеклом: цвета под ним чуть гуще, как у настоящего.
+ImageFilter glassFilter(double sigma) => ImageFilter.compose(
+  outer: const ColorFilter.matrix(_vivid),
+  inner: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+);
+
+/// Насыщенность 1,6.
+const _vivid = <double>[
+  1.4722, -.4291, -.0433, 0, 0, //
+  -.1276, 1.1709, -.0433, 0, 0, //
+  -.1276, -.4291, 1.5567, 0, 0, //
+  0, 0, 0, 1, 0, //
+];
+
+/// Стеклянная поверхность: размытие того, что под ней, полупрозрачная заливка и кромка,
+/// на которую сверху падает свет.
 class Glass extends StatelessWidget {
   const Glass({
     super.key,
@@ -20,10 +34,14 @@ class Glass extends StatelessWidget {
 
   final Widget child;
   final double radius;
+
+  /// Ноль — без размытия: карточка на ровном фоне, под которой нечего размывать.
   final double blur;
 
-  /// `null` — обычная карточка без рамки.
+  /// `null` — обычная карточка.
   final Color? fill;
+
+  /// Своя рамка поверх кромки.
   final Color? border;
   final EdgeInsetsGeometry padding;
   final bool shadow;
@@ -31,6 +49,15 @@ class Glass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = BorderRadius.circular(radius);
+    final shade = Shade.of(context);
+    Widget body = CustomPaint(
+      foregroundPainter: GlassEdge(radius: radius, palette: shade, border: border),
+      child: ColoredBox(
+        color: fill ?? shade.glassFill,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+    if (blur > 0) body = BackdropFilter(filter: glassFilter(blur / 2), child: body);
     return DecoratedBox(
       // Тень — на форме, а не на содержимом.
       decoration: BoxDecoration(
@@ -39,33 +66,65 @@ class Glass extends StatelessWidget {
             ? [
                 // Только снаружи: под полупрозрачным стеклом тень не темнит его.
                 BoxShadow(
-                  color: Shade.of(context).glassShadow,
-                  blurRadius: 30,
-                  offset: Offset(0, 10),
+                  color: shade.glassShadow,
+                  blurRadius: 34,
+                  offset: const Offset(0, 14),
                   blurStyle: BlurStyle.outer,
                 ),
               ]
             : null,
       ),
-      child: ClipRRect(
-        borderRadius: shape,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur / 2, sigmaY: blur / 2),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: fill ?? Shade.of(context).glassFill,
-              borderRadius: shape,
-              border: border == null ? null : Border.all(color: border!),
-            ),
-            child: Padding(padding: padding, child: child),
-          ),
-        ),
-      ),
+      child: ClipRRect(borderRadius: shape, child: body),
     );
   }
 }
 
-/// Фон приложения: ровный графит одним цветом, без бликов (Брэд, 27.11.2026).
+/// Кромка стекла: сверху яркая, по бокам гаснет, снизу слабый отсвет.
+class GlassEdge extends CustomPainter {
+  const GlassEdge({required this.radius, required this.palette, this.border});
+
+  final double radius;
+  final Palette palette;
+  final Color? border;
+
+  /// Краска кромки для любой формы внутри [rect].
+  static Paint paintFor(Rect rect, Palette palette, {double width = 1}) => Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        palette.glassHighlight,
+        palette.glassRim,
+        palette.glassRim,
+        Color.lerp(palette.glassRim, palette.glassHighlight, .4)!,
+      ],
+      stops: const [0, .35, .75, 1],
+    ).createShader(rect);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final shape = RRect.fromRectAndRadius(rect.deflate(.5), Radius.circular(radius - .5));
+    canvas.drawRRect(shape, paintFor(rect, palette));
+    if (border case final color?) {
+      canvas.drawRRect(
+        shape,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = color,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(GlassEdge old) =>
+      old.radius != radius || old.palette != palette || old.border != border;
+}
+
+/// Фон приложения: ровный, одним цветом, без бликов (Брэд, 27.11.2026).
 class AppBackground extends StatelessWidget {
   const AppBackground({super.key, required this.child});
 

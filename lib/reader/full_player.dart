@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
+import '../library/fluted_glass.dart';
 import '../library/widgets.dart' show ThickSlider;
+import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'narration_controls.dart';
 import 'player_sheet.dart' show PlayerTab;
@@ -45,6 +47,7 @@ class ChapterTimeline extends StatelessWidget {
     required this.progress,
     required this.seconds,
     required this.speed,
+    this.cover,
     this.onSeek,
     this.onSpeed,
   });
@@ -55,6 +58,9 @@ class ChapterTimeline extends StatelessWidget {
   /// Примерная длина главы при текущей скорости.
   final double seconds;
   final double speed;
+
+  /// Обложка книги: полоса главы — она под рифлёным стеклом. `null` — простая полоса.
+  final Widget? cover;
   final ValueChanged<double>? onSeek;
 
   /// Следующая скорость по кругу.
@@ -89,7 +95,21 @@ class ChapterTimeline extends StatelessWidget {
               label: 'Прочитано',
               color: Shade.of(context).amber,
               onChanged: onSeek,
+              art: cover == null
+                  ? null
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: FlutedGlass(
+                        done: v,
+                        edge: 2.5,
+                        ribs: 24,
+                        child: ClipRect(
+                          child: OverflowBox(maxHeight: double.infinity, child: cover),
+                        ),
+                      ),
+                    ),
             ),
+            if (cover != null) const SizedBox(height: 7),
             Row(
               children: [
                 Expanded(child: Text(clockOf(done), style: muted)),
@@ -233,7 +253,7 @@ class PlayerModeRow extends StatelessWidget {
   );
 }
 
-/// Вкладка нижней панели книги: значок и подпись; открытая — песочная.
+/// Вкладка нижней панели книги: значок и подпись; открытая — в цвет акцента.
 class PanelTab extends StatelessWidget {
   const PanelTab({
     super.key,
@@ -320,24 +340,22 @@ class BookPanel extends StatelessWidget {
     final c = Shade.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: margin),
-      child: Container(
-        height: height,
-        constraints: const BoxConstraints(maxWidth: maxWidth),
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-        decoration: BoxDecoration(
-          color: c.panelFill,
-          borderRadius: BorderRadius.circular(32),
-          boxShadow: const [
-            BoxShadow(color: Color(0x47000000), blurRadius: 34, offset: Offset(0, 12)),
-          ],
+      child: ConstrainedBox(
+        constraints: BoxConstraints.tightFor(height: height)
+            .copyWith(maxWidth: maxWidth, minWidth: 0),
+        child: Glass(
+          radius: 34,
+          blur: 44,
+          fill: c.panelFill,
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+          child: Material(type: MaterialType.transparency, child: child),
         ),
-        child: child,
       ),
     );
   }
 }
 
-/// Панель под текстом главы: толстая полоса со временем и скоростью, кнопки и вкладки.
+/// Панель под текстом главы: обложка под стеклом вместо полосы, время и скорость, кнопки и вкладки.
 class TextPlayerPanel extends StatelessWidget {
   const TextPlayerPanel({
     super.key,
@@ -347,8 +365,10 @@ class TextPlayerPanel extends StatelessWidget {
     required this.seconds,
     required this.onSeek,
     required this.onTab,
+    this.cover,
   });
 
+  final Widget? cover;
   final NarrationView view;
   final NarrationActions actions;
   final ValueListenable<double> progress;
@@ -357,7 +377,7 @@ class TextPlayerPanel extends StatelessWidget {
   final ValueChanged<PlayerTab> onTab;
 
   /// Высота панели без отступа снизу.
-  static const height = 234.0;
+  static const height = 258.0;
 
   @override
   Widget build(BuildContext context) => BookPanel(
@@ -370,6 +390,7 @@ class TextPlayerPanel extends StatelessWidget {
             progress: progress,
             seconds: seconds,
             speed: view.speed,
+            cover: cover,
             onSeek: onSeek,
             onSpeed: actions.speed,
           ),

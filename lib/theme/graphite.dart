@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 /// Набор цветов одного стиля приложения (docs/DESIGN.md).
@@ -21,6 +23,7 @@ class Palette {
     required this.glassFillStrong,
     required this.glassBorder,
     required this.glassHighlight,
+    required this.glassRim,
     required this.glassShadow,
     required this.hairlineFill,
     required this.hairlineBorder,
@@ -73,7 +76,10 @@ class Palette {
 
   /// Рамка невыбранного.
   final Color glassBorder;
+
+  /// Свет на верхней кромке стекла и тонкий край по бокам.
   final Color glassHighlight;
+  final Color glassRim;
   final Color glassShadow;
   final Color hairlineFill;
   final Color hairlineBorder;
@@ -118,6 +124,7 @@ class Palette {
     glassFillStrong: tile,
     glassBorder: tile,
     glassHighlight: glassHighlight,
+    glassRim: glassRim,
     glassShadow: glassShadow,
     hairlineFill: panel,
     hairlineBorder: panel,
@@ -133,74 +140,146 @@ class Palette {
 
   static const dark = Palette(
     brightness: Brightness.dark,
-    background: Color(0xFF1C202B),
-    text: Color(0xFFF2EEE7),
-    textMuted: Color(0xFFA8B2BC),
-    textFaint: Color(0xFF929DA9),
-    line: Color(0xFF3D4656),
-    track: Color(0xFF3D4656),
-    accent: Color(0xFFC8AB8A),
-    onAccent: Color(0xFF202430),
-    amber: Color(0xFFC8AB8A),
-    onAmber: Color(0xFF202430),
-    amberSoft: Color(0x29C8AB8A),
-    danger: Color(0xFFFF9088),
-    sentenceMark: Color(0x24F2EEE7),
-    glassFill: Color(0xFF282E3B),
-    glassFillStrong: Color(0xFF374050),
-    glassBorder: Color(0xFF4A5466),
-    glassHighlight: Color(0x00FFFFFF),
-    glassShadow: Color(0x33000000),
-    hairlineFill: Color(0xFF282E3B),
-    hairlineBorder: Color(0xFF3D4656),
-    islandFill: Color(0xF7374050),
-    islandBorder: Color(0x00FFFFFF),
-    islandOn: Color(0xFF374050),
-    islandOffText: Color(0xFFF2EEE7),
-    panelFill: Color(0xF7282E3B),
+    background: Color(0xFF22262B),
+    text: Color(0xFFF4F6F7),
+    textMuted: Color(0xFFA9B2BA),
+    textFaint: Color(0xFF95A0A9),
+    line: Color(0x24FFFFFF),
+    track: Color(0x2EFFFFFF),
+    accent: Color(0xFFB4DDE8),
+    onAccent: Color(0xFF10181B),
+    amber: Color(0xFFB4DDE8),
+    onAmber: Color(0xFF10181B),
+    amberSoft: Color(0x29B4DDE8),
+    danger: Color(0xFFFF9C92),
+    sentenceMark: Color(0x1AFFFFFF),
+    glassFill: Color(0x13FFFFFF),
+    glassFillStrong: Color(0x24FFFFFF),
+    glassBorder: Color(0x42FFFFFF),
+    glassHighlight: Color(0x57FFFFFF),
+    glassRim: Color(0x17FFFFFF),
+    glassShadow: Color(0x5C04080C),
+    hairlineFill: Color(0x943E464F),
+    hairlineBorder: Color(0x24FFFFFF),
+    islandFill: Color(0x99424B55),
+    islandBorder: Color(0x24FFFFFF),
+    islandOn: Color(0x24FFFFFF),
+    islandOffText: Color(0xFFF4F6F7),
+    panelFill: Color(0xC7343B43),
     panelBarrier: Color(0x66000000),
-    sheetFill: Color(0xFA282E3B),
-    emptyArt: Color(0xFF282E3B),
+    sheetFill: Color(0xE0333A42),
+    emptyArt: Color(0xFF333A42),
   );
 
   static const light = Palette(
     brightness: Brightness.light,
-    background: Color(0xFFF4F1EB),
-    text: Color(0xFF202430),
-    textMuted: Color(0xFF525B69),
-    textFaint: Color(0xFF646D7A),
-    line: Color(0xFFD6D0C4),
-    track: Color(0xFFD0C9BC),
-    accent: Color(0xFFC8AB8A),
-    onAccent: Color(0xFF202430),
-    amber: Color(0xFF8A6A47),
-    onAmber: Color(0xFFF9F7F2),
-    amberSoft: Color(0x338A6A47),
-    danger: Color(0xFFB3362B),
-    sentenceMark: Color(0x1A202430),
-    glassFill: Color(0xFFE7E2D9),
-    glassFillStrong: Color(0xFFD8D2C6),
-    glassBorder: Color(0xFFC3BBAC),
-    glassHighlight: Color(0x00FFFFFF),
-    glassShadow: Color(0x24202430),
-    hairlineFill: Color(0xFFE7E2D9),
-    hairlineBorder: Color(0xFFD6D0C4),
-    islandFill: Color(0xFAFFFDF9),
-    islandBorder: Color(0x00FFFFFF),
-    islandOn: Color(0xFFD8D2C6),
-    islandOffText: Color(0xFF202430),
-    panelFill: Color(0xF7F9F7F2),
-    panelBarrier: Color(0x66000000),
-    sheetFill: Color(0xFCF9F7F2),
-    emptyArt: Color(0xFF262C39),
+    background: Color(0xFFE3E8EB),
+    text: Color(0xFF14181C),
+    textMuted: Color(0xFF4F5962),
+    textFaint: Color(0xFF5B656E),
+    line: Color(0x21141E28),
+    track: Color(0x2E141E28),
+    accent: Color(0xFF1F5264),
+    onAccent: Color(0xFFFFFFFF),
+    amber: Color(0xFF1F5264),
+    onAmber: Color(0xFFFFFFFF),
+    amberSoft: Color(0x291F5264),
+    danger: Color(0xFFB3261E),
+    sentenceMark: Color(0x1414283C),
+    glassFill: Color(0x8CFFFFFF),
+    glassFillStrong: Color(0x14142028),
+    glassBorder: Color(0x33141E28),
+    glassHighlight: Color(0xF2FFFFFF),
+    glassRim: Color(0x8CFFFFFF),
+    glassShadow: Color(0x33283846),
+    hairlineFill: Color(0x9EFFFFFF),
+    hairlineBorder: Color(0x21141E28),
+    islandFill: Color(0xA3FFFFFF),
+    islandBorder: Color(0xE6FFFFFF),
+    islandOn: Color(0x14142028),
+    islandOffText: Color(0xFF14181C),
+    panelFill: Color(0xCCF6F9FA),
+    panelBarrier: Color(0x4D14181C),
+    sheetFill: Color(0xEBF3F6F7),
+    emptyArt: Color(0xFF333A42),
+  );
+
+  /// Те же цвета с акцентом нынешней книги. [seed] — главный цвет её обложки: оттенок остаётся
+  /// её, а светлота подбирается, чтобы кнопки и подписи читались на фоне стиля.
+  Palette tinted(Color? seed) {
+    if (seed == null) return this;
+    final hsl = HSLColor.fromColor(seed);
+    final dark = brightness == Brightness.dark;
+    // Почти серая обложка даёт спокойный серый акцент, без придуманного цвета.
+    final saturation = hsl.saturation < .1 ? hsl.saturation : hsl.saturation.clamp(.45, .85);
+    final want = dark ? 9.0 : 5.6;
+    var lightness = dark ? .6 : .46;
+    Color at(double l) => HSLColor.fromAHSL(1, hsl.hue, saturation, l).toColor();
+    while (lightness > .1 && lightness < .92 && contrastOf(at(lightness), background) < want) {
+      lightness += dark ? .01 : -.01;
+    }
+    return _withAccent(at(lightness));
+  }
+
+  Palette _withAccent(Color accent) => Palette(
+    accent: accent,
+    amber: accent,
+    amberSoft: accent.withValues(alpha: .16),
+    brightness: brightness,
+    background: background,
+    text: text,
+    textMuted: textMuted,
+    textFaint: textFaint,
+    line: line,
+    track: track,
+    onAccent: onAccent,
+    onAmber: onAmber,
+    danger: danger,
+    sentenceMark: sentenceMark,
+    glassFill: glassFill,
+    glassFillStrong: glassFillStrong,
+    glassBorder: glassBorder,
+    glassHighlight: glassHighlight,
+    glassRim: glassRim,
+    glassShadow: glassShadow,
+    hairlineFill: hairlineFill,
+    hairlineBorder: hairlineBorder,
+    islandFill: islandFill,
+    islandBorder: islandBorder,
+    islandOn: islandOn,
+    islandOffText: islandOffText,
+    panelFill: panelFill,
+    panelBarrier: panelBarrier,
+    sheetFill: sheetFill,
+    emptyArt: emptyArt,
   );
 }
 
-/// Цвета приложения. Нейтральные: тёмно-синий, песочный, кремовый (Брэд, 23.12.2026); обложки и
-/// украшения полок цветные. Стилей два, светлый и тёмный, поэтому цвета не константы:
+/// Контраст двух цветов: 1 — одинаковые, 21 — чёрный на белом.
+double contrastOf(Color a, Color b) {
+  final x = a.computeLuminance(), y = b.computeLuminance();
+  return (math.max(x, y) + .05) / (math.min(x, y) + .05);
+}
+
+/// Цвета приложения «Стекло» (Брэд, 26.12.2026): нейтральное стекло на ровном фоне, а акцент —
+/// из обложки книги, которую слушают. Стилей два, светлый и тёмный, поэтому цвета не константы:
 /// они берутся из [palette], а её меняет `StyleScope`.
 abstract final class Graphite {
   static Palette palette = Palette.dark;
+
+  /// Главный цвет обложки нынешней книги; `null` — книг ещё нет.
+  static Color? get seed => _seed;
+  static Color? _seed;
+  static set seed(Color? value) {
+    if (value == _seed) return;
+    _seed = value;
+    dark = Palette.dark.tinted(value);
+    light = Palette.light.tinted(value);
+  }
+
+  /// Тёмный и светлый наборы с акцентом нынешней книги: страницы книг и то, что лежит на картинке.
+  static Palette dark = Palette.dark;
+  static Palette light = Palette.light;
 
   static bool get isLight => palette.brightness == Brightness.light;
 
@@ -221,6 +300,7 @@ abstract final class Graphite {
   static Color get glassFillStrong => palette.glassFillStrong;
   static Color get glassBorder => palette.glassBorder;
   static Color get glassHighlight => palette.glassHighlight;
+  static Color get glassRim => palette.glassRim;
   static Color get glassShadow => palette.glassShadow;
   static Color get hairlineFill => palette.hairlineFill;
   static Color get hairlineBorder => palette.hairlineBorder;
@@ -233,10 +313,7 @@ abstract final class Graphite {
   static Color get sheetFill => palette.sheetFill;
   static Color get emptyArt => palette.emptyArt;
 
-  /// Тёмная картинка-карточка: открытая книга, «Ваш рассказчик», «Книга недели».
-  static Color get art => isLight ? const Color(0xFF262C39) : const Color(0xFF282E3B);
-
-  static const font = 'Geologica';
+  static const font = 'Wix Madefor Display';
 
   /// Оформление Material в цветах [of]; без него — в цветах стиля приложения.
   static ThemeData theme([Palette? of]) {
@@ -271,7 +348,7 @@ abstract final class Graphite {
       hoverColor: c.text.withValues(alpha: .06),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color: c.glassFillStrong,
+          color: c.sheetFill,
           borderRadius: BorderRadius.all(Radius.circular(10)),
         ),
         textStyle: TextStyle(fontFamily: font, color: c.text, fontSize: 12),

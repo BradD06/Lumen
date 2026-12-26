@@ -138,7 +138,7 @@ class DrawnCover extends StatelessWidget {
     final (autoBg, autoFg) = coverPalette(book.id);
     final bg = look.coverColor == null ? autoBg : Color(look.coverColor!);
     final fg = look.coverColor == null ? autoFg : inkOn(bg);
-    final family = look.font == LookFont.onest ? null : look.font.family;
+    final family = look.font.family;
     return CustomPaint(
       painter: _PatternPainter(look.pattern, bg, fg, titleSize),
       child: Padding(
@@ -240,7 +240,7 @@ class PictureTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final family = look.font == LookFont.onest ? null : look.font.family;
+    final family = look.font.family;
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(

@@ -27,7 +27,7 @@ class CatalogCover extends StatefulWidget {
   const CatalogCover({
     super.key,
     required this.entry,
-    this.radius = 12,
+    this.radius = 14,
     this.titleSize = 15,
     this.sharp = false,
   });
@@ -188,7 +188,7 @@ class CatalogCarousel extends StatelessWidget {
               genre.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -.2),
             ),
           ),
           Semantics(
