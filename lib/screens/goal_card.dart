@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/graphite.dart';
 
-/// Цель дня (30 минут чтения или слушания): песочное кольцо, дни подряд и неделя точками.
+/// Цель дня (30 минут чтения или слушания): кольцо, дни подряд и неделя точками.
 class GoalCard extends StatefulWidget {
   const GoalCard({super.key, required this.store});
 

@@ -20,8 +20,8 @@ enum VoiceFilter {
   final String label;
 }
 
-/// Голоса сервера: сверху «Ваш рассказчик», ниже «Все · Недавние · Избранное» и список
-/// с пластинками (нажатие — послушать) и сердечками.
+/// Голоса сервера: сверху рассказчик, ниже «Все · Недавние · Избранное» и список
+/// со стеклянными дисками (нажатие — послушать) и сердечками.
 class VoiceGallery extends StatefulWidget {
   const VoiceGallery({super.key, required this.narration, required this.preview});
 
@@ -190,7 +190,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
   }
 }
 
-/// «Ваш рассказчик»: кто читает книги, его пластинка и «Послушать».
+/// Кто читает книги: его диск, имя и «Послушать».
 class _NarratorCard extends StatelessWidget {
   const _NarratorCard({
     required this.voice,
@@ -208,84 +208,55 @@ class _NarratorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final voice = this.voice;
-    const height = 236.0;
-    return Shade.over(
-      Palette.dark,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: Container(
-          height: height,
-          color: Graphite.art,
-          child: Stack(
-            children: [
-              Positioned(
-                right: -72,
-                top: 0,
-                child: VinylRecord(
-                  print: voice == null
-                      ? VoicePrint.system
-                      : VoicePrint.of('${voice.id}|${voice.name}'),
-                  size: height,
-                  spinning: playing,
-                ),
-              ),
-              Positioned(
-                left: 20,
-                top: 20,
-                bottom: 20,
-                right: 176,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Ваш рассказчик',
-                      maxLines: 1,
-                      style: TextStyle(fontSize: 14, color: Palette.dark.textMuted),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      voice?.name ?? 'Системный голос',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 25,
-                        height: 1.12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: Text(
-                        voice == null ? 'Голос устройства' : voiceNote(voice),
-                        overflow: TextOverflow.fade,
-                        style: TextStyle(fontSize: 14, height: 1.35, color: Palette.dark.textMuted),
-                      ),
-                    ),
-                    if (voice != null)
-                      FilledButton.icon(
-                        onPressed: onListen,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Palette.dark.accent,
-                          foregroundColor: Palette.dark.onAccent,
-                          minimumSize: const Size(0, 46),
-                          padding: const EdgeInsets.fromLTRB(14, 0, 18, 0),
-                          shape: const StadiumBorder(),
-                          textStyle: const TextStyle(
-                            fontFamily: Graphite.font,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        icon: _ListenGlyph(playing: playing, loading: loading, size: 22),
-                        label: Text(playing || loading ? 'Остановить' : 'Послушать'),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+    return Column(
+      children: [
+        VinylRecord(
+          print: voice == null ? VoicePrint.system : VoicePrint.of('${voice.id}|${voice.name}'),
+          size: wide ? 260 : 220,
+          spinning: playing,
+          lit: true,
+        ),
+        const SizedBox(height: 18),
+        Text(
+          voice?.name ?? 'Системный голос',
+          maxLines: 2,
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 26, height: 1.12, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Text(
+            '${(voice == null ? 'Голос устройства' : voiceNote(voice)).replaceFirst(RegExp(r'\.$'), '')}. '
+            'Читает ваши книги.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 15, height: 1.4, color: Graphite.textMuted),
           ),
         ),
-      ),
+        if (voice != null) ...[
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: onListen,
+            style: FilledButton.styleFrom(
+              backgroundColor: Graphite.accent,
+              foregroundColor: Graphite.onAccent,
+              minimumSize: const Size(0, 50),
+              padding: const EdgeInsets.fromLTRB(18, 0, 24, 0),
+              shape: const StadiumBorder(),
+              side: const BorderSide(color: Color(0x40FFFFFF)),
+              textStyle: const TextStyle(
+                fontFamily: Graphite.font,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            icon: _ListenGlyph(playing: playing, loading: loading, size: 22, onAccent: true),
+            label: Text(playing || loading ? 'Остановить' : 'Послушать'),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -333,6 +304,7 @@ class VoiceRow extends StatelessWidget {
     Widget orb = VinylRecord(
       print: print,
       spinning: playing,
+      lit: selected,
       child: loading ? _ListenGlyph(playing: false, loading: true, size: 22) : null,
     );
     if (onListen != null) {
@@ -450,20 +422,29 @@ class _CreateRow extends StatelessWidget {
   );
 }
 
-/// Играет — пауза, готовится — янтарное кольцо (ход работы), иначе — «играть».
+/// Играет — пауза, готовится — кольцо (ход работы), иначе — «играть».
 class _ListenGlyph extends StatelessWidget {
-  const _ListenGlyph({required this.playing, required this.loading, required this.size});
+  const _ListenGlyph({
+    required this.playing,
+    required this.loading,
+    required this.size,
+    this.onAccent = false,
+  });
 
   final bool playing;
   final bool loading;
   final double size;
+  final bool onAccent;
 
   @override
   Widget build(BuildContext context) {
     if (loading) {
       return SizedBox.square(
         dimension: size * 0.85,
-        child: CircularProgressIndicator(strokeWidth: 2.2, color: Graphite.amber),
+        child: CircularProgressIndicator(
+          strokeWidth: 2.2,
+          color: onAccent ? Graphite.onAccent : Graphite.amber,
+        ),
       );
     }
     return Icon(

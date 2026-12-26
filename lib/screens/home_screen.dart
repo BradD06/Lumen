@@ -11,6 +11,9 @@ import '../catalog/catalog_shelf.dart';
 import '../catalog/catalog_widgets.dart';
 import '../library/book_cover.dart';
 import '../library/book_infos.dart';
+import '../library/book_look_art.dart';
+import '../library/cover_tint.dart';
+import '../library/fluted_glass.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_controller.dart';
@@ -19,6 +22,8 @@ import '../reader/narration_controls.dart' show PlayerPaths;
 import '../shell/app_navigator.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
+import '../theme/app_style.dart';
+import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'catalog_screen.dart';
 import 'tab_page.dart';
@@ -80,7 +85,7 @@ Future<List<StartedBook>> findStarted(
 /// Книга в баннере и строки под ним.
 const _shown = 5;
 
-/// Вкладка «Главная» (Брэд, 23.12.2026): баннер «Продолжить слушать», другие начатые
+/// Вкладка «Главная» (Брэд, 23.12.2026): баннер книги, которую слушают, другие начатые
 /// книги, готовые книги каруселями по жанрам, «Озвучить свою книгу» и подписка.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -149,6 +154,30 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted && search == _search) setState(() => _started = started);
   }
 
+  (String, BookLook, String?)? _tinted;
+
+  /// Акцент всего приложения — из обложки книги в баннере.
+  void _tint(Book? book) {
+    if (book == null) return;
+    final looks = BookLooksScope.maybeOf(context);
+    final look = looks?.of(book.id) ?? BookLook.none;
+    final now = (book.id, look, book.coverPath);
+    if (now == _tinted) return;
+    _tinted = now;
+    final style = StyleScope.of(context);
+    unawaited(
+      CoverTint.of(book, look, picture: looks?.picture(look.coverPicture)).then((color) {
+        // Пока цвет считался, могла начаться другая книга.
+        if (!mounted || _tinted != now) return;
+        WidgetsBinding.instance
+          ..addPostFrameCallback((_) {
+            if (mounted) style.follow(color);
+          })
+          ..scheduleFrame();
+      }),
+    );
+  }
+
   void _scrolled() {
     final offset = _scroll.hasClients ? _scroll.offset : 0.0;
     homeUnderCover.value = _coverHeight > 0 && offset < _coverHeight - 140;
@@ -175,10 +204,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final media = MediaQuery.of(context);
     final wide = media.size.width >= 760;
     final top = media.padding.top + TabPage.windowBar;
-    _coverHeight = shown == null ? 0 : (wide ? 340 : 335) + top;
+    _coverHeight = shown == null ? 0 : (wide ? 420 : 335) + top;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scrolled();
     });
+    _tint(shown?.book);
     final side = wide ? 40.0 : 20.0;
     return ListView(
       key: const PageStorageKey('home'),
@@ -308,266 +338,127 @@ class _Hero extends StatelessWidget {
           label: playing ? 'Пауза' : 'Слушать «${book.title}»',
           onPressed: () => _listen(context, started, store),
         );
-        final open = Semantics(
-          button: true,
-          label: 'Открыть книгу «${book.title}»',
-          excludeSemantics: true,
-          child: GestureDetector(
-            key: const Key('home-hero'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => openBook(book),
-            child: cover,
-          ),
-        );
-        if (wide) {
-          return _WideHero(
-            height: height,
-            cover: open,
-            over: over,
-            book: book,
-            left: left,
-            done: now.done,
-            play: play,
-          );
-        }
-        return _PhoneHero(
+        return _Banner(
           height: height,
-          cover: open,
-          over: over,
-          title: left == null ? book.title : _capital(left),
-          done: now.done,
+          wide: wide,
+          cover: cover!,
+          title: book.title,
+          text: started.fresh && !current
+              ? book.author ?? 'Начать слушать'
+              : left == null
+              ? over
+              : _capital(left),
+          done: started.fresh && !current ? 1 : now.done,
           play: play,
+          open: (child) => Semantics(
+            button: true,
+            label: 'Открыть книгу «${book.title}»',
+            excludeSemantics: true,
+            child: GestureDetector(
+              key: const Key('home-hero'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => openBook(book),
+              child: child,
+            ),
+          ),
         );
       },
-      child: BookCover(book: book, radius: 0, titleSize: 44, sharp: true),
+      child: BookCover(book: book, radius: 0, titleSize: 44, sharp: true, done: 1),
     );
   }
 }
 
-/// На телефоне обложка во всю ширину уходит вниз в тёмный фон, подпись и кнопка лежат на ней.
-/// Высота — меньше половины экрана, чтобы сразу были видны другие книги (Брэд, 25.12.2026).
-class _PhoneHero extends StatelessWidget {
-  const _PhoneHero({
+/// Обложка во всю ширину: прослушанное видно ясно, остальное сквозь рифлёное стекло. Название и
+/// «слушать» — на стеклянной плашке внизу. Высота меньше половины экрана телефона, чтобы сразу
+/// были видны другие книги (Брэд, 25.12.2026).
+class _Banner extends StatelessWidget {
+  const _Banner({
     required this.height,
+    required this.wide,
     required this.cover,
-    required this.over,
     required this.title,
+    required this.text,
     required this.done,
     required this.play,
+    required this.open,
   });
 
   final double height;
+  final bool wide;
   final Widget cover;
-  final String over;
   final String title;
+  final String text;
   final double done;
   final Widget play;
+  final Widget Function(Widget child) open;
 
   @override
   Widget build(BuildContext context) {
-    const dark = Palette.dark;
-    return ClipRRect(
-      borderRadius: BorderRadius.vertical(bottom: Radius.circular(Graphite.isLight ? 32 : 0)),
-      child: SizedBox(
-        height: height,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: ClipRect(
-                child: OverflowBox(
-                  alignment: Alignment.topCenter,
-                  maxHeight: double.infinity,
-                  child: cover,
-                ),
+    final plate = Glass(
+      radius: 30,
+      fill: Graphite.panelFill,
+      padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 14, wide ? 22 : 14, 14),
+      child: Row(
+        spacing: 14,
+        children: [
+          Expanded(
+            // Нажатие на подпись открывает книгу, как и на обложку.
+            child: IgnorePointer(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: wide ? 28 : 22,
+                      height: 1.15,
+                      letterSpacing: -.3,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15, color: Graphite.textMuted),
+                  ),
+                ],
               ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              // Нахлёст в точку: иначе по краю остаётся полоска обложки.
-              bottom: -1,
-              height: 165,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        dark.background.withValues(alpha: 0),
-                        dark.background.withValues(alpha: .9),
-                        dark.background,
-                      ],
-                      stops: const [0, .5, .8],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 20,
-              right: 20,
-              bottom: 20,
-              child: Shade.over(
-                dark,
-                child: Column(
-                  spacing: 14,
-                  children: [
-                    Row(
-                      spacing: 12,
-                      children: [
-                        Expanded(
-                          child: IgnorePointer(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 4,
-                              children: [
-                                Text(over, style: TextStyle(fontSize: 15, color: dark.textMuted)),
-                                Text(
-                                  title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        play,
-                      ],
-                    ),
-                    _Progress(value: done, height: 5),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// На компьютере обложка справа и уходит в тёмный фон, слева крупное название.
-class _WideHero extends StatelessWidget {
-  const _WideHero({
-    required this.height,
-    required this.cover,
-    required this.over,
-    required this.book,
-    required this.left,
-    required this.done,
-    required this.play,
-  });
-
-  final double height;
-  final Widget cover;
-  final String over;
-  final Book book;
-  final String? left;
-  final double done;
-  final Widget play;
-
-  @override
-  Widget build(BuildContext context) {
-    const dark = Palette.dark;
-    final light = Graphite.isLight;
-    final size = MediaQuery.sizeOf(context).width;
-    final title = size >= 1100 ? 48.0 : 38.0;
-    return Padding(
-      padding: light ? const EdgeInsets.fromLTRB(20, 20, 20, 0) : EdgeInsets.zero,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(light ? 36 : 0),
-        child: ColoredBox(
-          color: dark.background,
-          child: SizedBox(
-            height: height,
-            child: Stack(
-              children: [
-                Positioned(
-                  right: size >= 1100 ? 80 : 20,
-                  top: 0,
-                  bottom: 0,
-                  width: (size * .4).clamp(300.0, 460.0),
-                  child: ShaderMask(
-                    // Края обложки мягко сходят в фон.
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (rect) => const LinearGradient(
-                      colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent],
-                      stops: [0, .22, .82, 1],
-                    ).createShader(rect),
-                    child: ClipRect(
-                      child: OverflowBox(
-                        alignment: const Alignment(0, -.85),
-                        maxHeight: double.infinity,
-                        child: cover,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  // Нахлёст в точку: иначе по краю остаётся полоска обложки.
-                  bottom: -1,
-                  height: 121,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [dark.background.withValues(alpha: 0), dark.background],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 40,
-                  bottom: 28,
-                  width: size * .5 - 40,
-                  child: Shade.over(
-                    dark,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(over, style: TextStyle(fontSize: 16, color: dark.textMuted)),
-                        const SizedBox(height: 6),
-                        Text(
-                          book.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'Literata',
-                            fontSize: title,
-                            height: 1.05,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          [?book.author, ?left].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 17),
-                        ),
-                        const SizedBox(height: 18),
-                        Row(
-                          spacing: 20,
-                          children: [
-                            play,
-                            Expanded(child: _Progress(value: done, height: 5)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
-        ),
+          play,
+        ],
+      ),
+    );
+    return SizedBox(
+      height: height,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: open(CoverStage(height: height, done: done, cover: cover)),
+          ),
+          if (wide)
+            Positioned(
+              left: 40,
+              right: 40,
+              bottom: 44,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1200),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(width: 460, child: plate),
+                  ),
+                ),
+              ),
+            )
+          else
+            Positioned(left: 12, right: 12, bottom: 22, child: plate),
+        ],
       ),
     );
   }
@@ -589,12 +480,12 @@ class _PlayCircle extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: Graphite.accent,
-        shape: const CircleBorder(),
+        shape: const CircleBorder(side: BorderSide(color: Color(0x59FFFFFF))),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onPressed,
           child: SizedBox.square(
-            dimension: 56,
+            dimension: 58,
             child: Center(
               child: LineIcon(
                 playing ? PlayerPaths.pause : PlayerPaths.play,
@@ -605,26 +496,6 @@ class _PlayCircle extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    ),
-  );
-}
-
-class _Progress extends StatelessWidget {
-  const _Progress({required this.value, required this.height});
-
-  final double value;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(height / 2),
-      child: LinearProgressIndicator(
-        value: value.clamp(0.0, 1.0),
-        minHeight: height,
-        color: Shade.of(context).amber,
-        backgroundColor: Shade.of(context).track,
       ),
     ),
   );
@@ -661,7 +532,7 @@ class _StartedRows extends StatelessWidget {
   );
 }
 
-/// Книга строкой: откуда она, сколько осталось, полоса и кружок «слушать».
+/// Книга строкой: обложка со стеклом на непрослушанном, сколько осталось и «слушать».
 class BookProgressRow extends StatelessWidget {
   const BookProgressRow({
     super.key,
@@ -678,11 +549,8 @@ class BookProgressRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final book = started.book;
     final from = book.catalog == null ? 'Мой файл' : 'Каталог';
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: Graphite.line)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
         spacing: 14,
         children: [
@@ -697,7 +565,10 @@ class BookProgressRow extends StatelessWidget {
                 child: Row(
                   spacing: 14,
                   children: [
-                    SizedBox(width: 52, child: BookCover(book: book, radius: 6, titleSize: 8)),
+                    SizedBox(
+                      width: 62,
+                      child: BookCover(book: book, radius: 9, titleSize: 9, done: started.done),
+                    ),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -719,8 +590,6 @@ class BookProgressRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 14, color: Graphite.textMuted),
                           ),
-                          const SizedBox(height: 9),
-                          _Progress(value: started.done, height: 4),
                         ],
                       ),
                     ),
@@ -737,12 +606,12 @@ class BookProgressRow extends StatelessWidget {
               excludeSemantics: true,
               child: Material(
                 color: Graphite.glassFill,
-                shape: const CircleBorder(),
+                shape: CircleBorder(side: BorderSide(color: Graphite.glassRim)),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: onListen,
                   child: const SizedBox.square(
-                    dimension: 44,
+                    dimension: 48,
                     child: Center(child: LineIcon(PlayerPaths.play, filled: true)),
                   ),
                 ),
@@ -830,7 +699,10 @@ class _OfferCard extends StatelessWidget {
     button: true,
     child: Material(
       color: Graphite.glassFill,
-      borderRadius: BorderRadius.circular(22),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(26),
+        side: BorderSide(color: Graphite.glassRim),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,

@@ -74,7 +74,7 @@ void main() {
     expect(find.byKey(const ValueKey('voice-b')), findsOneWidget);
     expect(find.text('Низкий и весомый'), findsOneWidget);
     expect(find.text('Создать голос по описанию'), findsOneWidget);
-    expect(find.text('Ваш рассказчик'), findsOneWidget);
+    expect(find.textContaining('Читает ваши книги.'), findsOneWidget);
     expect(n.voiceId, 'a');
 
     await tester.tap(find.text('Избранное'));

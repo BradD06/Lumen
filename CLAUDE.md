@@ -6,7 +6,7 @@ Lumen озвучивает текстовые книги нейроголосо�
 
 - [docs/FEATURES.md](docs/FEATURES.md) — что уже сделано и где код. Не делай заново то, что есть; новую видимую функцию добавляй туда в том же PR.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — этапы по порядку, одна задача на GitHub на этап.
-- [docs/DESIGN.md](docs/DESIGN.md) — дизайн «Экран»: тёмный и светлый стиль.
+- [docs/DESIGN.md](docs/DESIGN.md) — дизайн «Стекло»: тёмный и светлый стиль.
 - [docs/PORTING.md](docs/PORTING.md) — что переносим из Lumen_exemple, API сервера голоса и подвохи.
 - [docs/SYNC.md](docs/SYNC.md) — синхронизация устройств через Google (Apple ID — заготовка), ключи входа.
 - [docs/RUNNING.md](docs/RUNNING.md) — установка и запуск на Mac, iPhone, Windows, Android; что делать при ошибках. Меняешь требования к сборке — обнови его.

@@ -111,10 +111,16 @@ BoxDecoration plankOf(ShelfWood wood) => switch (wood) {
   ShelfWood.oak => _plank(const Color(0xFFB08A60), const Color(0xFF87663F), .25),
   ShelfWood.graphite => _plank(const Color(0xFF45464C), const Color(0xFF2E2F34), .14),
   ShelfWood.glass => BoxDecoration(
-    color: const Color(0x24FFFFFF),
-    borderRadius: BorderRadius.circular(3),
-    border: Border.all(color: const Color(0x38FFFFFF)),
-    boxShadow: const [BoxShadow(color: Color(0x59000000), blurRadius: 22, offset: Offset(0, 14))],
+    borderRadius: BorderRadius.circular(4),
+    gradient: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: Graphite.isLight
+          ? const [Color(0xFFF7FBFC), Color(0xFFC6D5DC)]
+          : const [Color(0xFF8D9CA6), Color(0xFF4C5862)],
+    ),
+    border: Border.all(color: Graphite.isLight ? Colors.white : const Color(0x4DFFFFFF)),
+    boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 18, offset: Offset(0, 10))],
   ),
 };
 

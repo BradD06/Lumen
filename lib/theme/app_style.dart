@@ -52,20 +52,42 @@ class StyleScopeState extends State<StyleScope> with WidgetsBindingObserver {
     _apply();
   }
 
-  Palette get _wanted => switch (_style) {
-    AppStyle.light => Palette.light,
-    AppStyle.dark => Palette.dark,
+  /// Цвет обложки книги, которую слушают: из него весь акцент. Помнится до следующего запуска,
+  /// чтобы приложение не открывалось в чужом цвете.
+  void follow(Color? seed) {
+    if (seed == Graphite.seed) return;
+    Graphite.seed = seed;
+    widget.prefs?.setString(_seedKey, seed == null ? '' : seed.toARGB32().toRadixString(16));
+    _apply();
+  }
+
+  static const _seedKey = 'app.accent';
+
+  bool get _light => switch (_style) {
+    AppStyle.light => true,
+    AppStyle.dark => false,
     AppStyle.system =>
-      WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.light
-          ? Palette.light
-          : Palette.dark,
+      WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.light,
   };
+
+  /// Из чего собран нынешний [Graphite.palette]: стиль и цвет книги.
+  (bool, Color?)? _painted;
+
+  bool _paint() {
+    final now = (_light, Graphite.seed);
+    if (now == _painted) return false;
+    _painted = now;
+    Graphite.palette = _light ? Graphite.light : Graphite.dark;
+    return true;
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    Graphite.palette = _wanted;
+    final seed = int.tryParse(widget.prefs?.getString(_seedKey) ?? '', radix: 16);
+    Graphite.seed = seed == null ? null : Color(seed);
+    _paint();
     if (widget.prefs != null) _followIcon();
   }
 
@@ -82,10 +104,7 @@ class StyleScopeState extends State<StyleScope> with WidgetsBindingObserver {
       unawaited(AppIcon.follow(light: Graphite.isLight, chosen: _style != AppStyle.system));
 
   void _apply() {
-    if (Graphite.palette != _wanted) {
-      Graphite.palette = _wanted;
-      _repaint(context as Element);
-    }
+    if (_paint()) _repaint(context as Element);
     setState(() {});
     _followIcon();
   }

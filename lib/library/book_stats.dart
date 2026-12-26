@@ -435,7 +435,7 @@ class _Section extends StatelessWidget {
   );
 }
 
-/// Две недели столбиками: светлое — читали, песочное — слушали.
+/// Две недели столбиками: светлое — читали, в цвет акцента — слушали.
 class _Chart extends StatelessWidget {
   const _Chart({required this.days});
 

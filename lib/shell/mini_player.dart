@@ -1,4 +1,4 @@
-import 'package:lumen_core/lumen_core.dart' show Book;
+import 'package:lumen_core/lumen_core.dart' show Book, ReadingProgress;
 import 'package:material_ui/material_ui.dart';
 
 import '../catalog/catalog_shelf.dart';
@@ -12,8 +12,8 @@ import 'app_navigator.dart';
 
 /// Мини-плеер, как в Apple Music (Брэд, 02.12.2026): книга играет, пока ходишь по
 /// разделам. Стеклянная плашка над островом на любой ширине окна (Брэд, 06.12.2026):
-/// обложка, книга и глава, пауза и следующая фраза, снизу тонкая песочная полоска
-/// главы. На широком окне добавлены «предыдущая фраза» и песочная пауза. На паузе вместо
+/// обложка (стекло на ней показывает место в книге), книга и глава, пауза и следующая
+/// фраза. На широком окне добавлены «предыдущая фраза» и пауза в цвет акцента. На паузе вместо
 /// следующей фразы — крестик: убрать книгу из плеера. Нажатие — открыть книгу.
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key});
@@ -49,9 +49,17 @@ class MiniPlayer extends StatelessWidget {
             onPressed: n.nextPhrase,
           )
         : _MiniButton(label: 'Закрыть', path: Icons24.close, line: true, onPressed: n.close);
-    final bar = ValueListenableBuilder(
+    // Сколько книги прослушано — видно по стеклу на обложке.
+    final chars = [for (final c in book.chapters) c.text.length];
+    final cover = ValueListenableBuilder(
       valueListenable: n.live,
-      builder: (context, live, _) => _Bar(value: text.progressAt(live.offset)),
+      builder: (context, live, _) => _Cover(
+        book: book,
+        height: 48,
+        done: ReadingProgress.empty
+            .withChapter(n.chapterIndex, text.progressAt(live.offset))
+            .ofBook(chars),
+      ),
     );
     final subtitle = n.preparing(book.id)
         ? 'Готовлю книгу к прослушиванию'
@@ -61,11 +69,11 @@ class MiniPlayer extends StatelessWidget {
       child: Stack(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
+            padding: const EdgeInsets.fromLTRB(18, 0, 10, 0),
             child: Row(
               spacing: 10,
               children: [
-                _Cover(book: book, height: 44),
+                cover,
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -90,12 +98,10 @@ class MiniPlayer extends StatelessWidget {
               ],
             ),
           ),
-          // Сколько главы прослушано — тонкая песочная полоска по низу.
-          Positioned(left: 50, right: 18, bottom: 0, height: 2, child: bar),
         ],
       ),
     );
-    const radius = 18.0;
+    const radius = height / 2;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),
       child: Semantics(
@@ -104,7 +110,6 @@ class MiniPlayer extends StatelessWidget {
         child: Glass(
           radius: radius,
           fill: Graphite.islandFill,
-          border: Graphite.islandBorder,
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(borderRadius: BorderRadius.circular(radius), onTap: open, child: body),
@@ -130,38 +135,17 @@ class MiniPlayer extends StatelessWidget {
 }
 
 class _Cover extends StatelessWidget {
-  const _Cover({required this.book, required this.height});
+  const _Cover({required this.book, required this.height, required this.done});
 
   final Book book;
   final double height;
+  final double done;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: height * .72,
+    width: height * 2 / 3,
     height: height,
-    child: BookCover(book: book, radius: 6, titleSize: 5),
-  );
-}
-
-class _Bar extends StatelessWidget {
-  const _Bar({required this.value});
-
-  final double value;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(2),
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        ColoredBox(color: Graphite.track),
-        FractionallySizedBox(
-          alignment: Alignment.centerLeft,
-          widthFactor: value.clamp(0.0, 1.0),
-          child: ColoredBox(color: Graphite.amber),
-        ),
-      ],
-    ),
+    child: BookCover(book: book, radius: 7, titleSize: 5, done: done, edge: 1),
   );
 }
 

@@ -8,6 +8,7 @@ import 'package:lumen_voice/lumen_voice.dart'
     show CatalogChapterState, SpeechBlock, SpeechPart, SpeechText;
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
+import '../library/book_cover.dart';
 import '../library/book_transitions.dart';
 import '../library/chapter_content.dart';
 import '../library/library_scope.dart';
@@ -954,6 +955,13 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
                         seconds: _chapterSeconds,
                         onSeek: _seek,
                         onTab: _openSheet,
+                        cover: BookCover(
+                          book: widget.book,
+                          radius: 0,
+                          titleSize: 40,
+                          sharp: true,
+                          done: 1,
+                        ),
                       ),
                     ),
                   ),

@@ -104,7 +104,7 @@ class ChapterItemView extends StatelessWidget {
   }
 }
 
-/// Подсветка голоса под текстом: предложение — серая плашка, слово — песочная с тёмными буквами, у каждой
+/// Подсветка голоса под текстом: предложение — серая плашка, слово — в цвет акцента, у каждой
 /// строки свои скруглённые углы. Рисуется за абзацем, сам текст не меняется.
 class NarrationMarks extends SingleChildRenderObjectWidget {
   const NarrationMarks({
@@ -216,7 +216,7 @@ class RenderNarrationMarks extends RenderProxyBox {
       canvas.drawRRect(mark, Paint()..color = _sentenceColor);
     }
     super.paint(context, offset);
-    // Слово: песочная плашка, а на ней те же буквы тёмными. На светлой и тёмной странице
+    // Слово: плашка в цвет акцента, а на ней те же буквы поверх. На светлой и тёмной странице
     // читается одинаково.
     for (final mark in marks(word)) {
       canvas

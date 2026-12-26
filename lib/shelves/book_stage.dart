@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:lumen_core/lumen_core.dart';
@@ -7,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/book_cover.dart';
 import '../library/widgets.dart';
+import '../theme/glass.dart';
 import '../theme/graphite.dart';
 
 /// Действие под книгой на сцене: id, подпись, значок (путь SVG).
@@ -135,8 +135,8 @@ class _BookStage extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => Navigator.of(context).pop(),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 18 * t, sigmaY: 18 * t),
-                    child: ColoredBox(color: Colors.black.withValues(alpha: .45 * t)),
+                    filter: glassFilter(18 * t),
+                    child: ColoredBox(color: Graphite.background.withValues(alpha: .62 * t)),
                   ),
                 ),
               ),

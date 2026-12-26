@@ -189,7 +189,7 @@ class PlayerIcon extends StatelessWidget {
   }
 }
 
-/// Тонкое стекло читалки: размытие, еле заметная заливка, волосяная кромка, без тени.
+/// Тонкое стекло читалки: размытие, еле заметная заливка, светлая кромка, без тени.
 class HairlineGlass extends StatelessWidget {
   const HairlineGlass({
     super.key,
@@ -207,7 +207,6 @@ class HairlineGlass extends StatelessWidget {
     radius: radius,
     blur: 24,
     fill: Shade.of(context).hairlineFill,
-    border: Shade.of(context).hairlineBorder,
     shadow: false,
     padding: padding,
     child: child,
@@ -259,7 +258,7 @@ class PlayerButton extends StatelessWidget {
   }
 }
 
-/// Пауза / «Слушать»: песочный круг; пока голос готовит фразу — в нём бежит кольцо.
+/// Пауза / «Слушать»: круг в цвет акцента; пока голос готовит фразу — в нём бежит кольцо.
 class PlayPauseButton extends StatelessWidget {
   const PlayPauseButton({
     super.key,
@@ -308,6 +307,7 @@ class PlayPauseButton extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: onPressed == null ? c.track : c.accent,
+                  border: Border.all(color: const Color(0x59FFFFFF)),
                 ),
                 child: icon,
               ),

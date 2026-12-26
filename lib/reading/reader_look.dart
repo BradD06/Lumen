@@ -7,10 +7,10 @@ import '../theme/graphite.dart';
 /// Цвет страницы — это содержимое, как обложка, и от стиля приложения не зависит. Пока тему не
 /// выбрали, она идёт за стилем: в светлом — бумага, в тёмном — графит.
 enum PageTheme {
-  paper('Бумага', Color(0xFFF4F1EA), Color(0xFF2A2622), Color(0xFF6E675D)),
-  dusk('Сумерки', Color(0xFF2A2622), Color(0xFFD9CDB8), Color(0xFFA89C88)),
-  graphite('Графит', Color(0xFF1C202B), Color(0xFFE6E2DB), Color(0xFF9DA7B2)),
-  ink('Чернила', Color(0xFF000000), Color(0xFFBDBDC2), Color(0xFF8D8D96));
+  paper('Бумага', Color(0xFFF1F2F0), Color(0xFF1B1F23), Color(0xFF5E666D)),
+  dusk('Сумерки', Color(0xFF38332D), Color(0xFFE6DAC6), Color(0xFFB5A994)),
+  graphite('Графит', Color(0xFF22262B), Color(0xFFEDEFF0), Color(0xFFA9B2BA)),
+  ink('Чернила', Color(0xFF000000), Color(0xFFC9CBCE), Color(0xFF8D9196));
 
   const PageTheme(this.title, this.page, this.text, this.muted);
 
@@ -33,10 +33,10 @@ enum PageTheme {
       tile: Color(tile),
     );
     return switch (this) {
-      paper => on(Palette.light, 0xFF1C202B, 0xFFFFFDF9, 0xFFE7E2D9),
-      dusk => on(Palette.dark, 0xFFF5F6F7, 0xFF3A342D, 0xFF4D453B),
-      graphite => on(Palette.dark, 0xFFF5F6F7, 0xFF2F3645, 0xFF414B5C),
-      ink => on(Palette.dark, 0xFFF5F6F7, 0xFF15181F, 0xFF262A33),
+      paper => on(Graphite.light, 0xFF14181C, 0xB8FFFFFF, 0x14141E28),
+      dusk => on(Graphite.dark, 0xFFF7F3EB, 0xB8514A41, 0x24FFFFFF),
+      graphite => on(Graphite.dark, 0xFFF4F6F7, 0xB83F4750, 0x24FFFFFF),
+      ink => on(Graphite.dark, 0xFFF4F6F7, 0xC22A2E33, 0x24FFFFFF),
     };
   }
 
@@ -52,7 +52,7 @@ enum PageTheme {
 enum PageFont {
   literata('Literata', 'Literata'),
   ptSerif('PT Serif', 'PT Serif'),
-  onest('Geologica', Graphite.font);
+  onest('Geologica', 'Geologica');
 
   const PageFont(this.title, this.family);
 

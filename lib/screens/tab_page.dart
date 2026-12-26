@@ -94,10 +94,10 @@ class TabPage extends StatelessWidget {
                             child: Text(
                               title,
                               style: const TextStyle(
-                                fontSize: 32,
-                                height: 1.15,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.4,
+                                fontSize: 34,
+                                height: 1.12,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.6,
                               ),
                             ),
                           ),
@@ -152,7 +152,8 @@ class EmptyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Glass(
-      radius: 26,
+      radius: 28,
+      blur: 0,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
       child: Column(
         spacing: 12,
@@ -193,7 +194,7 @@ class EmptyCard extends StatelessWidget {
   }
 }
 
-/// Песочная кнопка: главное действие экрана.
+/// Кнопка в цвет книги: главное действие экрана.
 class AccentButton extends StatelessWidget {
   const AccentButton({super.key, required this.label, this.onPressed});
 
@@ -205,11 +206,12 @@ class AccentButton extends StatelessWidget {
     return FilledButton(
       onPressed: onPressed,
       style: FilledButton.styleFrom(
-        backgroundColor: Graphite.accent,
-        foregroundColor: Graphite.onAccent,
+        backgroundColor: Shade.of(context).accent,
+        foregroundColor: Shade.of(context).onAccent,
         minimumSize: const Size(0, 52),
         padding: const EdgeInsets.symmetric(horizontal: 24),
         shape: const StadiumBorder(),
+        side: const BorderSide(color: Color(0x40FFFFFF)),
         textStyle: const TextStyle(
           fontFamily: Graphite.font,
           fontSize: 16,
@@ -283,7 +285,8 @@ class SettingsGroup extends StatelessWidget {
           ),
         ),
       Glass(
-        radius: 16,
+        radius: 22,
+        blur: 0,
         shadow: false,
         child: Material(
           type: MaterialType.transparency,
@@ -340,7 +343,7 @@ class SectionHeader extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.2),
           ),
         ),
         if (onTap != null) LineIcon(Icons24.forward, size: 20, color: Graphite.textFaint),
@@ -367,7 +370,11 @@ class StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: Graphite.glassFill, borderRadius: BorderRadius.circular(16)),
+    decoration: BoxDecoration(
+      color: Graphite.glassFill,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: Graphite.glassRim),
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 2,

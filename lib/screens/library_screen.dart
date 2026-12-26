@@ -183,18 +183,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
       builder: (context, shares) => _ReadScope(
         shares: shares.data ?? const {},
         finished: finished,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Offstage(
-              offstage: !root,
-              child: HeroMode(
-                enabled: root,
-                child: TickerMode(enabled: root, child: _root(books, finished)),
+        child: CoverProgress(
+          done: {
+            for (final MapEntry(:key, :value)
+                in (shares.data ?? const <String, ReadShare>{}).entries)
+              if (value.done > 0 && !finished.contains(key)) key: value.done,
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Offstage(
+                offstage: !root,
+                child: HeroMode(
+                  enabled: root,
+                  child: TickerMode(enabled: root, child: _root(books, finished)),
+                ),
               ),
-            ),
-            if (!root) _sectionPage(books, finished),
-          ],
+              if (!root) _sectionPage(books, finished),
+            ],
+          ),
         ),
       ),
     );
@@ -656,7 +663,7 @@ class _ReadScope extends InheritedWidget {
   bool updateShouldNotify(_ReadScope old) => shares != old.shares || finished != old.finished;
 }
 
-/// «Каталог · осталось 52 минуты» и полоса; у дочитанной книги — «Дочитана».
+/// «Осталось 52 минуты»; у дочитанной книги — «Дочитана».
 class _ReadStatusLine extends StatelessWidget {
   const _ReadStatusLine({required this.book, required this.size});
 
@@ -682,18 +689,6 @@ class _ReadStatusLine extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: size, color: Graphite.textMuted),
         ),
-        if (share != null) ...[
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(
-              value: share.done,
-              minHeight: 4,
-              color: Graphite.amber,
-              backgroundColor: Graphite.track,
-            ),
-          ),
-        ],
       ],
     );
   }

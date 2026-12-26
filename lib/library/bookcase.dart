@@ -59,6 +59,7 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
     return Shelf(
       id: '',
       name: 'Без полки',
+      wood: ShelfWood.glass,
       items: [
         for (final id in data.books.keys)
           if (!placed.contains(id)) ShelfItem.book(id),
@@ -96,7 +97,7 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
             shelf.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -0.2),
           ),
         ),
         Text('$count', style: TextStyle(fontSize: 15, color: Graphite.textFaint)),
