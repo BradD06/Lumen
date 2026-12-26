@@ -12,7 +12,7 @@ import 'app_navigator.dart';
 
 /// Мини-плеер, как в Apple Music (Брэд, 02.12.2026): книга играет, пока ходишь по
 /// разделам. Стеклянная плашка над островом на любой ширине окна (Брэд, 06.12.2026):
-/// обложка (стекло на ней показывает место в книге), книга и глава, пауза и следующая
+/// обложка (закладка на ней показывает место в книге), книга и глава, пауза и следующая
 /// фраза. На широком окне добавлены «предыдущая фраза» и пауза в цвет акцента. На паузе вместо
 /// следующей фразы — крестик: убрать книгу из плеера. Нажатие — открыть книгу.
 class MiniPlayer extends StatelessWidget {
@@ -49,7 +49,7 @@ class MiniPlayer extends StatelessWidget {
             onPressed: n.nextPhrase,
           )
         : _MiniButton(label: 'Закрыть', path: Icons24.close, line: true, onPressed: n.close);
-    // Сколько книги прослушано — видно по стеклу на обложке.
+    // Сколько книги прослушано — видно по закладке на обложке.
     final chars = [for (final c in book.chapters) c.text.length];
     final cover = ValueListenableBuilder(
       valueListenable: n.live,
@@ -145,7 +145,7 @@ class _Cover extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: height * 2 / 3,
     height: height,
-    child: BookCover(book: book, radius: 7, titleSize: 5, done: done, edge: 1),
+    child: BookCover(book: book, radius: 7, titleSize: 5, done: done),
   );
 }
 

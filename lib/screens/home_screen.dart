@@ -13,7 +13,8 @@ import '../library/book_cover.dart';
 import '../library/book_infos.dart';
 import '../library/book_look_art.dart';
 import '../library/cover_tint.dart';
-import '../library/fluted_glass.dart';
+import '../library/bookmark.dart';
+import '../library/cover_stage.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_controller.dart';
@@ -348,7 +349,7 @@ class _Hero extends StatelessWidget {
               : left == null
               ? over
               : _capital(left),
-          done: started.fresh && !current ? 1 : now.done,
+          done: started.fresh && !current ? 0 : now.done,
           play: play,
           open: (child) => Semantics(
             button: true,
@@ -363,13 +364,13 @@ class _Hero extends StatelessWidget {
           ),
         );
       },
-      child: BookCover(book: book, radius: 0, titleSize: 44, sharp: true, done: 1),
+      child: BookCover(book: book, radius: 0, titleSize: 44, sharp: true, done: 0),
     );
   }
 }
 
-/// Обложка во всю ширину: прослушанное видно ясно, остальное сквозь рифлёное стекло. Название и
-/// «слушать» — на стеклянной плашке внизу. Высота меньше половины экрана телефона, чтобы сразу
+/// Обложка во всю ширину. Название и «слушать» — на стеклянной плашке внизу, над ней торчит
+/// закладка: чем правее, тем дальше место в книге. Высота меньше половины экрана телефона, чтобы сразу
 /// были видны другие книги (Брэд, 25.12.2026).
 class _Banner extends StatelessWidget {
   const _Banner({
@@ -394,44 +395,49 @@ class _Banner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final plate = Glass(
+    final plate = Bookmarked(
+      done: done,
       radius: 30,
-      fill: Graphite.panelFill,
-      padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 14, wide ? 22 : 14, 14),
-      child: Row(
-        spacing: 14,
-        children: [
-          Expanded(
-            // Нажатие на подпись открывает книгу, как и на обложку.
-            child: IgnorePointer(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 3,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: wide ? 28 : 22,
-                      height: 1.15,
-                      letterSpacing: -.3,
-                      fontWeight: FontWeight.w700,
+      tab: 26,
+      child: Glass(
+        radius: 30,
+        fill: Graphite.panelFill,
+        padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 14, wide ? 22 : 14, 14),
+        child: Row(
+          spacing: 14,
+          children: [
+            Expanded(
+              // Нажатие на подпись открывает книгу, как и на обложку.
+              child: IgnorePointer(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 3,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: wide ? 28 : 22,
+                        height: 1.15,
+                        letterSpacing: -.3,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15, color: Graphite.textMuted),
-                  ),
-                ],
+                    Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15, color: Graphite.textMuted),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          play,
-        ],
+            play,
+          ],
+        ),
       ),
     );
     return SizedBox(
@@ -439,7 +445,7 @@ class _Banner extends StatelessWidget {
       child: Stack(
         children: [
           Positioned.fill(
-            child: open(CoverStage(height: height, done: done, cover: cover)),
+            child: open(CoverStage(height: height, cover: cover)),
           ),
           if (wide)
             Positioned(
@@ -532,7 +538,7 @@ class _StartedRows extends StatelessWidget {
   );
 }
 
-/// Книга строкой: обложка со стеклом на непрослушанном, сколько осталось и «слушать».
+/// Книга строкой: обложка с закладкой, сколько осталось и «слушать».
 class BookProgressRow extends StatelessWidget {
   const BookProgressRow({
     super.key,

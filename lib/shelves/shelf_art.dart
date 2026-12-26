@@ -6,6 +6,7 @@ import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_cover.dart';
+import '../library/bookmark.dart';
 import '../library/book_look_art.dart';
 import '../library/widgets.dart';
 import '../theme/graphite.dart';
@@ -575,15 +576,18 @@ class ShelfArt extends StatelessWidget {
         height = math.max(height, spineOf(other, looks?.of(other) ?? BookLook.none).$2);
       }
     }
-    return BookSpine(
-      book: t.book,
-      id: id,
-      look: look,
-      height: _row * height,
-      width: width * scale,
-      scale: scale,
-      worn: finished.contains(id),
-      picturePath: look.spine == SpineBase.picture ? looks?.picture(look.spineSource) : null,
+    return Bookmarked(
+      done: CoverProgress.of(context, id),
+      child: BookSpine(
+        book: t.book,
+        id: id,
+        look: look,
+        height: _row * height,
+        width: width * scale,
+        scale: scale,
+        worn: finished.contains(id),
+        picturePath: look.spine == SpineBase.picture ? looks?.picture(look.spineSource) : null,
+      ),
     );
   }
 

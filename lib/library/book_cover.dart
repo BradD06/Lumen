@@ -1,11 +1,10 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'book_look_art.dart';
-import 'fluted_glass.dart';
+import 'bookmark.dart';
 
 /// Обложка книги, 2:3. Свой вид книги (своя картинка или нарисованная), иначе
 /// картинка из файла книги в полном цвете, а если её нет — цветная обложка с названием.
@@ -18,7 +17,6 @@ class BookCover extends StatelessWidget {
     this.look,
     this.sharp = false,
     this.done,
-    this.edge = 1.5,
   });
 
   final Book book;
@@ -28,12 +26,9 @@ class BookCover extends StatelessWidget {
   /// Обложка во всю ширину экрана: картинка грузится крупнее.
   final bool sharp;
 
-  /// Сколько прослушано, 0…1: остальное закрывает рифлёное стекло. `null` — как у книги в
-  /// [CoverProgress], а без него обложка без стекла.
+  /// Сколько прослушано, 0…1: место в книге показывает закладка ([Bookmarked]). `null` — как у
+  /// книги в [CoverProgress], ноль — без закладки.
   final double? done;
-
-  /// Толщина грани стекла: у большой обложки толще.
-  final double edge;
 
   /// Вид для предпросмотра; `null` — сохранённый вид книги.
   final BookLook? look;
@@ -88,27 +83,11 @@ class BookCover extends StatelessWidget {
     }
     return AspectRatio(
       aspectRatio: 2 / 3,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: switch (done ?? CoverProgress.of(context, book.id)) {
-          final double done when done < 1 => FlutedGlass(done: done, edge: edge, child: art),
-          _ => art,
-        },
+      child: Bookmarked(
+        done: done ?? CoverProgress.of(context, book.id),
+        radius: radius,
+        child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: art),
       ),
     );
   }
-}
-
-/// Сколько прослушано в начатых книгах: обложки ниже показывают это стеклом. Неначатая и
-/// дослушанная книга — без стекла.
-class CoverProgress extends InheritedWidget {
-  const CoverProgress({super.key, required this.done, required super.child});
-
-  final Map<String, double> done;
-
-  static double? of(BuildContext context, String bookId) =>
-      context.dependOnInheritedWidgetOfExactType<CoverProgress>()?.done[bookId];
-
-  @override
-  bool updateShouldNotify(CoverProgress old) => !mapEquals(old.done, done);
 }
