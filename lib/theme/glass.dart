@@ -58,25 +58,66 @@ class Glass extends StatelessWidget {
       ),
     );
     if (blur > 0) body = BackdropFilter(filter: glassFilter(blur / 2), child: body);
-    return DecoratedBox(
-      // Тень — на форме, а не на содержимом.
-      decoration: BoxDecoration(
-        borderRadius: shape,
-        boxShadow: shadow
-            ? [
-                // Только снаружи: под полупрозрачным стеклом тень не темнит его.
-                BoxShadow(
-                  color: shade.glassShadow,
-                  blurRadius: 34,
-                  offset: const Offset(0, 14),
-                  blurStyle: BlurStyle.outer,
-                ),
-              ]
-            : null,
-      ),
+    return CustomPaint(
+      painter: shadow ? GlassShadow(color: shade.glassShadow, radius: radius) : null,
       child: ClipRRect(borderRadius: shape, child: body),
     );
   }
+}
+
+/// Тень стекла только снаружи формы: под полупрозрачным стеклом она бы темнила его.
+/// Не [BlurStyle.outer]: у него вырез сдвигается вместе с тенью и виден вторым контуром.
+void paintGlassShadow(
+  Canvas canvas,
+  Path shape, {
+  required Color color,
+  required double blur,
+  required Offset offset,
+}) {
+  final around = shape.getBounds().shift(offset).inflate(blur * 2 + offset.distance);
+  canvas
+    ..save()
+    ..clipPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(around)
+        ..addPath(shape, Offset.zero),
+    )
+    ..drawPath(
+      shape.shift(offset),
+      Paint()
+        ..color = color
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, Shadow.convertRadiusToSigma(blur)),
+    )
+    ..restore();
+}
+
+/// Тень скруглённого стекла; круг — это радиус в половину стороны.
+class GlassShadow extends CustomPainter {
+  const GlassShadow({
+    required this.color,
+    required this.radius,
+    this.blur = 34,
+    this.offset = const Offset(0, 14),
+  });
+
+  final Color color;
+  final double radius;
+  final double blur;
+  final Offset offset;
+
+  @override
+  void paint(Canvas canvas, Size size) => paintGlassShadow(
+    canvas,
+    Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius))),
+    color: color,
+    blur: blur,
+    offset: offset,
+  );
+
+  @override
+  bool shouldRepaint(GlassShadow old) =>
+      old.color != color || old.radius != radius || old.blur != blur || old.offset != offset;
 }
 
 /// Кромка стекла: сверху яркая, по бокам гаснет, снизу слабый отсвет.

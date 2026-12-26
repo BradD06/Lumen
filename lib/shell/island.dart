@@ -273,11 +273,12 @@ class _IslandShadow extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawPath(
-      notchedIsland(size, notchX, notch).shift(const Offset(0, 10)),
-      Paint()
-        ..color = Graphite.glassShadow
-        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 15),
+    paintGlassShadow(
+      canvas,
+      notchedIsland(size, notchX, notch),
+      color: Graphite.glassShadow,
+      blur: 26,
+      offset: const Offset(0, 10),
     );
   }
 

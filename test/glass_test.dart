@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/library/book_cover.dart';
 import 'package:lumen/library/cover_tint.dart';
 import 'package:lumen/library/fluted_glass.dart';
+import 'package:lumen/theme/glass.dart';
 import 'package:lumen/theme/graphite.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -122,6 +123,37 @@ void main() {
           expect(contrastOf(c.accent, c.onAccent), greaterThan(4.5), reason: '$hue $s $l');
         }
       }
+    }
+  });
+
+  testWidgets('тень стекла: внутри чисто, под нижним краем нет второго контура', (tester) async {
+    await tester.pumpWidget(
+      const Center(
+        child: RepaintBoundary(
+          key: box,
+          child: ColoredBox(
+            color: Color(0xFFFFFFFF),
+            child: Padding(
+              padding: EdgeInsets.all(60),
+              child: CustomPaint(
+                size: Size(80, 80),
+                painter: GlassShadow(color: Color(0x80000000), radius: 40),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final pixels = await tester.runAsync(() async {
+      final image = await tester.renderObject<RenderRepaintBoundary>(find.byKey(box)).toImage();
+      return (await image.toByteData())!;
+    });
+    int red(int y) => pixels!.getUint8((y * 200 + 100) * 4);
+    expect(red(136), 255);
+    // Сразу под краем темнее всего, дальше только светлеет.
+    expect(red(143), lessThan(240));
+    for (var y = 143; y < 185; y++) {
+      expect(red(y + 1), greaterThanOrEqualTo(red(y) - 1), reason: 'строка $y');
     }
   });
 }
