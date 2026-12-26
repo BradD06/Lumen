@@ -5,7 +5,7 @@ import '../catalog/catalog_shelf.dart';
 import '../catalog/catalog_widgets.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
-import '../library/fluted_glass.dart';
+import '../library/cover_stage.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'catalog_book_screen.dart';
@@ -242,7 +242,7 @@ class _Genres extends StatelessWidget {
   );
 }
 
-/// «Книга недели», её выбирает владелец в админ-панели: обложка на рифлёном стекле из неё же.
+/// «Книга недели», её выбирает владелец в админ-панели: обложка поверх себя же, размытой.
 class _WeekCard extends StatelessWidget {
   const _WeekCard({required this.entry});
 
@@ -302,21 +302,9 @@ class _WeekCard extends StatelessWidget {
                   child: Stack(
                     children: [
                       Positioned.fill(
-                        child: FlutedGlass(
-                          done: 0,
-                          edge: 0,
-                          ribs: wide ? 30 : 15,
-                          child: ClipRect(
-                            child: OverflowBox(
-                              maxHeight: double.infinity,
-                              child: CatalogCover(
-                                entry: entry,
-                                radius: 0,
-                                titleSize: 40,
-                                sharp: true,
-                              ),
-                            ),
-                          ),
+                        child: CoverFill(
+                          soft: true,
+                          cover: CatalogCover(entry: entry, radius: 0, titleSize: 40),
                         ),
                       ),
                       Positioned(

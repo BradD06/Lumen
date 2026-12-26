@@ -1,98 +1,67 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/library/book_cover.dart';
+import 'package:lumen/library/bookmark.dart';
 import 'package:lumen/library/cover_tint.dart';
-import 'package:lumen/library/fluted_glass.dart';
 import 'package:lumen/theme/glass.dart';
 import 'package:lumen/theme/graphite.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Слева красное, справа синее, граница на 60 %.
-class _Halves extends CustomPainter {
-  const _Halves(this.left);
-
-  final Color left;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas
-      ..drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0000FF))
-      ..drawRect(Rect.fromLTWH(0, 0, size.width * .6, size.height), Paint()..color = left);
-  }
-
-  @override
-  bool shouldRepaint(_Halves old) => old.left != left;
-}
-
 void main() {
   const box = Key('box');
 
-  Future<Color> pixel(WidgetTester tester, double x) async {
-    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(box));
-    return (await tester.runAsync(() async {
-      final image = await boundary.toImage();
-      final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
-      final at = (50 * image.width + x.round()) * 4;
-      return Color.fromARGB(
-        255,
-        bytes.getUint8(at),
-        bytes.getUint8(at + 1),
-        bytes.getUint8(at + 2),
-      );
-    }))!;
-  }
-
-  Widget glass(double done, Color left) => Center(
-    child: RepaintBoundary(
-      key: box,
-      child: SizedBox(
-        width: 130,
-        height: 100,
-        child: FlutedGlass(
-          done: done,
-          child: CustomPaint(painter: _Halves(left)),
-        ),
-      ),
-    ),
-  );
-
-  testWidgets('до грани обложка как есть, дальше — сквозь стекло, грань едет', (tester) async {
-    const red = Color(0xFFFF0000);
-    await tester.pumpWidget(glass(.4, red));
-    expect(await pixel(tester, 10), red);
-    // Стекло меняет картинку: ровного красного за гранью нет.
-    expect(await pixel(tester, 61), isNot(red));
-    await tester.pumpWidget(glass(.55, red));
-    expect(await pixel(tester, 61), red);
-    // Картинка под стеклом сменилась — снимок обновился.
-    await tester.pumpWidget(glass(.55, const Color(0xFF00FF00)));
-    expect(await pixel(tester, 10), const Color(0xFF00FF00));
-  });
-
-  testWidgets('стекло только на начатых книгах', (tester) async {
-    Widget cover(Map<String, double> done) => Directionality(
+  testWidgets('закладка: у начатой цветная, у дочитанной золотая, у неначатой нет', (tester) async {
+    BookmarkPainter? mark() => tester
+        .widgetList<CustomPaint>(
+          find.descendant(of: find.byType(BookCover), matching: find.byType(CustomPaint)),
+        )
+        .map((p) => p.foregroundPainter)
+        .whereType<BookmarkPainter>()
+        .firstOrNull;
+    Widget cover(Map<String, double> done, {double? own}) => Directionality(
       textDirection: TextDirection.ltr,
       child: CoverProgress(
         done: done,
-        child: const Center(
+        child: Center(
           child: SizedBox(
             width: 100,
             child: BookCover(
-              book: Book(id: 'a', title: 'А'),
+              book: const Book(id: 'a', title: 'А'),
+              done: own,
             ),
           ),
         ),
       ),
     );
     await tester.pumpWidget(cover(const {}));
-    expect(find.byType(FlutedGlass), findsNothing);
+    expect(mark(), isNull);
     await tester.pumpWidget(cover(const {'a': .3}));
-    expect(find.byType(FlutedGlass), findsOneWidget);
+    expect(mark()!.done, .3);
     await tester.pumpWidget(cover(const {'a': 1}));
-    expect(find.byType(FlutedGlass), findsNothing);
+    expect(mark()!.done, 1);
+    // Большая обложка на экране просит без закладки.
+    await tester.pumpWidget(cover(const {'a': .3}, own: 0));
+    expect(mark(), isNull);
+  });
+
+  test('закладка едет вправо, стоит над книгой и не вылезает за края', () {
+    BookmarkPainter mark(double done) =>
+        BookmarkPainter(done: done, color: const Color(0xFF00FFFF), radius: 4);
+    for (final size in const [Size(100, 150), Size(32, 48), Size(18, 140)]) {
+      var last = -1.0;
+      for (final done in const [.01, .3, .62, .99]) {
+        final rect = mark(done).tabOn(size);
+        expect(rect.left, greaterThan(last));
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(size.width));
+        expect(rect.bottom, 0);
+        last = rect.left;
+      }
+      final finished = mark(1).tabOn(size);
+      expect(finished.right, lessThanOrEqualTo(size.width));
+      expect(finished.width, greaterThan(mark(.5).tabOn(size).width));
+    }
   });
 
   test('цвет обложки: краска важнее тёмного фона, у серой цвета нет', () {

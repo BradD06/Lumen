@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/book_cover.dart';
 import '../library/library_scope.dart';
-import '../library/fluted_glass.dart';
 import '../library/widgets.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
@@ -159,8 +158,7 @@ class _AddBookScreenState extends State<AddBookScreen> {
   }
 }
 
-/// Страница книги, наполовину закрытая рифлёным стеклом, и «Выбрать файл»; на компьютере файл
-/// можно бросить на экран.
+/// Страница книги и «Выбрать файл»; на компьютере файл можно бросить на экран.
 class _DropZone extends StatelessWidget {
   const _DropZone({required this.busy, required this.dragging, required this.onTap});
 
@@ -189,18 +187,8 @@ class _DropZone extends StatelessWidget {
           height: 310,
           child: Stack(
             children: [
-              Positioned.fill(
-                child: ExcludeSemantics(
-                  child: TweenAnimationBuilder<double>(
-                    // Файл над окном: стекло отъезжает и открывает страницу.
-                    tween: Tween(end: dragging ? .85 : .42),
-                    duration: const Duration(milliseconds: 320),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, done, page) =>
-                        FlutedGlass(done: done, edge: 2.5, child: page!),
-                    child: const _Page(text: _text),
-                  ),
-                ),
+              const Positioned.fill(
+                child: ExcludeSemantics(child: _Page(text: _text)),
               ),
               Positioned(
                 left: 12,

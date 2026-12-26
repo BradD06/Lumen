@@ -259,7 +259,6 @@ class ThickSlider extends StatefulWidget {
     required this.label,
     this.onChanged,
     this.color,
-    this.art,
   });
 
   final double value;
@@ -268,11 +267,6 @@ class ThickSlider extends StatefulWidget {
 
   /// `null` — цвет текста.
   final Color? color;
-
-  /// Вместо полосы — эта картинка (обложка под стеклом), высотой [artHeight].
-  final Widget? art;
-
-  static const artHeight = 46.0;
 
   @override
   State<ThickSlider> createState() => _ThickSliderState();
@@ -314,31 +308,29 @@ class _ThickSliderState extends State<ThickSlider> {
             onHorizontalDragEnd: enabled ? (_) => setState(() => _held = false) : null,
             onHorizontalDragCancel: enabled ? () => setState(() => _held = false) : null,
             // Поле касания выше самой полосы.
-            child: widget.art != null
-                ? SizedBox(height: ThickSlider.artHeight, child: widget.art)
-                : SizedBox(
-                    height: 32,
-                    child: Center(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 140),
-                        curve: Curves.easeOut,
-                        height: _held ? 12 : 7,
-                        clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(
-                          color: Shade.of(context).track,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: value,
-                            heightFactor: 1,
-                            child: ColoredBox(color: widget.color ?? Shade.of(context).text),
-                          ),
-                        ),
-                      ),
+            child: SizedBox(
+              height: 32,
+              child: Center(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOut,
+                  height: _held ? 12 : 7,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: Shade.of(context).track,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: value,
+                      heightFactor: 1,
+                      child: ColoredBox(color: widget.color ?? Shade.of(context).text),
                     ),
                   ),
+                ),
+              ),
+            ),
           );
         },
       ),

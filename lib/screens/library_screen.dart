@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart' show ReadShare;
@@ -5,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/book_actions.dart';
 import '../library/book_cover.dart';
+import '../library/bookmark.dart';
 import '../library/book_infos.dart';
 import '../library/book_transitions.dart';
 import '../library/bookcase.dart';
@@ -187,7 +190,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           done: {
             for (final MapEntry(:key, :value)
                 in (shares.data ?? const <String, ReadShare>{}).entries)
-              if (value.done > 0 && !finished.contains(key)) key: value.done,
+              if (value.done > 0) key: math.min(value.done, .99),
+            for (final id in finished) id: 1,
           },
           child: Stack(
             fit: StackFit.expand,
@@ -436,12 +440,13 @@ class _BookGrid extends StatelessWidget {
         return GridView.builder(
           shrinkWrap: true,
           // Без своего отступа: иначе сетка добавляет сверху высоту «чёлки» iPhone.
-          padding: EdgeInsets.zero,
+          // Сверху место закладкам первого ряда.
+          padding: const EdgeInsets.only(top: 14),
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: gap,
-            mainAxisSpacing: 20,
+            mainAxisSpacing: 26,
             // Обложка 2:3, две строки названия, статус и полоса.
             mainAxisExtent:
                 (width - gap * (columns - 1)) / columns * 1.5 +
@@ -602,7 +607,8 @@ class _BookListRowState extends State<_BookListRow> {
         _stage();
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        // Сверху больше: там закладка.
+        padding: const EdgeInsets.only(top: 16, bottom: 10),
         decoration: BoxDecoration(
           border: widget.last ? null : Border(bottom: BorderSide(color: Graphite.line)),
         ),
@@ -613,15 +619,18 @@ class _BookListRowState extends State<_BookListRow> {
             // надпись нарисованной обложки не ломалась.
             Opacity(
               opacity: _lifted ? 0 : 1,
-              child: SizedBox(
-                key: _cover,
-                width: 52,
-                height: 78,
-                child: FittedBox(
-                  child: SizedBox(
-                    width: 100,
-                    height: 150,
-                    child: BookCover(book: book, radius: 11),
+              child: Bookmarked(
+                done: CoverProgress.of(context, book.id),
+                child: SizedBox(
+                  key: _cover,
+                  width: 52,
+                  height: 78,
+                  child: FittedBox(
+                    child: SizedBox(
+                      width: 100,
+                      height: 150,
+                      child: BookCover(book: book, radius: 11, done: 0),
+                    ),
                   ),
                 ),
               ),

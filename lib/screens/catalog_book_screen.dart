@@ -12,7 +12,7 @@ import '../library/book_transitions.dart';
 import '../library/library_scope.dart';
 import '../library/book_cover.dart';
 import '../library/cover_tint.dart';
-import '../library/fluted_glass.dart';
+import '../library/cover_stage.dart';
 import '../library/widgets.dart';
 import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
@@ -190,7 +190,7 @@ class _CatalogBookScreenState extends State<CatalogBookScreen> {
                           child: ExcludeSemantics(
                             child: CoverStage(
                               height: wide ? 270 : 330 + top,
-                              done: 0,
+                              soft: true,
                               align: 0,
                               cover: CatalogCover(
                                 entry: entry,
@@ -491,7 +491,7 @@ class _SampleButton extends StatelessWidget {
   );
 }
 
-/// Обложка поверх своего же рифлёного отражения в стекле: с тенью.
+/// Обложка поверх себя же, размытой: с тенью.
 class _Lifted extends StatelessWidget {
   const _Lifted({required this.child});
 

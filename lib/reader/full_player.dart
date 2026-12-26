@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' hide TextRange;
 
-import '../library/fluted_glass.dart';
 import '../library/widgets.dart' show ThickSlider;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
@@ -47,7 +46,6 @@ class ChapterTimeline extends StatelessWidget {
     required this.progress,
     required this.seconds,
     required this.speed,
-    this.cover,
     this.onSeek,
     this.onSpeed,
   });
@@ -59,8 +57,6 @@ class ChapterTimeline extends StatelessWidget {
   final double seconds;
   final double speed;
 
-  /// Обложка книги: полоса главы — она под рифлёным стеклом. `null` — простая полоса.
-  final Widget? cover;
   final ValueChanged<double>? onSeek;
 
   /// Следующая скорость по кругу.
@@ -95,21 +91,7 @@ class ChapterTimeline extends StatelessWidget {
               label: 'Прочитано',
               color: Shade.of(context).amber,
               onChanged: onSeek,
-              art: cover == null
-                  ? null
-                  : ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: FlutedGlass(
-                        done: v,
-                        edge: 2.5,
-                        ribs: 24,
-                        child: ClipRect(
-                          child: OverflowBox(maxHeight: double.infinity, child: cover),
-                        ),
-                      ),
-                    ),
             ),
-            if (cover != null) const SizedBox(height: 7),
             Row(
               children: [
                 Expanded(child: Text(clockOf(done), style: muted)),
@@ -355,7 +337,7 @@ class BookPanel extends StatelessWidget {
   }
 }
 
-/// Панель под текстом главы: обложка под стеклом вместо полосы, время и скорость, кнопки и вкладки.
+/// Панель под текстом главы: полоса главы, время и скорость, кнопки и вкладки.
 class TextPlayerPanel extends StatelessWidget {
   const TextPlayerPanel({
     super.key,
@@ -365,10 +347,8 @@ class TextPlayerPanel extends StatelessWidget {
     required this.seconds,
     required this.onSeek,
     required this.onTab,
-    this.cover,
   });
 
-  final Widget? cover;
   final NarrationView view;
   final NarrationActions actions;
   final ValueListenable<double> progress;
@@ -390,7 +370,6 @@ class TextPlayerPanel extends StatelessWidget {
             progress: progress,
             seconds: seconds,
             speed: view.speed,
-            cover: cover,
             onSeek: onSeek,
             onSpeed: actions.speed,
           ),
