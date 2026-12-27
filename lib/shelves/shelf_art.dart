@@ -54,7 +54,7 @@ class ShelfArt extends StatelessWidget {
     this.onHangMove,
     this.onHangDrop,
     this.showCrown = false,
-    this.onRows,
+    this.onBoards,
   });
 
   final Shelf shelf;
@@ -104,27 +104,24 @@ class ShelfArt extends StatelessWidget {
   /// в шкафу и на главной она видна, только если на ней что-то есть.
   final bool showCrown;
 
-  /// Сколько рядов книг получилось (окно украшения: на какую доску повесить).
-  final ValueChanged<int>? onRows;
+  /// На сколько досок под книгами можно повесить украшение (окно украшения).
+  final ValueChanged<int>? onBoards;
 
-  /// Во сколько раз полка крупнее обычной (Брэд, 14.12.2026: книги были мелкие и полка
-  /// выглядела не гармонично): окно от 700 pt — в 1,25 раза, телефон — в 1,1 (было 1,45 и
-  /// 1,3 — на полку помещалось мало книг, Брэд 14.12.2026). С 15.12.2026 полки в библиотеке
-  /// такого же размера, как на главной (Брэд): 1 и 0,88.
+  /// Во сколько раз ряд выше обычных 150 pt. Брэд, 27.12.2026: книги на общей полке были
+  /// мелкие (1 и 0,88), теперь окно от 700 pt — 1,4, телефон — 1,15.
   static double sizeFor(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    return width >= 700 ? 1 : .88;
+    return width >= 700 ? 1.4 : 1.15;
   }
 
-  /// Масштаб полки-превью (главная, список полок): тот же, что в библиотеке.
-  static double previewFor(BuildContext context) => sizeFor(context);
+  /// Отступ полки от краёв окна (Брэд, 27.12.2026): телефон — 20, как у остального,
+  /// широкое окно — 4 % ширины.
+  static double marginFor(BuildContext context) =>
+      math.max(20, MediaQuery.sizeOf(context).width * .04);
 
   double get _row => 150 * scale;
   double get _plank => 12 * scale;
   double get _gap => 3 * scale;
-
-  /// Доска идёт от края до края окна, поэтому углы прямые.
-  BoxDecoration get _wood => plankOf(shelf.wood).copyWith(borderRadius: BorderRadius.zero);
 
   /// Ширина корешка и его высота (доля ряда) — от id книги, одни и те же между запусками;
   /// свой вид книги может их поменять.
@@ -189,9 +186,11 @@ class ShelfArt extends StatelessWidget {
       var rows = _rows(width, looks);
       final hidden = maxRows != null && rows.length > maxRows!;
       if (hidden) rows = rows.take(maxRows!).toList();
-      if (onRows != null) {
-        final count = rows.length;
-        WidgetsBinding.instance.addPostFrameCallback((_) => onRows!(count));
+      // Украшения висят только над книгами: под нижней доской книг нет, и там они сливались
+      // в кашу над «Авторами» (Брэд, 27.12.2026). Нижняя годится, только если она одна.
+      final boards = hidden ? rows.length : math.max(rows.length - 1, shelf.crown ? 0 : 1);
+      if (onBoards != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => onBoards!(boards));
       }
       // Табличка — у первого куска группы (если её разорвал предмет, у второго нет).
       final plaqued = <String>{};
@@ -207,17 +206,16 @@ class ShelfArt extends StatelessWidget {
       final rowTops = <double>[];
       for (final (i, l) in layouts.indexed) {
         rowTops.add(y);
-        planks[i] = y + l.top + _row + _plank;
+        if (i < boards) planks[i] = y + l.top + _row + _plank;
         y += l.top + _row + _plank + l.bottom + spacing;
       }
       final inner = width - 28 * scale;
       final placed = [
         for (final hang in shelf.hangs)
-          // Украшения скрытых рядов не показывать: иначе все повиснут на последней видимой
-          // доске друг на друге (Брэд, 21.12.2026).
-          if (!hidden || hang.row < rows.length)
-            if (_plankFor(hang, rows.length, planks) case final bottom?)
-              (hang, hangRect(hang, inner, scale).shift(Offset(14 * scale, bottom))),
+          // Украшение доски, которой сейчас нет, не видно: иначе все повиснут на последней
+          // друг на друге (Брэд, 21.12.2026). Появится ряд — появится и оно.
+          if (_plankFor(hang, planks) case final bottom?)
+            (hang, hangRect(hang, inner, scale).shift(Offset(14 * scale, bottom))),
       ];
       // Что свисает с нижней доски, не должно залезать на то, что ниже полки.
       final height = y - spacing;
@@ -237,7 +235,7 @@ class ShelfArt extends StatelessWidget {
               if (_crown)
                 Padding(
                   padding: EdgeInsets.only(top: 10 * scale),
-                  child: Container(height: _plank, decoration: _wood),
+                  child: Container(height: _plank, decoration: plankOf(shelf.wood)),
                 ),
               for (final (i, row) in rows.indexed)
                 _rowOf(
@@ -268,12 +266,9 @@ class ShelfArt extends StatelessWidget {
     },
   );
 
-  /// Низ доски, на которой висит [hang]: доски, которой нет, — ближайшая.
-  double? _plankFor(ShelfHang hang, int rows, Map<int, double> planks) {
-    if (rows == 0 && !planks.containsKey(-1)) return null;
-    final row = hang.row < 0 ? (planks.containsKey(-1) ? -1 : 0) : hang.row.clamp(0, rows - 1);
-    return planks[row];
-  }
+  /// Низ доски, на которой висит [hang]; `null` — такой доски нет.
+  double? _plankFor(ShelfHang hang, Map<int, double> planks) =>
+      planks[hang.row < 0 ? (planks.containsKey(-1) ? -1 : 0) : hang.row];
 
   bool get _canDrag => editing && onHangMove != null && onHangDrop != null;
 
@@ -492,7 +487,7 @@ class ShelfArt extends StatelessWidget {
                 ),
               ),
             ),
-            Container(height: _plank, decoration: _wood),
+            Container(height: _plank, decoration: plankOf(shelf.wood)),
             SizedBox(height: bottom),
           ],
         ),

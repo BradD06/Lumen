@@ -127,7 +127,8 @@ class TabPage extends StatelessWidget {
   }
 }
 
-/// Блок раздела от края до края окна, без полей (полки в библиотеке, Брэд, 27.12.2026).
+/// Блок раздела шире колонки, без её полей: отступ от краёв окна у него свой (полки
+/// в библиотеке, Брэд, 27.12.2026).
 class FullWidth extends StatelessWidget {
   const FullWidth({super.key, required this.child});
 

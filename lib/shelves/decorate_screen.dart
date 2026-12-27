@@ -33,8 +33,8 @@ class _DecorateScreenState extends State<DecorateScreen> {
   /// Украшение, которое сейчас тащат пальцем (сохраняется, когда отпустили).
   ShelfHang? _moving;
 
-  /// Сколько рядов книг на полке сейчас (на какую доску можно повесить украшение).
-  var _rows = 1;
+  /// На сколько досок под книгами сейчас можно повесить украшение.
+  var _boards = 0;
   Future<ReadingDays>? _days;
 
   @override
@@ -110,7 +110,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
               padding: EdgeInsets.only(top: top + 64, bottom: _hang != null ? 410 : 340),
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  padding: EdgeInsets.symmetric(horizontal: ShelfArt.marginFor(context)),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 4,
@@ -132,25 +132,28 @@ class _DecorateScreenState extends State<DecorateScreen> {
                   ),
                 ),
                 const SizedBox(height: 54),
-                ShelfArt(
-                  scale: ShelfArt.sizeFor(context),
-                  shelf: shelf,
-                  things: things,
-                  finished: data.finished,
-                  editing: true,
-                  onRemove: (i) => _save(shelf.without(i)),
-                  onTurn: (i) => _save(shelf.turned(i)),
-                  onMove: (from, to) => _save(shelf.moved(from, to)),
-                  onDropDecor: (d, at) => _addDecor(shelf, d, at),
-                  onFigure: (i) => _editFigure(shelf, i),
-                  showCrown: true,
-                  onHang: _openHang,
-                  selectedHang: _hang,
-                  onHangMove: (h) => setState(() => _moving = h),
-                  onHangDrop: (h) => _dropHang(saved, h),
-                  onRows: (n) {
-                    if (n != _rows && mounted) setState(() => _rows = n);
-                  },
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: ShelfArt.marginFor(context)),
+                  child: ShelfArt(
+                    scale: ShelfArt.sizeFor(context),
+                    shelf: shelf,
+                    things: things,
+                    finished: data.finished,
+                    editing: true,
+                    onRemove: (i) => _save(shelf.without(i)),
+                    onTurn: (i) => _save(shelf.turned(i)),
+                    onMove: (from, to) => _save(shelf.moved(from, to)),
+                    onDropDecor: (d, at) => _addDecor(shelf, d, at),
+                    onFigure: (i) => _editFigure(shelf, i),
+                    showCrown: true,
+                    onHang: _openHang,
+                    selectedHang: _hang,
+                    onHangMove: (h) => setState(() => _moving = h),
+                    onHangDrop: (h) => _dropHang(saved, h),
+                    onBoards: (n) {
+                      if (n != _boards && mounted) setState(() => _boards = n);
+                    },
+                  ),
                 ),
               ],
             ),
@@ -179,7 +182,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
                 onShelf: _save,
                 onHang: (k) => _addHang(shelf, k),
                 hang: shelf.hangs.where((h) => h.id == _hang).firstOrNull,
-                rows: _rows,
+                boards: _boards,
                 onHangDone: () => setState(() => _hang = null),
               ),
             ),
@@ -204,13 +207,13 @@ class _DecorSheet extends StatelessWidget {
     required this.onShelf,
     required this.onHang,
     required this.hang,
-    required this.rows,
+    required this.boards,
     required this.onHangDone,
   });
 
   final ValueChanged<HangKind> onHang;
   final ShelfHang? hang;
-  final int rows;
+  final int boards;
   final VoidCallback onHangDone;
 
   final int tab;
@@ -236,7 +239,7 @@ class _DecorSheet extends StatelessWidget {
                 ? HangPanel(
                     hang: hang!,
                     shelf: shelf,
-                    rows: rows,
+                    boards: boards,
                     onChanged: (h) => onShelf(shelf.withHang(h)),
                     onTop: () => onShelf(shelf.withoutHang(hang!.id).withHang(hang!)),
                     onRemove: () {
