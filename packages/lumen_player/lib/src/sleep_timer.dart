@@ -24,7 +24,11 @@ final class SleepTimer {
   Timer? _timer;
   Timer? _minutes;
   DateTime? _end;
+  Duration? _chosen;
   var _endOfChapter = false;
+
+  /// Что выбрали: время из [choices], `Duration.zero` — конец главы; `null` — выключен.
+  Duration? get chosen => _endOfChapter ? Duration.zero : _chosen;
 
   bool get isOn => _end != null || _endOfChapter;
 
@@ -42,6 +46,7 @@ final class SleepTimer {
   void start(Duration after) {
     cancel(notify: false);
     _end = _now().add(after);
+    _chosen = after;
     _timer = Timer(after, _fire);
     _minutes = Timer.periodic(const Duration(seconds: 30), (_) => onChange?.call());
     onChange?.call();
@@ -66,6 +71,7 @@ final class SleepTimer {
     _timer = null;
     _minutes = null;
     _end = null;
+    _chosen = null;
     _endOfChapter = false;
     if (notify) onChange?.call();
   }

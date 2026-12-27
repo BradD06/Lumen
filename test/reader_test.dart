@@ -319,6 +319,43 @@ void main() {
     expect(find.text('Поля сверху и снизу'), findsOneWidget);
   });
 
+  testWidgets('таймер сна: выбранное время выделено, пока таймер идёт', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _openChapter(tester, 'Глава 1');
+    await _openSheet(tester);
+    await tester.tap(find.text('Сон').last);
+    await tester.pumpAndSettle();
+
+    const labels = ['Выключен', '5 мин', '15 мин', '30 мин', '45 мин', '60 мин', 'В конце главы'];
+    void expectOnly(String chosen) {
+      for (final label in labels) {
+        expect(
+          find.ancestor(of: find.text(label), matching: find.byType(HairlineGlass)),
+          label == chosen ? findsOneWidget : findsNothing,
+          reason: 'выбрано «$chosen», смотрим «$label»',
+        );
+      }
+    }
+
+    expectOnly('Выключен');
+    for (final label in [...labels.skip(1), '15 мин']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expectOnly(label);
+    }
+    // Время идёт — выбор тот же.
+    await tester.pump(const Duration(minutes: 2));
+    expectOnly('15 мин');
+    expect(find.textContaining('Пауза через'), findsOneWidget);
+
+    await tester.tap(find.text('Выключен'));
+    await tester.pumpAndSettle();
+    expectOnly('Выключен');
+    expect(find.textContaining('Пауза через'), findsNothing);
+  });
+
   test('обложка при открытии — 85 % экрана по центру, не шире экрана', () {
     final tall = bigCoverRect(const Size(1440, 900));
     expect(tall.height, closeTo(900 * .85, 1e-6));
