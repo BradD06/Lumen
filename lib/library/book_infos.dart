@@ -1,13 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Что пользователь написал о книгах (статус, оценка, цикл…) и «Одни миры»; экраны берут
-/// их через [BookInfosScope]. Заодно держит книги одного мира на полках рядом: после
-/// любого изменения полок, книг, сведений или миров полки, где мир стоит не по порядку,
-/// переписываются (`Shelf.withWorlds` ничего не меняет у полки, где всё уже на месте).
+/// их через [BookInfosScope]. Заодно держит книги одного мира на общей полке рядом: после
+/// любого изменения полки, книг, сведений или миров полка, где мир стоит не по порядку,
+/// переписывается (`Shelf.withWorlds` ничего не меняет, когда всё уже на месте).
 class BookInfos extends ChangeNotifier {
   BookInfos(this.store) {
     _subs = [
@@ -26,7 +27,7 @@ class BookInfos extends ChangeNotifier {
         _arrangeSoon();
       }),
       store.watchBooks().listen((v) {
-        _titles = {for (final b in v) b.id: b.title};
+        _books = v;
         _arrangeSoon();
       }),
     ];
@@ -36,7 +37,7 @@ class BookInfos extends ChangeNotifier {
   Map<String, BookInfo> _infos = const {};
   List<BookWorld> _worlds = const [];
   List<Shelf> _shelves = const [];
-  Map<String, String> _titles = const {};
+  List<Book> _books = const [];
   late final List<StreamSubscription<Object?>> _subs;
   Timer? _arrange;
 
@@ -76,28 +77,16 @@ class BookInfos extends ChangeNotifier {
 
   void _arrangeSoon() {
     _arrange?.cancel();
-    _arrange = Timer(const Duration(milliseconds: 250), _arrangeShelves);
+    _arrange = Timer(const Duration(milliseconds: 250), _arrangeShelf);
   }
 
-  Future<void> _arrangeShelves() async {
-    for (final shelf in _shelves) {
-      final hasWorld = shelf.groups.any((g) => g.id.startsWith(BookWorld.groupPrefix));
-      if (_worlds.isEmpty && !hasWorld) continue;
-      final arranged = shelf.withWorlds(_worlds, _infos, _titles);
-      if (_same(arranged, shelf)) continue;
-      await store.saveShelf(arranged);
-    }
-  }
-
-  static bool _same(Shelf a, Shelf b) {
-    if (a.items.length != b.items.length || a.groups.length != b.groups.length) return false;
-    for (var i = 0; i < a.items.length; i++) {
-      if (a.items[i] != b.items[i]) return false;
-    }
-    for (var i = 0; i < a.groups.length; i++) {
-      if (a.groups[i] != b.groups[i]) return false;
-    }
-    return true;
+  Future<void> _arrangeShelf() async {
+    if (_worlds.isEmpty) return;
+    final shelf = Shelf.common(_shelves, _books);
+    final titles = {for (final b in _books) b.id: b.title};
+    // Табличек и групп на полке нет (Брэд, 27.12.2026): остаётся только порядок.
+    final arranged = shelf.withWorlds(_worlds, _infos, titles).withoutGroups();
+    if (!listEquals(arranged.items, shelf.items)) await store.saveShelf(arranged);
   }
 
   @override

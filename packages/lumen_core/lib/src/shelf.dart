@@ -2,6 +2,8 @@
 /// полка — корешки, обложки и предметы между книгами. Полку можно украсить.
 library;
 
+import 'book.dart';
+
 /// Дерево полки.
 enum ShelfWood {
   walnut('Орех'),
@@ -572,6 +574,43 @@ final class Shelf {
     this.crown = true,
   });
 
+  /// Общая полка библиотеки: на ней все книги (Брэд, 27.12.2026). У всех устройств один id,
+  /// чтобы порядок книг и украшения синхронизировались.
+  static const commonId = 'library';
+
+  /// Общая полка из сохранённых [shelves] и всех [books]. Пока её не меняли, книги и вещи
+  /// стоят в порядке прежних своих полок (первой — «Первая в библиотеке»), дерево, свет и
+  /// украшения на краю — от первой из них. Книги, которых на полке ещё нет, — в конце,
+  /// новые последними. Групп нет. Прежние полки в базе не меняются.
+  static Shelf common(List<Shelf> shelves, Iterable<Book> books) {
+    var shelf = shelves.where((s) => s.id == commonId).firstOrNull;
+    if (shelf == null) {
+      final old = [...shelves.where((s) => s.onHome), ...shelves.where((s) => !s.onHome)];
+      final first = old.firstOrNull;
+      final seen = <String>{};
+      shelf = Shelf(
+        id: commonId,
+        name: 'Библиотека',
+        wood: first?.wood ?? ShelfWood.glass,
+        lit: first?.lit ?? true,
+        crown: first?.crown ?? true,
+        hangs: first?.hangs ?? const [],
+        items: [
+          for (final s in old)
+            for (final i in s.items)
+              if (!i.isBook || seen.add(i.bookId!)) i.inGroup(null),
+        ],
+      );
+    }
+    final have = shelf.bookIds.toSet();
+    final epoch = DateTime(0);
+    final rest = [
+      for (final b in books)
+        if (!have.contains(b.id)) b,
+    ]..sort((a, b) => (a.addedAt ?? epoch).compareTo(b.addedAt ?? epoch));
+    return shelf.copyWith(items: [...shelf.items, for (final b in rest) ShelfItem.book(b.id)]);
+  }
+
   final String id;
   final String name;
   final ShelfWood wood;
@@ -748,6 +787,10 @@ final class Shelf {
     );
   }
 
+  /// Вещи на тех же местах, но без групп и табличек.
+  Shelf withoutGroups() =>
+      copyWith(items: [for (final i in items) i.inGroup(null)], groups: const []);
+
   /// Книги полки по порядку.
   List<String> get bookIds => [
     for (final i in items)
@@ -767,6 +810,10 @@ final class Shelf {
     for (final i in items)
       if (i.bookId != bookId) i,
   ], groups);
+
+  /// Повернуть книгу на месте [index] обложкой или корешком.
+  Shelf turned(int index) =>
+      copyWith(items: [for (final (i, item) in items.indexed) i == index ? item.turned() : item]);
 
   /// Убрать вещь с места [index].
   Shelf without(int index) => _withGroups([...items]..removeAt(index), groups);

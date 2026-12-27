@@ -9,42 +9,24 @@ import '../library/library_scope.dart';
 import '../screens/book_screen.dart';
 import 'shelf_art.dart';
 
-/// Всё, что нужно экранам полок: полки, книги библиотеки и дочитанные книги.
+/// Всё, что нужно экранам полки: общая полка, книги библиотеки и дочитанные книги.
 final class ShelvesData {
-  const ShelvesData({required this.shelves, required this.books, required this.finished});
+  const ShelvesData({required this.shelf, required this.books, required this.finished});
 
-  final List<Shelf> shelves;
+  /// Общая полка: на ней все книги (Брэд, 27.12.2026).
+  final Shelf shelf;
   final Map<String, Book> books;
   final Set<String> finished;
 
-  /// Дочитанные книги в порядке библиотеки — для умной полки.
-  List<String> get finishedIds => [
-    for (final id in books.keys)
-      if (finished.contains(id)) id,
+  /// Что стоит на полке [shelf], с книгами. Книги, которой на устройстве нет, не видно.
+  List<ShelfThing> thingsOf(Shelf shelf) => [
+    for (final (i, item) in shelf.items.indexed)
+      if (!item.isBook || books.containsKey(item.bookId))
+        ShelfThing(index: i, item: item, book: books[item.bookId]),
   ];
-
-  Shelf? byId(String id) {
-    for (final s in shelves) {
-      if (s.id == id) return s;
-    }
-    return null;
-  }
-
-  /// Что стоит на полке, с книгами (умная полка набирает дочитанные сама).
-  List<ShelfThing> thingsOf(Shelf shelf) {
-    final items = shelf.shown(finishedIds);
-    return [
-      for (final (i, item) in items.indexed)
-        if (item.decor != null || item.figure != null || books.containsKey(item.bookId))
-          ShelfThing(index: i, item: item, book: books[item.bookId]),
-    ];
-  }
-
-  /// Полка с видимыми вещами (для записи после перестановки на умной полке).
-  Shelf settled(Shelf shelf) => shelf.copyWith(items: shelf.shown(finishedIds));
 }
 
-/// Следит за полками и книгами и строит [builder] заново, когда они меняются.
+/// Следит за полкой и книгами и строит [builder] заново, когда они меняются.
 class ShelvesBuilder extends StatefulWidget {
   const ShelvesBuilder({super.key, required this.builder});
 
@@ -99,7 +81,11 @@ class _ShelvesBuilderState extends State<ShelvesBuilder> {
     if (shelves == null || books == null) return const SizedBox.shrink();
     return widget.builder(
       context,
-      ShelvesData(shelves: shelves, books: {for (final b in books) b.id: b}, finished: _finished),
+      ShelvesData(
+        shelf: Shelf.common(shelves, books),
+        books: {for (final b in books) b.id: b},
+        finished: _finished,
+      ),
     );
   }
 }

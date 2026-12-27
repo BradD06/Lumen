@@ -15,7 +15,6 @@ import '../shell/tabs.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_scope.dart';
 import '../sync/sync_sheet.dart';
-import 'library_screen.dart' show shelfTitlesChanges, shelfTitlesOn;
 import '../theme/app_style.dart';
 import '../theme/graphite.dart';
 import 'about_group.dart';
@@ -124,22 +123,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-        SettingsGroup(
-          title: 'Приложение',
-          rows: [
-            // Без названий полки идут сплошь, полку открывает долгое нажатие.
-            SettingsRow(
-              label: 'Названия полок',
-              value: shelfTitlesOn(n.prefs) ? 'вкл' : 'выкл',
-              onTap: () {
-                n.prefs.setString('library.shelfTitles', shelfTitlesOn(n.prefs) ? 'off' : 'on');
-                shelfTitlesChanges.value++;
-                setState(() {});
-              },
-              last: true,
-            ),
-          ],
-        ),
         const AboutGroup(),
       ],
     );

@@ -293,6 +293,7 @@ class ShelfArt extends StatelessWidget {
     return Positioned.fromRect(
       rect: rect,
       child: Semantics(
+        container: true,
         button: true,
         label: _canDrag
             ? '${hang.kind.title}: настроить, двигать пальцем'
@@ -638,25 +639,36 @@ class ShelfArt extends StatelessWidget {
     final removable = Stack(
       clipBehavior: Clip.none,
       children: [
-        framed,
-        Positioned(
-          top: -9,
-          right: -9,
-          child: Semantics(
+        if (book == null)
+          framed
+        else
+          Semantics(
+            container: true,
             button: true,
-            label: 'Убрать ${book?.title ?? t.item.decor?.title ?? 'фигурку'}',
+            label: '${book.title}: ${t.item.front ? 'поставить корешком' : 'повернуть обложкой'}',
             excludeSemantics: true,
-            child: GestureDetector(
-              onTap: () => onRemove?.call(t.index),
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(color: Graphite.accent, shape: BoxShape.circle),
-                child: Center(child: LineIcon(Icons24.close, size: 12, color: Graphite.onAccent)),
+            child: framed,
+          ),
+        // Книга стоит на полке, пока она в библиотеке: убрать можно только предмет.
+        if (!t.item.isBook)
+          Positioned(
+            top: -9,
+            right: -9,
+            child: Semantics(
+              button: true,
+              label: 'Убрать ${t.item.decor?.title ?? 'фигурку'}',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => onRemove?.call(t.index),
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(color: Graphite.accent, shape: BoxShape.circle),
+                  child: Center(child: LineIcon(Icons24.close, size: 12, color: Graphite.onAccent)),
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
     final draggable = LongPressDraggable<_Drag>(

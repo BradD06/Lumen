@@ -147,7 +147,7 @@ void main() {
     await openBooks(tester);
     await tester.tap(find.bySemanticsLabel('Тихая ночь'));
     await tester.pumpAndSettle();
-    for (final label in ['Читать', 'Слушать', 'Изменить книгу', 'На полку…', 'Статистика книги']) {
+    for (final label in ['Читать', 'Слушать', 'Изменить книгу', 'Статистика книги']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     // «Удалить из библиотеки» — ниже всех остальных кнопок.

@@ -226,4 +226,53 @@ void main() {
     expect(HangKind.snow.available(DateTime(2027, 7)), isFalse);
     expect(HangKind.lights.available(DateTime(2027, 7)), isTrue);
   });
+
+  group('общая полка', () {
+    Book book(String id, int day) =>
+        Book(id: id, title: id, chapters: const [], addedAt: DateTime(2026, 12, day));
+    final books = [book('new', 9), book('mid', 5), book('a', 1), book('b', 2)];
+    const first = Shelf(
+      id: 's2',
+      name: 'Первая',
+      wood: ShelfWood.oak,
+      onHome: true,
+      items: [
+        ShelfItem.book('b', front: true, group: 'g'),
+        ShelfItem.decor(Decor.cat),
+      ],
+      groups: [ShelfGroup(id: 'g', name: 'Группа')],
+      hangs: [ShelfHang(id: 'h', kind: HangKind.ivy, row: 0, x: 0, length: 1)],
+    );
+    const second = Shelf(
+      id: 's1',
+      name: 'Вторая',
+      items: [ShelfItem.book('a'), ShelfItem.book('b')],
+    );
+
+    test('собирается из прежних полок: каждая книга один раз, групп нет, новые в конце', () {
+      final shelf = Shelf.common(const [second, first], books);
+      expect(shelf.id, Shelf.commonId);
+      expect(shelf.items, const [
+        ShelfItem.book('b', front: true),
+        ShelfItem.decor(Decor.cat),
+        ShelfItem.book('a'),
+        ShelfItem.book('mid'),
+        ShelfItem.book('new'),
+      ]);
+      expect(shelf.groups, isEmpty);
+      expect(shelf.wood, ShelfWood.oak);
+      expect(shelf.hangs, first.hangs);
+    });
+
+    test('сохранённая главнее прежних; новая книга встаёт в конец', () {
+      const saved = Shelf(
+        id: Shelf.commonId,
+        name: 'Библиотека',
+        items: [ShelfItem.book('mid'), ShelfItem.book('a'), ShelfItem.book('b')],
+      );
+      expect(Shelf.common(const [first, saved], books).bookIds, ['mid', 'a', 'b', 'new']);
+    });
+
+    test('без полок и книг пустая', () => expect(Shelf.common(const [], const []).items, isEmpty));
+  });
 }

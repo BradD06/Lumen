@@ -20,7 +20,7 @@
 
 Lumen turns the text books you already have into audiobooks. Add your own EPUB, FB2, PDF or plain text file, and one narrator reads the whole book with a neural voice (Qwen3-TTS from [lumen-voice-server](https://github.com/BradD06/lumen-voice-server)). There are no separate voices per character: the narrator tells them apart by intonation, the way a good reader does. Calm background music can play quietly under the voice. You can also simply read: page by page, like an e-reader, with your place shared between reading and listening.
 
-The app looks and feels like a music player: the text scrolls like song lyrics with the spoken word lit in sand, in the same calm page look as the reader, and a mini-player follows you around the app. Your books stand on shelves you build and decorate yourself, and a daily reading goal keeps the habit going. A catalog of ready-narrated books sits next to your own. Everything syncs between your devices through your own Google account.
+The app looks and feels like a music player: the text scrolls like song lyrics with the spoken word lit in sand, in the same calm page look as the reader, and a mini-player follows you around the app. All your books stand together on shelves you decorate yourself, and a daily reading goal keeps the habit going. A catalog of ready-narrated books sits next to your own. Everything syncs between your devices through your own Google account.
 
 <p align="center">
   <img src="docs/screenshots/phone-home.png" width="250" alt="Home: the book to continue with its cover across the screen">
@@ -44,18 +44,18 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 
 ### 📖 Reading and shelves
 - **Read page by page.** Nothing on screen but the text and a faint chapter and page line. Tap the edges (or use the arrow keys and Space) to turn pages. A tap in the middle brings up the same header as when listening and, instead of a player, a reader panel: a page slider for the chapter and Chapters · Font · Theme · Margins buttons (another tap hides it all); the read / listen switch always sits top right. Each settings card has its own reset: Literata, PT Serif or Geologica, size, lines per page, justified or left; themes Paper · Dusk · Graphite · Ink with a warmer / dimmer light. On a wide screen it is a two-page spread. Reading and listening share one place in the book and one look: the text under the voice uses the same font, theme, column and margins as the pages, and can be adjusted from the player's Text tab. Each book reopens the way you last used it.
-- **Your own shelves.** They stand in the Library. A shelf is drawn like a real one: spines in the cover's color with the title running up, books you can turn cover-out, a wooden plank under each row. Make a shelf with a name and wood, pick books, or let it fill itself with finished books. A book can stand on several shelves.
+- **Your bookshelves.** Every book in the Library stands in one long row that wraps from plank to plank, drawn like the real thing: spines in the cover's color with the title running up, books you can turn cover-out, a plank of the wood you pick under each row. Drag books into any order you like; a new book goes to the end.
 - **Decorate them**: a plant, lamp, candle, bookend, cat, globe, picture, hourglass, and things that hang from the plank edge (lights, icicles, snow, bunting, ivy, a hanging pot, a star). Drag things into place with your finger, stretch a garland by its ends, pick the wood (walnut, oak, graphite, glass), the wall color and a warm light. New items unlock as you keep reading day after day.
-- **Edit a book**: one screen with everything about it. Cover and spine look, status (want to read, reading, finished, rereading, paused, dropped; reading and finished are set by themselves until you pick one), a rating out of 10 with half points, genres and tags, year, pages, ISBN, series and number, language, start and finish dates (a month is enough), description and your impressions. Tabs for quotes (long-press a paragraph while reading → «To quotes», then listen or read from that place), notes and art (make one the cover, a shelf figurine or a character picture). **One world** keeps a whole saga together: its series and books stand side by side on the shelf in order, at one height, under a glowing plaque.
-- **Book stats**: tap any book (on a shelf, in Covers or List, or on Home) and it flies out cover-first with its buttons: read, listen, edit, add to a shelf, stats, and «Delete from library» at the very bottom. Stats show how much is read and what's left at your own pace with a finish date, time spent reading and listening, days with the book and your streak, sessions, and the last two weeks as bars.
+- **Edit a book**: one screen with everything about it. Cover and spine look, status (want to read, reading, finished, rereading, paused, dropped; reading and finished are set by themselves until you pick one), a rating out of 10 with half points, genres and tags, year, pages, ISBN, series and number, language, start and finish dates (a month is enough), description and your impressions. Tabs for quotes (long-press a paragraph while reading → «To quotes», then listen or read from that place), notes and art (make one the cover, a shelf figurine or a character picture). **One world** keeps a whole saga together: its series and books stand side by side on the shelf in order.
+- **Book stats**: tap any book (on a shelf, in Covers or List, or on Home) and it flies out cover-first with its buttons: read, listen, edit, turn (on a shelf), stats, and «Delete from library» at the very bottom. Stats show how much is read and what's left at your own pace with a finish date, time spent reading and listening, days with the book and your streak, sessions, and the last two weeks as bars.
 - **Daily goal**: a card in the profile with today's minutes out of 30, your streak and the week as dots. Minutes count both while you read pages and while the voice reads.
 
 <p align="center">
   <img src="docs/screenshots/phone-pages.png" width="250" alt="Reading page by page with the reader settings panel">
   &nbsp;
-  <img src="docs/screenshots/phone-shelf.png" width="250" alt="A decorated shelf: books, a plant, a cat, a lamp and a garland on a walnut plank">
+  <img src="docs/screenshots/phone-shelf.png" width="250" alt="Decorating the shelf: books, a plant, a garland and the items to add">
   &nbsp;
-  <img src="docs/screenshots/phone-shelves.png" width="250" alt="Library: your shelves, with a switch to a list or cards">
+  <img src="docs/screenshots/phone-shelves.png" width="250" alt="Library: all your books on the shelves, with a switch to a list or cards">
 </p>
 
 ### 🔄 Sync between devices
@@ -70,7 +70,7 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 - **Library** shows your own books three ways: shelves, a list or cards, plus authors and finished books.
 - **Add your own book**: EPUB, FB2 (also zipped), PDF with text and TXT, or paste a story from the clipboard. On a computer, just drop the file into the window. Lumen splits it into chapters, drops footnotes, page numbers and running headers, joins lines back into paragraphs and reads Russian encodings (Windows-1251, KOI8-R) correctly. Illustrations from EPUB and FB2 stay in the text, in color.
 - **Library** in the Apple Music manner: Shelves · Books, search by title or author, Books · Authors · Finished, and a grid of recently added covers. Books without a cover get a colored one with their title.
-- A book opens straight into its text, at the exact paragraph where you stopped: the cover grows to the centre of the screen, then the text appears. The book menu offers Read, Listen and «Put on a shelf».
+- A book opens straight into its text, at the exact paragraph where you stopped: the cover grows to the centre of the screen, then the text appears.
 
 <p align="center">
   <img src="docs/screenshots/phone-book.png" width="250" alt="A catalog book page: cover, author, year, what it is about">

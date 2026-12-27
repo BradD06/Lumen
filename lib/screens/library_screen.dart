@@ -14,24 +14,21 @@ import '../library/bookcase.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
-import '../narration/prefs.dart';
 import '../reading/reader_controls.dart' show Segments;
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
-import '../shelves/shelf_screen.dart';
-import '../shelves/shelf_sheets.dart';
+import '../shelves/decorate_screen.dart';
 import '../theme/graphite.dart';
 import 'book_screen.dart';
 import 'catalog_screen.dart' show SearchPill;
 import 'home_screen.dart' show leftLabel;
 import 'tab_page.dart';
 
-/// Переход к полке: экран полки проявляется.
-/// [decorate] — сразу украшать.
-Route<void> shelfRoute(String id, {bool decorate = false}) => PageRouteBuilder<void>(
+/// Переход к «Украсить полку»: экран проявляется.
+Route<void> decorateRoute() => PageRouteBuilder<void>(
   transitionDuration: const Duration(milliseconds: 320),
   reverseTransitionDuration: const Duration(milliseconds: 240),
-  pageBuilder: (_, _, _) => ShelfScreen(shelfId: id, decorate: decorate),
+  pageBuilder: (_, _, _) => const DecorateScreen(),
   transitionsBuilder: (_, animation, _, child) => FadeTransition(
     opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
     child: child,
@@ -44,17 +41,11 @@ final librarySearchRequests = ValueNotifier<int>(0);
 /// Открыта сама библиотека, а не её раздел: тогда в углу есть «Поиск».
 final libraryAtRoot = ValueNotifier<bool>(true);
 
-/// В настройках переключили «Названия полок».
-final shelfTitlesChanges = ValueNotifier<int>(0);
-
-/// Названия над полками на главной; без них полку открывает долгое нажатие.
-bool shelfTitlesOn(Prefs prefs) => prefs.getString('library.shelfTitles') != 'off';
-
 /// Что показывает библиотека: свои книги, поиск, авторы, книги автора, дочитанные.
 enum _Section { root, search, authors, author, finished }
 
-/// Вкладка «Библиотека» (Брэд, 23.12.2026): то, что добавил читатель. Полки с украшениями,
-/// список или карточки. Раздел («Авторы», поиск) открывается на том же месте, сверху
+/// Вкладка «Библиотека» (Брэд, 23.12.2026): то, что добавил читатель. Все книги подряд
+/// на полках с украшениями, список или карточки. Раздел («Авторы», поиск) открывается на том же месте, сверху
 /// «‹ Библиотека» — назад.
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
@@ -83,7 +74,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     super.initState();
     libraryAtRoot.value = true;
     librarySearchRequests.addListener(_openSearch);
-    shelfTitlesChanges.addListener(_rebuild);
   }
 
   @override
@@ -99,13 +89,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   @override
   void dispose() {
     librarySearchRequests.removeListener(_openSearch);
-    shelfTitlesChanges.removeListener(_rebuild);
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
   }
-
-  void _rebuild() => setState(() {});
 
   void _openSearch() {
     if (!mounted) return;
@@ -144,14 +131,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void _setView(LibraryView view) {
     NarrationScope.read(context).prefs.setString('library.view', view.key);
     setState(() {});
-  }
-
-  void _openShelf(String id, {bool decorate = false}) =>
-      Navigator.of(context).push(shelfRoute(id, decorate: decorate));
-
-  Future<void> _newShelf() async {
-    final shelf = await showNewShelf(context);
-    if (shelf != null && mounted) _openShelf(shelf.id);
   }
 
   @override
@@ -229,12 +208,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
         spacing: 12,
         children: [
           if (wide) SizedBox(width: 380, child: views),
-          GlassIconButton(icon: _plus, label: 'Новая полка', onPressed: _newShelf),
+          if (books.isNotEmpty && view == LibraryView.shelves)
+            GlassIconButton(
+              icon: _brush,
+              label: 'Украсить полку',
+              onPressed: () => Navigator.of(context).push(decorateRoute()),
+            ),
         ],
       ),
       children: [
         if (!wide) views,
-        if (books.isEmpty && view != LibraryView.shelves)
+        if (books.isEmpty)
           EmptyCard(
             iconPath: Icons24.books,
             title: 'Здесь будут ваши книги',
@@ -244,11 +228,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           )
         else
           switch (view) {
-            LibraryView.shelves => LibraryBookcase(
-              titles: shelfTitlesOn(NarrationScope.read(context).prefs),
-              onOpenShelf: _openShelf,
-              onDecorate: (id) => _openShelf(id, decorate: true),
-            ),
+            LibraryView.shelves => const LibraryBookcase(),
             LibraryView.list => _BookList(books: sorted),
             LibraryView.cards => _BookGrid(books: sorted),
           },
@@ -263,7 +243,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  static const _plus = 'M12 5v14M5 12h14';
+  static const _brush = 'M14 4l6 6-8 8H6v-6zM4 21h16';
 
   Widget _sectionPage(List<Book> books, Set<String> finished) {
     void back() => _open(_section == _Section.author ? _Section.authors : _Section.root);
