@@ -228,7 +228,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           )
         else
           switch (view) {
-            LibraryView.shelves => const LibraryBookcase(),
+            LibraryView.shelves => const FullWidth(child: LibraryBookcase()),
             LibraryView.list => _BookList(books: sorted),
             LibraryView.cards => _BookGrid(books: sorted),
           },

@@ -123,6 +123,9 @@ class ShelfArt extends StatelessWidget {
   double get _plank => 12 * scale;
   double get _gap => 3 * scale;
 
+  /// Доска идёт от края до края окна, поэтому углы прямые.
+  BoxDecoration get _wood => plankOf(shelf.wood).copyWith(borderRadius: BorderRadius.zero);
+
   /// Ширина корешка и его высота (доля ряда) — от id книги, одни и те же между запусками;
   /// свой вид книги может их поменять.
   static (double, double) spineOf(String id, [BookLook look = BookLook.none]) =>
@@ -234,7 +237,7 @@ class ShelfArt extends StatelessWidget {
               if (_crown)
                 Padding(
                   padding: EdgeInsets.only(top: 10 * scale),
-                  child: Container(height: _plank, decoration: plankOf(shelf.wood)),
+                  child: Container(height: _plank, decoration: _wood),
                 ),
               for (final (i, row) in rows.indexed)
                 _rowOf(
@@ -489,7 +492,7 @@ class ShelfArt extends StatelessWidget {
                 ),
               ),
             ),
-            Container(height: _plank, decoration: plankOf(shelf.wood)),
+            Container(height: _plank, decoration: _wood),
             SizedBox(height: bottom),
           ],
         ),

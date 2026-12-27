@@ -107,58 +107,50 @@ class _DecorateScreenState extends State<DecorateScreen> {
         child: Stack(
           children: [
             ListView(
-              padding: EdgeInsets.fromLTRB(20, top + 64, 20, _hang != null ? 410 : 340),
+              padding: EdgeInsets.only(top: top + 64, bottom: _hang != null ? 410 : 340),
               children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1100),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 18,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 4,
-                          children: [
-                            const Text(
-                              'Украсить полку',
-                              style: TextStyle(
-                                fontSize: 32,
-                                height: 1.15,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.4,
-                              ),
-                            ),
-                            Text(
-                              '$count ${books(count)} · ${shelf.wood.title}',
-                              style: TextStyle(fontSize: 14, color: Graphite.textMuted),
-                            ),
-                          ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      const Text(
+                        'Украсить полку',
+                        style: TextStyle(
+                          fontSize: 32,
+                          height: 1.15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.4,
                         ),
-                        const SizedBox(height: 18),
-                        ShelfArt(
-                          scale: ShelfArt.sizeFor(context),
-                          shelf: shelf,
-                          things: things,
-                          finished: data.finished,
-                          editing: true,
-                          onRemove: (i) => _save(shelf.without(i)),
-                          onTurn: (i) => _save(shelf.turned(i)),
-                          onMove: (from, to) => _save(shelf.moved(from, to)),
-                          onDropDecor: (d, at) => _addDecor(shelf, d, at),
-                          onFigure: (i) => _editFigure(shelf, i),
-                          showCrown: true,
-                          onHang: _openHang,
-                          selectedHang: _hang,
-                          onHangMove: (h) => setState(() => _moving = h),
-                          onHangDrop: (h) => _dropHang(saved, h),
-                          onRows: (n) {
-                            if (n != _rows && mounted) setState(() => _rows = n);
-                          },
-                        ),
-                      ],
-                    ),
+                      ),
+                      Text(
+                        '$count ${books(count)} · ${shelf.wood.title}',
+                        style: TextStyle(fontSize: 14, color: Graphite.textMuted),
+                      ),
+                    ],
                   ),
+                ),
+                const SizedBox(height: 54),
+                ShelfArt(
+                  scale: ShelfArt.sizeFor(context),
+                  shelf: shelf,
+                  things: things,
+                  finished: data.finished,
+                  editing: true,
+                  onRemove: (i) => _save(shelf.without(i)),
+                  onTurn: (i) => _save(shelf.turned(i)),
+                  onMove: (from, to) => _save(shelf.moved(from, to)),
+                  onDropDecor: (d, at) => _addDecor(shelf, d, at),
+                  onFigure: (i) => _editFigure(shelf, i),
+                  showCrown: true,
+                  onHang: _openHang,
+                  selectedHang: _hang,
+                  onHangMove: (h) => setState(() => _moving = h),
+                  onHangDrop: (h) => _dropHang(saved, h),
+                  onRows: (n) {
+                    if (n != _rows && mounted) setState(() => _rows = n);
+                  },
                 ),
               ],
             ),
