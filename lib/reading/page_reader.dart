@@ -391,17 +391,11 @@ class _PageReaderState extends State<PageReader> {
     final size = media.size;
     final top = media.padding.top + TabPage.windowBar + _look.marginTop;
     final bottom = math.max(media.padding.bottom, 8.0) + _look.marginBottom;
-    final spread = size.width >= 1000 && size.width > size.height * 1.15;
+    final height = (size.height - top - bottom).floorToDouble();
+    final geometry = _look.spreadFor(size, height);
+    final spread = geometry != null;
     final perView = spread ? 2 : 1;
-    // Ширина: на развороте колонка от 480 до 640, иначе — как в `ReaderLook.columnFor`.
-    final double column;
-    if (spread) {
-      column = math.min((size.width - 160) / 2, 480 + 160 * _look.width);
-    } else {
-      column = _look.columnFor(size.width);
-    }
-    final gap = spread ? math.min(120.0, size.width - 2 * column - 80) : 0.0;
-    final area = Size(column.floorToDouble(), (size.height - top - bottom).floorToDouble());
+    final area = geometry?.page ?? Size(_look.columnFor(size.width).floorToDouble(), height);
     const scaler = TextScaler.noScaling;
     _layout(area, perView, scaler);
     final chapter = _chapters[_chapter];
@@ -437,14 +431,14 @@ class _PageReaderState extends State<PageReader> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             pageView(first),
-            if (spread) ...[SizedBox(width: gap), pageView(first + 1)],
+            if (spread) ...[const SizedBox(width: SpreadGeometry.gap), pageView(first + 1)],
           ],
         ),
       );
     }
 
     final footerStyle = TextStyle(fontSize: 11, letterSpacing: .3, color: theme.muted);
-    final footerWidth = spread ? 2 * area.width + gap : area.width;
+    final footerWidth = geometry?.width ?? area.width;
     final overlay = theme.light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(

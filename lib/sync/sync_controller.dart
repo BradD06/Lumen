@@ -61,6 +61,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     'reader.page.justify',
     'reader.page.width',
     'reader.page.margin',
+    'reader.page.columns',
     'reader.page.light',
     'library.view',
     avatarKey,

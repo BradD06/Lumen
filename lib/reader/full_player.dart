@@ -308,9 +308,12 @@ class PanelTab extends StatelessWidget {
 
 /// Плавающая панель книги внизу экрана: плеер под голосом, настройки при чтении.
 class BookPanel extends StatelessWidget {
-  const BookPanel({super.key, required this.height, required this.child});
+  const BookPanel({super.key, required this.height, required this.child, this.width = maxWidth});
 
   final double height;
+
+  /// Не шире этого.
+  final double width;
   final Widget child;
 
   /// Отступ от краёв окна на телефоне.
@@ -323,8 +326,7 @@ class BookPanel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: margin),
       child: ConstrainedBox(
-        constraints: BoxConstraints.tightFor(height: height)
-            .copyWith(maxWidth: maxWidth, minWidth: 0),
+        constraints: BoxConstraints.tightFor(height: height).copyWith(maxWidth: width, minWidth: 0),
         child: Glass(
           radius: 34,
           blur: 44,
@@ -347,7 +349,11 @@ class TextPlayerPanel extends StatelessWidget {
     required this.seconds,
     required this.onSeek,
     required this.onTab,
+    this.wide = false,
   });
+
+  /// В одну строку во всю ширину: под двумя колонками, чтобы тексту осталось больше места.
+  final bool wide;
 
   final NarrationView view;
   final NarrationActions actions;
@@ -358,9 +364,36 @@ class TextPlayerPanel extends StatelessWidget {
 
   /// Высота панели без отступа снизу.
   static const height = 258.0;
+  static const wideHeight = 98.0;
 
   @override
-  Widget build(BuildContext context) => BookPanel(
+  Widget build(BuildContext context) => wide ? _row() : _column();
+
+  Widget _row() => BookPanel(
+    height: wideHeight,
+    width: 1180,
+    child: Row(
+      spacing: 18,
+      children: [
+        SizedBox(
+          width: 290,
+          child: PlayerTransport(view: view, actions: actions),
+        ),
+        Expanded(
+          child: ChapterTimeline(
+            progress: progress,
+            seconds: seconds,
+            speed: view.speed,
+            onSeek: onSeek,
+            onSpeed: actions.speed,
+          ),
+        ),
+        SizedBox(width: 320, child: PlayerModeRow(onTab: onTab)),
+      ],
+    ),
+  );
+
+  Widget _column() => BookPanel(
     height: height,
     child: Column(
       children: [

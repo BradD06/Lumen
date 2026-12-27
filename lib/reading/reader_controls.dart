@@ -429,6 +429,13 @@ class WidthCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
+        // Две колонки помещаются только на широком окне.
+        if (SpreadGeometry.fits(MediaQuery.sizeOf(context)))
+          Segments(
+            values: const [(true, 'Две колонки'), (false, 'Одна колонка')],
+            value: look.twoColumns,
+            onChanged: (v) => look.twoColumns = v,
+          ),
         const Text('Ширина текста', style: TextStyle(fontSize: 14)),
         Row(
           spacing: 10,

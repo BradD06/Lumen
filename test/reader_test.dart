@@ -126,7 +126,8 @@ void main() {
     expect(BookScreen.startChapter(mid, 0), 0);
   });
 
-  for (final (name, size) in [('телефон', Size(390, 844)), ('окно', Size(1440, 900))]) {
+  // Лента; на широком окне — две колонки (spread_test.dart).
+  for (final (name, size) in [('телефон', Size(390, 844)), ('окно', Size(880, 900))]) {
     testWidgets('$name: шапка главы закреплена сверху, глава рядом с обложкой', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -190,7 +191,8 @@ void main() {
     expect((a - b).abs(), lessThanOrEqualTo(5));
   });
 
-  for (final (name, size) in [('телефон', Size(390, 844)), ('окно', Size(1440, 900))]) {
+  // Лента; на широком окне — две колонки (spread_test.dart).
+  for (final (name, size) in [('телефон', Size(390, 844)), ('окно', Size(880, 900))]) {
     testWidgets('$name: начало и конец главы не прячутся под шапку и плеер', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
