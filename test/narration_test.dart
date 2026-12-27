@@ -18,7 +18,7 @@ import 'package:material_ui/material_ui.dart' hide TextRange;
 
 import 'open_books.dart';
 
-Future<void> _openChapter(WidgetTester tester) async {
+Future<MemoryBookStore> _openChapter(WidgetTester tester, {NarrationController? narration}) async {
   final store = MemoryBookStore();
   final text = [
     for (var c = 1; c <= 2; c++) ...[
@@ -27,7 +27,7 @@ Future<void> _openChapter(WidgetTester tester) async {
     ],
   ].join('\n\n');
   await store.save(parsePlainText(text, title: 'Тихая ночь').toBook('b1'));
-  await tester.pumpWidget(LumenApp(store: store));
+  await tester.pumpWidget(LumenApp(store: store, narration: narration));
   await openBooks(tester);
   // Книга сразу открывается текстом первой главы.
   await tester.tap(find.bySemanticsLabel('Тихая ночь'));
@@ -35,6 +35,7 @@ Future<void> _openChapter(WidgetTester tester) async {
   // Книга вылетает с кнопками (как на полке); «Слушать» — текст под голосом.
   await tester.tap(find.text('Слушать').last);
   await tester.pumpAndSettle();
+  return store;
 }
 
 /// Есть ли в тексте подсветка голоса.
@@ -236,6 +237,41 @@ void main() {
       c.dispose();
     }
   });
+
+  // Брэд, 27.12.2026: глава дочитана, а на экране оставалась старая.
+  for (final stops in [false, true]) {
+    testWidgets('глава дочитана — экран переходит к следующей (таймер сна: $stops)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final speech = _HeldSpeech();
+      final c = NarrationController(player: _NoPlayer(), speech: speech);
+      final store = await _openChapter(tester, narration: c);
+      await tester.tap(find.byTooltip('Слушать  Пробел'));
+      await tester.pump(const Duration(milliseconds: 100));
+      c.jumpTo(c.text!.sentences.last.start);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('главы 1.'), findsWidgets);
+      if (stops) c.sleepAtChapterEnd();
+
+      await speech.next(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(c.chapterIndex, 1);
+      expect(c.state.playing, !stops);
+      expect(find.textContaining('главы 1.'), findsNothing);
+      expect(find.textContaining('Абзац 0 главы 2.'), findsOneWidget);
+      final progress = await store.progress('b1');
+      expect(progress.current, 1);
+      expect(progress.finished(0), isTrue);
+      // Голос и экран на одной главе: кнопка управляет им, а не открывает старую главу.
+      expect(_highlighted(tester), isTrue);
+      expect(find.byTooltip(stops ? 'Слушать  Пробел' : 'Пауза  Пробел'), findsOneWidget);
+      c.pause();
+      await tester.pumpAndSettle();
+    });
+  }
 
   test('громкость диктора отдельно от музыки и запоминается', () {
     final prefs = MemoryPrefs();

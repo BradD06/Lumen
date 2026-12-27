@@ -400,14 +400,18 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     super.dispose();
   }
 
-  /// Записать место текущей главы сразу.
-  void _save({bool notify = true}) {
+  /// Записать место текущей главы сразу; [finished] — глава дослушана до конца.
+  void _save({bool notify = true, bool finished = false}) {
     _saveTimer?.cancel();
     _saveTimer = null;
-    if (_restoring) return;
-    final fraction = _progress.value;
+    if (_restoring && !finished) return;
+    final fraction = finished ? 1.0 : _progress.value;
     // При закрытии экрана абзацы уже убраны: тогда остаётся последнее известное место.
-    final place = notify ? _placeNow() : _places.places[_index];
+    final place = finished
+        ? null
+        : notify
+        ? _placeNow()
+        : _places.places[_index];
     _places = _places.withChapter(_index, fraction, place: place);
     // При закрытии экрана дерево виджетов уже нельзя перестраивать.
     if (notify) widget.onProgress?.call(_places);
@@ -512,14 +516,16 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       showNotice(context, 'Эта глава ещё не озвучена');
       return;
     }
-    // Голос читает эту главу — он тоже переходит.
-    if (!byVoice && _narrated) _narration.goToChapter(index);
-    _save();
+    final voiceToo = !byVoice && _narrated;
+    // Голос сам ушёл дальше — глава дослушана, даже если экран не докручен до низа.
+    _save(finished: byVoice && index > _index);
     setState(() => _index = index);
     _progress.value = 0;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     _restore();
     _screenChanged.value++;
+    // Голос читал эту главу — он тоже переходит, когда экран уже на новой.
+    if (voiceToo) _narration.goToChapter(index);
   }
 
   void _seek(double fraction) {
@@ -542,8 +548,9 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     if (!mounted) return;
     final n = _narration;
     final sameBook = n.book?.id == widget.book.id;
-    // Глава дочитана, голос пошёл дальше — и экран за ним.
-    if (sameBook && n.state.playing && n.chapterIndex != _index && _narratedChapter == _index) {
+    // Глава дочитана, голос пошёл дальше — и экран за ним. На `playing` не смотрим: новая
+    // глава сначала встаёт на паузу и только потом звучит, а таймер сна на ней и оставляет.
+    if (sameBook && n.chapterIndex != _index && _narratedChapter == _index) {
       _narratedChapter = n.chapterIndex;
       _go(n.chapterIndex, byVoice: true);
       return;
