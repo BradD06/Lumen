@@ -5,18 +5,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../narration/narration_scope.dart';
 import '../narration/preparing_bar.dart';
+import '../narration/voicing_bar.dart';
 import '../reading/reader_controls.dart' show ReaderIcons;
 import '../screens/book_screen.dart' show BookMode;
 import '../shelves/book_stage.dart';
 import 'book_editor.dart';
 import 'book_stats.dart';
 import 'library_scope.dart';
+import 'voice_ahead.dart';
 import 'widgets.dart';
 
 /// Кнопки книги, одинаковые везде (полка, шкаф, «Обложки», Главная), Брэд, 17.12.2026:
-/// Читать и Слушать крупно, потом Изменить книгу, Статистика книги.
+/// Читать и Слушать крупно, потом Озвучить заранее, Изменить книгу, Статистика книги.
 const bookActionRead = ('read', 'Читать', ReaderIcons.book);
 const bookActionListen = ('listen', 'Слушать', ReaderIcons.listen);
+const bookActionVoice = ('voice', 'Озвучить заранее', 'M12 4v11M7 10l5 5 5-5M5 20h14');
 const bookActionEdit = ('look', 'Изменить книгу', editIcon);
 const bookActionStats = ('stats', 'Статистика книги', statsIcon);
 
@@ -35,6 +38,7 @@ const bookBottomActions = <StageAction>[bookActionClearVoice, bookActionDelete];
 const bookStageActions = <StageAction>[
   bookActionRead,
   bookActionListen,
+  bookActionVoice,
   bookActionEdit,
   bookActionStats,
 ];
@@ -60,7 +64,8 @@ Future<void> showBookActions(
     fromSpine: fromSpine,
     actions: [
       for (final action in bookStageActions) ...[
-        action,
+        // Книга из каталога уже озвучена.
+        if (action != bookActionVoice || book.catalog == null) action,
         if (action == bookActionEdit && onTurn != null)
           (
             'turn',
@@ -71,8 +76,12 @@ Future<void> showBookActions(
     ],
     bottom: bookBottomActions,
     state: StageState(
-      changes: n,
-      status: (_) => n.preparing(book.id) ? PreparingBar(cast: n.castOf(book.id)) : null,
+      changes: Listenable.merge([n, n.voicing]),
+      status: (_) {
+        if (n.preparing(book.id)) return PreparingBar(cast: n.castOf(book.id));
+        final voicing = n.voicing.openOf(book.id);
+        return voicing.isEmpty ? null : VoicingBar(jobs: voicing);
+      },
     ),
   );
   onClosed?.call();
@@ -95,6 +104,8 @@ Future<bool> runBookAction(
       // Героев книги готовят отсюда, а не при открытии окна (Брэд, 22.12.2026).
       unawaited(NarrationScope.read(context).prepareBook(book));
       open(BookMode.listen);
+    case 'voice':
+      await showVoiceAhead(context, book);
     case 'look':
       await showBookEditor(context, book);
     case 'stats':

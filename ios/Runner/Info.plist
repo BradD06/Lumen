@@ -7,6 +7,15 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<!-- Скачать главы, озвученные заранее, пока приложение закрыто. -->
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
+	<!-- Те же имена в lib/narration/voicing_background.dart и AppDelegate.swift. -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>io.github.bradd06.lumen.books</string>
+		<string>io.github.bradd06.lumen.books.long</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>

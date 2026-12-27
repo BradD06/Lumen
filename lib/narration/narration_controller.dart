@@ -10,6 +10,7 @@ import 'package:lumen_voice/lumen_voice.dart';
 
 import '../library/chapter_content.dart';
 import 'audio_outputs.dart';
+import 'book_voicing.dart';
 import '../catalog/catalog_shelf.dart';
 import 'media_session.dart';
 import 'music.dart';
@@ -31,6 +32,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     SecretStore? secrets,
     Prefs? prefs,
     this.cacheFolder,
+    this.voicingFile,
+    this.onVoicing,
     this.keepAwake = false,
     this.heroVoices = false,
     this.asksConsent = false,
@@ -75,6 +78,116 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     folder: cacheFolder,
     cache: () => _cache,
   );
+
+  /// Главы, которые попросили озвучить заранее.
+  late final voicing = BookVoicing(
+    linkOf: _linkOf,
+    cache: _openCache,
+    phrases: (job, server) async {
+      final book = await _store?.book(job.bookId);
+      return book == null
+          ? null
+          : voicingText(book, job.chapters, server: server, voice: job.voice);
+    },
+    file: voicingFile,
+    listening: (bookId) => _book?.id == bookId && state.playing,
+    starving: () => state.playing && (state.loading || state.waiting != null),
+    onActive: onVoicing,
+  );
+
+  /// Сервер с адресом [host]: нынешний, из списка или голос Lumen.
+  Future<ServerLink?> _linkOf(String host) async => [
+    ?_link,
+    ?_builtIn,
+    for (final saved in _saved) saved.link,
+  ].where((link) => hostOf(link) == host).firstOrNull;
+
+  Future<PhraseCache?> _openCache() async {
+    final folder = cacheFolder;
+    if (folder == null) return _cache;
+    final dir = await folder;
+    return _cache ??= PhraseCache(dir);
+  }
+
+  /// Фразы глав [chapters] с теми же именами, под которыми их ищет диктор.
+  Future<VoicingText> voicingText(
+    Book book,
+    List<int> chapters, {
+    required VoiceServer server,
+    required String voice,
+  }) async {
+    final result = <OrderChapter>[];
+    String? language;
+    for (final i in chapters) {
+      if (i < 0 || i >= book.chapters.length) continue;
+      final chapter = book.chapters[i];
+      // Книга делится на фразы долго: экран между главами не замирает.
+      await Future<void>.delayed(Duration.zero);
+      final (text, parts) = _chapterParts[chapter] ??= _split(book, chapter);
+      if (!text.readableBy(server)) continue;
+      language ??= text.language;
+      result.add((
+        index: i,
+        title: chapter.title,
+        parts: {
+          for (final part in parts)
+            if (part.spoken.trim().isNotEmpty)
+              server.cacheKey(
+                part.spoken,
+                voice: voice,
+                language: text.language,
+                book: book.id,
+                cast: heroVoices ? _castDone(book.id)?.$2 ?? '' : BookCast.oneVoice,
+              ): part.spoken,
+        },
+      ));
+    }
+    return (author: book.author, language: language, chapters: result);
+  }
+
+  /// Главы книги для экрана «Озвучить заранее»: сколько звучат и сколько частей уже на
+  /// устройстве нынешним голосом. Глав, которые голос сервера не прочтёт, здесь нет.
+  Future<List<({int index, String title, double seconds, int parts, int have})>> voicingRows(
+    Book book,
+  ) async {
+    final server = _server;
+    final voice = _voiceId;
+    final cache = await _openCache();
+    if (server == null || voice == null || cache == null || _systemOnly) return const [];
+    final all = await voicingText(
+      book,
+      [for (var i = 0; i < book.chapters.length; i++) i],
+      server: server,
+      voice: voice,
+    );
+    final have = await cache.keys(book.id);
+    return [
+      for (final chapter in all.chapters)
+        if (chapter.parts.isNotEmpty)
+          (
+            index: chapter.index,
+            title: chapter.title,
+            seconds: SpeechText.estimatedSeconds(_chapterParts[book.chapters[chapter.index]]!.$2),
+            parts: chapter.parts.length,
+            have: chapter.parts.keys.where(have.contains).length,
+          ),
+    ];
+  }
+
+  /// Почему книгу нельзя озвучить заранее; `null` — можно.
+  String? get voicingProblem {
+    if (_systemOnly) return 'Сейчас выбран системный голос. Выберите голос Lumen.';
+    if (_server != null && _voiceId != null && cacheFolder != null) return null;
+    return awaitingVoice == null ? 'Нет сервера голоса.' : 'Голос Lumen ещё не ответил.';
+  }
+
+  /// Озвучить главы заранее нынешним диктором. Согласие на отправку текста уже спросили.
+  Future<void> voiceAhead(Book book, List<int> chapters, {bool whole = false}) async {
+    final link = _link;
+    final voice = _voiceId;
+    if (link == null || voice == null || voicingProblem != null) return;
+    await voicing.ask(book, chapters, voice: voice, voiceName: voiceName, link: link, whole: whole);
+  }
 
   /// Запас озвучки впереди: «Слушать» звучит сразу, пока сервер просыпается.
   late final _reserve = VoiceReserve(
@@ -171,7 +284,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   /// [allowServerText] или [declineServerText].
   final consentAsked = ValueNotifier<int>(0);
 
-  bool get _needsConsent =>
+  bool get needsConsent =>
       asksConsent &&
       !_systemOnly &&
       // Голос Lumen ещё не ответил, но книгу прочтёт он: спросить сразу, а не посреди ожидания.
@@ -179,10 +292,10 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       !(_prefs.getBool(_consentKey) ?? false);
 
   /// Можно отправлять текст книг серверу: чтение начинается.
-  void allowServerText() {
+  void allowServerText({bool andPlay = true}) {
     _prefs.setBool(_consentKey, true);
     _applyServer();
-    play();
+    if (andPlay) play();
   }
 
   /// Текст с устройства не уходит: читает системный голос.
@@ -202,6 +315,12 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   /// Папка кеша фраз; `null` — голос сервера без кеша на диске не включается.
   final Future<Directory>? cacheFolder;
+
+  /// Где записано, какие главы попросили озвучить заранее; `null` — только в памяти (тесты).
+  final Future<File>? voicingFile;
+
+  /// Появилось или кончилось то, что надо доделывать, пока приложение закрыто.
+  final void Function(bool active)? onVoicing;
 
   /// Держать приложение живым тишиной, пока голос ждёт фразу (iPhone, Android).
   final bool keepAwake;
@@ -345,6 +464,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     } else if (_saved.isNotEmpty) {
       notifyListeners();
     }
+    await voicing.start();
   }
 
   var _started = false;
@@ -507,7 +627,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     if (_text == null || book == null) return;
     // Готовая озвучка каталога: текст никуда не отправляется, и ждать нечего.
     if (_text?.recording != null) return _startVoice();
-    if (_needsConsent) {
+    if (needsConsent) {
       consentAsked.value++;
       return;
     }
@@ -687,6 +807,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   Future<void> clearVoiceCache() async {
     final folder = cacheFolder;
     if (folder == null) return;
+    await voicing.forgetAll();
     await (_cache ?? PhraseCache(await folder)).clear();
     narrator.forgetServerAudio();
     _reserve.forget();
@@ -697,6 +818,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   Future<void> clearBookVoice(String bookId) async {
     final folder = cacheFolder;
     if (folder == null) return;
+    await voicing.forget(bookId);
     await (_cache ?? PhraseCache(await folder)).clearBook(bookId);
     if (_book?.id == bookId) {
       narrator.forgetServerAudio();
@@ -771,7 +893,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   void _applyServer() {
     // Системный голос сменили на голос Lumen посреди чтения: без согласия текст не отправляем.
-    if (_needsConsent && state.playing && _text?.recording == null) {
+    if (needsConsent && state.playing && _text?.recording == null) {
       narrator.pause();
       consentAsked.value++;
     }
@@ -781,7 +903,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final cast = this.cast;
     final old = _serverVoice;
     final now = _serverVoice =
-        server == null || cache == null || voice == null || _systemOnly || _needsConsent
+        server == null || cache == null || voice == null || _systemOnly || needsConsent
         ? null
         : ServerVoice(
             server: server,
@@ -805,6 +927,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _link = server.link;
     _server = server;
     _voiceId = voice;
+    voicing.makeServer = (_) => server;
     if (cache != null) {
       _cache = cache;
       _applyServer();
@@ -815,7 +938,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   /// Нажали «Слушать» в окне книги: сервер знакомится с героями, диктор учится их играть.
   /// Уже знакомую книгу сервер не читает заново — только скажет, что она готова.
   Future<void> prepareBook(Book book) async {
-    if (_server == null || _systemOnly || _needsConsent) return;
+    if (_server == null || _systemOnly || needsConsent) return;
     var full = book;
     if (full.chapters.isEmpty) {
       full = await _store?.book(book.id) ?? book;
@@ -1325,6 +1448,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     sleep.dispose();
     _sleepFade.dispose();
     _reserve.cancel();
+    voicing.dispose();
     narrator.dispose();
     live.dispose();
     consentAsked.dispose();

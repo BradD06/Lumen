@@ -3,17 +3,21 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'book_voicing.dart' show VoicingJob;
+
 /// Уведомление «книга готова к прослушиванию» (Брэд, 18.12.2026): после первого «Слушать»
 /// сервер знакомится с её героями, голос ждёт; как закончит — приходит уведомление.
-/// Уведомление показывает само приложение, пока оно работает (открыто или свёрнуто
-/// недавно): своего сервера уведомлений у Lumen нет.
+/// Своего сервера уведомлений у Lumen нет, их показывает само приложение: пока оно работает
+/// (открыто или свёрнуто недавно) или когда система будит его в фоне (`voicing_background.dart`).
 final class ReadyNotice {
   ReadyNotice._();
 
   static final _plugin = FlutterLocalNotificationsPlugin();
   static Future<bool>? _started;
   static var _asked = false;
-  static var _next = 1;
+
+  /// Уведомление из фона приходит от другого запуска: номер по времени их не путает.
+  static int _id() => DateTime.now().millisecondsSinceEpoch ~/ 100 % 0x7fffffff;
 
   static const _apple = DarwinInitializationSettings(
     requestAlertPermission: false,
@@ -65,13 +69,22 @@ final class ReadyNotice {
   }
 
   /// Книга [title] готова к прослушиванию.
-  static Future<void> bookReady(String title) async {
+  static Future<void> bookReady(String title) =>
+      _show('Книга готова к прослушиванию', '«$title»: диктор выучил героев, можно слушать.');
+
+  /// Главы, которые просили озвучить заранее, скачаны на устройство.
+  static Future<void> bookVoiced(VoicingJob job) => _show(
+    job.whole ? 'Книга озвучена' : 'Главы озвучены',
+    '«${job.title}» уже на устройстве, можно слушать без интернета.',
+  );
+
+  static Future<void> _show(String title, String body) async {
     if (!await _start()) return;
     try {
       await _plugin.show(
-        id: _next++,
-        title: 'Книга готова к прослушиванию',
-        body: '«$title»: диктор выучил героев, можно слушать.',
+        id: _id(),
+        title: title,
+        body: body,
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
             'book_ready',
