@@ -96,7 +96,7 @@ void main() {
     expect(book.author, 'Ирина Лесная');
   });
 
-  testWidgets('«Один мир»: книги цикла встают на полке подряд под табличкой мира', (tester) async {
+  testWidgets('«Один мир»: книги цикла встают на полке подряд, без таблички', (tester) async {
     final store = await library(tester);
     await store.saveInfo('b2', const BookInfo(series: 'Гавань', seriesNumber: 1));
     await store.saveInfo('b1', const BookInfo(series: 'Гавань', seriesNumber: 2));
@@ -125,9 +125,9 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Сохранить'));
     await tester.pumpAndSettle(const Duration(seconds: 1));
 
-    final shelf = (await store.watchShelves().first).single;
+    final shelf = (await store.watchShelves().first).firstWhere((s) => s.id == Shelf.commonId);
     expect(shelf.bookIds, ['b2', 'b1', 'b3']);
-    expect(shelf.groups.single.name, 'Мир');
+    expect(shelf.groups, isEmpty);
   });
 
   testWidgets('«Один мир» без названия: «Готово» сохраняет мир по имени цикла', (tester) async {

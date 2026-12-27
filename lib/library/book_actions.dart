@@ -8,18 +8,16 @@ import '../narration/preparing_bar.dart';
 import '../reading/reader_controls.dart' show ReaderIcons;
 import '../screens/book_screen.dart' show BookMode;
 import '../shelves/book_stage.dart';
-import '../shelves/shelf_sheets.dart' show showToShelf;
 import 'book_editor.dart';
 import 'book_stats.dart';
 import 'library_scope.dart';
 import 'widgets.dart';
 
 /// Кнопки книги, одинаковые везде (полка, шкаф, «Обложки», Главная), Брэд, 17.12.2026:
-/// Читать и Слушать крупно, потом Изменить книгу, На полку, Статистика книги.
+/// Читать и Слушать крупно, потом Изменить книгу, Статистика книги.
 const bookActionRead = ('read', 'Читать', ReaderIcons.book);
 const bookActionListen = ('listen', 'Слушать', ReaderIcons.listen);
 const bookActionEdit = ('look', 'Изменить книгу', editIcon);
-const bookActionShelf = ('shelf', 'На полку…', Icons24.books);
 const bookActionStats = ('stats', 'Статистика книги', statsIcon);
 
 /// «Удалить из библиотеки» — всегда отдельно, в самом низу. Рядом «Очистить озвучку»
@@ -38,13 +36,13 @@ const bookStageActions = <StageAction>[
   bookActionRead,
   bookActionListen,
   bookActionEdit,
-  bookActionShelf,
   bookActionStats,
 ];
 
 /// Книга вылетает к пользователю обложкой (с полки — разворачиваясь с корешка),
 /// под ней все её кнопки. [open] открывает книгу на нужном режиме; [onClosed] —
-/// сцена закрылась (книга вернулась на место), до выбранного действия.
+/// сцена закрылась (книга вернулась на место), до выбранного действия. С [onTurn] есть ещё
+/// «Повернуть обложкой / корешком» (книга на полке).
 Future<void> showBookActions(
   BuildContext context, {
   required Book book,
@@ -52,6 +50,7 @@ Future<void> showBookActions(
   required void Function(BookMode mode) open,
   bool fromSpine = false,
   VoidCallback? onClosed,
+  VoidCallback? onTurn,
 }) async {
   final n = NarrationScope.read(context);
   final choice = await showBookStage(
@@ -59,7 +58,17 @@ Future<void> showBookActions(
     book: book,
     from: from,
     fromSpine: fromSpine,
-    actions: bookStageActions,
+    actions: [
+      for (final action in bookStageActions) ...[
+        action,
+        if (action == bookActionEdit && onTurn != null)
+          (
+            'turn',
+            fromSpine ? 'Повернуть обложкой' : 'Поставить корешком',
+            'M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5',
+          ),
+      ],
+    ],
     bottom: bookBottomActions,
     state: StageState(
       changes: n,
@@ -67,6 +76,7 @@ Future<void> showBookActions(
     ),
   );
   onClosed?.call();
+  if (choice == 'turn') return onTurn?.call();
   if (!context.mounted) return;
   await runBookAction(context, book, choice, open: open);
 }
@@ -87,8 +97,6 @@ Future<bool> runBookAction(
       open(BookMode.listen);
     case 'look':
       await showBookEditor(context, book);
-    case 'shelf':
-      await showToShelf(context, book);
     case 'stats':
       await showBookStats(context, book);
     case 'clearVoice':

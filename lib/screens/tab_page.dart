@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,72 +51,90 @@ class TabPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top + windowBar;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(20, top + (showTitle ? 76 : 82), 20, 0),
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxWidth),
-            child: Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final side = math.max(20.0, (constraints.maxWidth - maxWidth) / 2);
+        Widget inset(Widget child) => child is FullWidth
+            ? child
+            : Padding(
+                padding: EdgeInsets.symmetric(horizontal: side),
+                child: child,
+              );
+        return ListView(
+          padding: EdgeInsets.only(top: top + (showTitle ? 76 : 82)),
+          children: [
+            Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: spacing,
               children: [
                 if (showTitle)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: [
-                      if (overline != null)
-                        onOverline == null
-                            ? Text(
-                                overline!,
-                                style: TextStyle(fontSize: 13, color: Graphite.textMuted),
-                              )
-                            : Semantics(
-                                button: true,
-                                child: InkWell(
-                                  onTap: onOverline,
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 4),
-                                    child: Text(
-                                      overline!,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                        color: Graphite.textMuted,
+                  inset(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        if (overline != null)
+                          onOverline == null
+                              ? Text(
+                                  overline!,
+                                  style: TextStyle(fontSize: 13, color: Graphite.textMuted),
+                                )
+                              : Semantics(
+                                  button: true,
+                                  child: InkWell(
+                                    onTap: onOverline,
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 4),
+                                      child: Text(
+                                        overline!,
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                          color: Graphite.textMuted,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              title,
-                              style: const TextStyle(
-                                fontSize: 34,
-                                height: 1.12,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.6,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                style: const TextStyle(
+                                  fontSize: 34,
+                                  height: 1.12,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.6,
+                                ),
                               ),
                             ),
-                          ),
-                          ?trailing,
-                        ],
-                      ),
-                    ],
+                            ?trailing,
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ...children,
+                for (final child in children) inset(child),
               ],
             ),
-          ),
-        ),
-        const BottomRoom(),
-      ],
+            const BottomRoom(),
+          ],
+        );
+      },
     );
   }
+}
+
+/// Блок раздела от края до края окна, без полей (полки в библиотеке, Брэд, 27.12.2026).
+class FullWidth extends StatelessWidget {
+  const FullWidth({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// Пустое место в конце списка раздела: последняя кнопка прокручивается выше острова

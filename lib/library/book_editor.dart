@@ -1125,30 +1125,7 @@ class _BookEditorState extends State<BookEditor> {
   }
 
   Future<void> _artOnShelf(BookArt art) async {
-    final shelves = [
-      for (final s in await _store.watchShelves().first)
-        if (s.rule == null) s,
-    ];
-    if (!mounted) return;
-    if (shelves.isEmpty) {
-      showNotice(context, 'Сначала сделайте полку в библиотеке');
-      return;
-    }
-    final shelf = await showGlassDialog<Shelf>(
-      context,
-      maxWidth: 420,
-      maxHeight: 560,
-      builder: (context) => ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-        children: [
-          const SheetTitle('На какую полку'),
-          for (final s in shelves)
-            CheckRow(label: s.name, onTap: () => Navigator.of(context).pop(s)),
-        ],
-      ),
-    );
-    if (shelf == null) return;
+    final shelf = Shelf.common(await _store.watchShelves().first, await _store.watchBooks().first);
     await _store.saveShelf(
       shelf.copyWith(
         items: [
@@ -1157,7 +1134,7 @@ class _BookEditorState extends State<BookEditor> {
         ],
       ),
     );
-    if (mounted) showNotice(context, 'Фигурка стоит на полке «${shelf.name}»');
+    if (mounted) showNotice(context, 'Фигурка стоит на полке в библиотеке');
   }
 
   Future<void> _artToCharacter(BookArt art) async {

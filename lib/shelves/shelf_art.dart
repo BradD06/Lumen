@@ -123,6 +123,9 @@ class ShelfArt extends StatelessWidget {
   double get _plank => 12 * scale;
   double get _gap => 3 * scale;
 
+  /// Доска идёт от края до края окна, поэтому углы прямые.
+  BoxDecoration get _wood => plankOf(shelf.wood).copyWith(borderRadius: BorderRadius.zero);
+
   /// Ширина корешка и его высота (доля ряда) — от id книги, одни и те же между запусками;
   /// свой вид книги может их поменять.
   static (double, double) spineOf(String id, [BookLook look = BookLook.none]) =>
@@ -234,7 +237,7 @@ class ShelfArt extends StatelessWidget {
               if (_crown)
                 Padding(
                   padding: EdgeInsets.only(top: 10 * scale),
-                  child: Container(height: _plank, decoration: plankOf(shelf.wood)),
+                  child: Container(height: _plank, decoration: _wood),
                 ),
               for (final (i, row) in rows.indexed)
                 _rowOf(
@@ -293,6 +296,7 @@ class ShelfArt extends StatelessWidget {
     return Positioned.fromRect(
       rect: rect,
       child: Semantics(
+        container: true,
         button: true,
         label: _canDrag
             ? '${hang.kind.title}: настроить, двигать пальцем'
@@ -488,7 +492,7 @@ class ShelfArt extends StatelessWidget {
                 ),
               ),
             ),
-            Container(height: _plank, decoration: plankOf(shelf.wood)),
+            Container(height: _plank, decoration: _wood),
             SizedBox(height: bottom),
           ],
         ),
@@ -638,25 +642,36 @@ class ShelfArt extends StatelessWidget {
     final removable = Stack(
       clipBehavior: Clip.none,
       children: [
-        framed,
-        Positioned(
-          top: -9,
-          right: -9,
-          child: Semantics(
+        if (book == null)
+          framed
+        else
+          Semantics(
+            container: true,
             button: true,
-            label: 'Убрать ${book?.title ?? t.item.decor?.title ?? 'фигурку'}',
+            label: '${book.title}: ${t.item.front ? 'поставить корешком' : 'повернуть обложкой'}',
             excludeSemantics: true,
-            child: GestureDetector(
-              onTap: () => onRemove?.call(t.index),
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(color: Graphite.accent, shape: BoxShape.circle),
-                child: Center(child: LineIcon(Icons24.close, size: 12, color: Graphite.onAccent)),
+            child: framed,
+          ),
+        // Книга стоит на полке, пока она в библиотеке: убрать можно только предмет.
+        if (!t.item.isBook)
+          Positioned(
+            top: -9,
+            right: -9,
+            child: Semantics(
+              button: true,
+              label: 'Убрать ${t.item.decor?.title ?? 'фигурку'}',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => onRemove?.call(t.index),
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(color: Graphite.accent, shape: BoxShape.circle),
+                  child: Center(child: LineIcon(Icons24.close, size: 12, color: Graphite.onAccent)),
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
     final draggable = LongPressDraggable<_Drag>(

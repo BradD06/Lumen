@@ -193,7 +193,7 @@ class _WorldSheetState extends State<_WorldSheet> {
       children: [
         const SheetTitle(
           'Один мир',
-          note: 'Циклы и книги одного мира встанут на полке рядом, по порядку и одного роста',
+          note: 'Циклы и книги одного мира встанут на полке рядом, по порядку',
         ),
         EditField(label: 'Название', controller: _name, hint: 'например, Мир Северных морей'),
         const FieldLabel('По порядку'),
