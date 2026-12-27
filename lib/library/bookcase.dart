@@ -53,13 +53,16 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
 
   @override
   Widget build(BuildContext context) => ShelvesBuilder(
-    builder: (context, data) => ShelfArt(
-      shelf: data.shelf,
-      things: data.thingsOf(data.shelf),
-      finished: data.finished,
-      scale: ShelfArt.sizeFor(context),
-      lifted: _lifted,
-      onBook: (book, rect) => _book(data, book, rect),
+    builder: (context, data) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: ShelfArt.marginFor(context)),
+      child: ShelfArt(
+        shelf: data.shelf,
+        things: data.thingsOf(data.shelf),
+        finished: data.finished,
+        scale: ShelfArt.sizeFor(context),
+        lifted: _lifted,
+        onBook: (book, rect) => _book(data, book, rect),
+      ),
     ),
   );
 }

@@ -16,6 +16,16 @@ import 'package:material_ui/material_ui.dart';
 
 import 'open_books.dart';
 
+/// Предметы на второй ряд полки.
+const _plants = [
+  ShelfItem.decor(Decor.plant),
+  ShelfItem.decor(Decor.plant),
+  ShelfItem.decor(Decor.plant),
+  ShelfItem.decor(Decor.plant),
+  ShelfItem.decor(Decor.plant),
+  ShelfItem.decor(Decor.plant),
+];
+
 void main() {
   Future<MemoryBookStore> phone(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1179, 2556);
@@ -303,11 +313,11 @@ void main() {
         id: 's1',
         name: 'Зима',
         // Старая гирлянда между книгами переезжает на край верхней полки.
-        items: [ShelfItem.book('b1'), ShelfItem.decor(Decor.garland)],
+        items: [ShelfItem.book('b1'), ShelfItem.decor(Decor.garland), ..._plants],
       ),
     );
     final old = (await store.watchShelves().first).single;
-    expect(old.items, const [ShelfItem.book('b1')]);
+    expect(old.items, const [ShelfItem.book('b1'), ..._plants]);
     expect(old.hangs.single.kind, HangKind.lights);
 
     await tester.pumpWidget(LumenApp(store: store));
@@ -359,7 +369,7 @@ void main() {
     final shorter = (await common(store)).hangs.single;
     expect(shorter.length, lessThan(moved.length));
     expect(shorter.x, closeTo(moved.x, .001));
-    // …а вниз — на доску под книгами.
+    // …а вниз — на доску между рядами (под нижней доской ничего не висит).
     expect(shorter.row, -1);
     await tester.drag(find.bySemanticsLabel(RegExp('^Гирлянда: настроить')), const Offset(0, 160));
     await tester.pumpAndSettle();
@@ -375,6 +385,7 @@ void main() {
       name: 'Сад',
       items: [ShelfItem.book('b1')],
       hangs: [ShelfHang(id: 'p', kind: HangKind.pot, row: 0, x: .3, length: .4)],
+      crown: false,
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -462,6 +473,7 @@ void main() {
       ],
       groups: [ShelfGroup(id: 'g', name: 'Трилогия')],
       hangs: [ShelfHang(id: 'h', kind: HangKind.icicles, row: 0, x: 0, length: 1, sag: .45)],
+      crown: false,
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -504,11 +516,13 @@ void main() {
         onHome: true,
         items: [
           const ShelfItem.book('b1'),
-          for (var i = 0; i < 9; i++) const ShelfItem.decor(Decor.plant),
+          for (var i = 0; i < 16; i++) const ShelfItem.decor(Decor.plant),
         ],
         hangs: const [
           ShelfHang(id: 'top', kind: HangKind.lights, row: 0, x: 0, length: 1),
           ShelfHang(id: 'low', kind: HangKind.lights, row: 1, x: 0, length: 1),
+          // Такой доски нет: не видно, а не поверх остальных на нижней.
+          ShelfHang(id: 'gone', kind: HangKind.ivy, row: 9, x: 0, length: 1),
         ],
       ),
     );
@@ -525,7 +539,7 @@ void main() {
     expect(hangs, findsNWidgets(2));
     final tops = [for (final e in hangs.evaluate()) tester.getTopLeft(find.byWidget(e.widget)).dy];
     // Между досками — целый ряд полки.
-    expect(tops[1] - tops[0], greaterThan(150 * .88));
+    expect(tops[1] - tops[0], greaterThan(150 * 1.15));
     await tester.pumpWidget(const SizedBox());
   });
 

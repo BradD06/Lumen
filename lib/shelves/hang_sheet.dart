@@ -89,7 +89,7 @@ class HangPanel extends StatelessWidget {
     super.key,
     required this.hang,
     required this.shelf,
-    required this.rows,
+    required this.boards,
     required this.onChanged,
     required this.onTop,
     required this.onRemove,
@@ -99,8 +99,8 @@ class HangPanel extends StatelessWidget {
   final ShelfHang hang;
   final Shelf shelf;
 
-  /// Рядов книг на полке.
-  final int rows;
+  /// Досок под книгами, на которые можно вешать (все, кроме нижней).
+  final int boards;
   final ValueChanged<ShelfHang> onChanged;
 
   /// Повесить поверх остальных.
@@ -122,7 +122,7 @@ class HangPanel extends StatelessWidget {
     final kind = hang.kind;
     final sag = sagLabel(kind);
     final last = shelf.hangs.isNotEmpty && shelf.hangs.last.id == hang.id;
-    final row = hang.row < 0 && !shelf.crown ? 0 : hang.row.clamp(-1, rows - 1);
+    final row = hang.row < 0 && !shelf.crown ? 0 : hang.row.clamp(-1, boards - 1);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
@@ -185,7 +185,7 @@ class HangPanel extends StatelessWidget {
               Pills<int>(
                 values: [
                   if (shelf.crown) (-1, 'Верхняя'),
-                  for (var i = 0; i < rows; i++) (i, rows == 1 ? 'Под книгами' : '${i + 1}-я'),
+                  for (var i = 0; i < boards; i++) (i, '${i + 1}-я'),
                 ],
                 value: row,
                 onChanged: (r) => onChanged(hang.copyWith(row: r)),
