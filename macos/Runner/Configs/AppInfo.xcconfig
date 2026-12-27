@@ -12,3 +12,8 @@ PRODUCT_BUNDLE_IDENTIFIER = io.github.bradd06.lumen
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = © 2026 BradD06
+
+// Постоянная подпись Mac-версии Apple ID разработчика, чтобы Связка ключей не спрашивала пароль
+// после каждой сборки. Файл не в git, его создаёт «tool/mac_signing/Подписать Mac-версию.command».
+// Без него (например, на GitHub) подпись остаётся временной.
+#include? "Team.xcconfig"
