@@ -137,7 +137,8 @@ class RenderNarrationMarks extends RenderProxyBox {
     _sentence = sentence;
   }
 
-  static const _radius = Radius.circular(6);
+  /// Скругление плашек.
+  static const radius = Radius.circular(6);
 
   Color _sentenceColor;
   set sentenceColor(Color value) {
@@ -179,10 +180,11 @@ class RenderNarrationMarks extends RenderProxyBox {
   }
 
   /// Плашки по строкам: куски одной строки сливаются в одну, чуть шире самого текста.
-  static List<Rect> lines(RenderParagraph paragraph, TextRange range) {
-    final boxes = paragraph.getBoxesForSelection(
-      TextSelection(baseOffset: range.start, extentOffset: range.end),
-    );
+  static List<Rect> lines(RenderParagraph paragraph, TextRange range) => merge(
+    paragraph.getBoxesForSelection(TextSelection(baseOffset: range.start, extentOffset: range.end)),
+  );
+
+  static List<Rect> merge(List<TextBox> boxes) {
     final merged = <Rect>[];
     for (final box in boxes) {
       final rect = box.toRect();
@@ -209,7 +211,7 @@ class RenderNarrationMarks extends RenderProxyBox {
     final shift = offset + paragraph.localToGlobal(Offset.zero, ancestor: this);
     List<RRect> marks(TextRange? range) => [
       if (range != null && range.end > range.start)
-        for (final r in lines(paragraph, range)) RRect.fromRectAndRadius(r.shift(shift), _radius),
+        for (final r in lines(paragraph, range)) RRect.fromRectAndRadius(r.shift(shift), radius),
     ];
 
     for (final mark in marks(sentence)) {

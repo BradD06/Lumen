@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../narration/prefs.dart';
@@ -78,6 +80,25 @@ enum PageDensity {
       values.firstWhere((d) => d.name == name, orElse: () => normal);
 }
 
+/// Разворот из двух колонок на широком окне: размер страницы и поле по бокам.
+class SpreadGeometry {
+  const SpreadGeometry({required this.page, required this.side});
+
+  final Size page;
+
+  /// Поле от края окна до текста.
+  final double side;
+
+  /// Между колонками.
+  static const gap = 72.0;
+
+  /// Обе колонки вместе с промежутком.
+  double get width => page.width * 2 + gap;
+
+  /// Помещаются ли две колонки: окно ноутбука, а не телефон и не планшет стоймя.
+  static bool fits(Size window) => window.width >= 900 && window.width > window.height * 1.15;
+}
+
 /// Вид текста в читалке; запоминается для всех книг.
 class ReaderLook extends ChangeNotifier {
   ReaderLook(this._prefs)
@@ -88,6 +109,7 @@ class ReaderLook extends ChangeNotifier {
       _justify = _prefs.getBool(_justifyKey) ?? true,
       _width = (_prefs.getDouble(_widthKey) ?? .5).clamp(0.0, 1.0),
       _margin = (_prefs.getDouble(_marginKey) ?? .5).clamp(0.0, 1.0),
+      _columns = _prefs.getBool(_columnsKey) ?? true,
       _light = (_prefs.getDouble(_lightKey) ?? 0).clamp(-1.0, 1.0);
 
   /// Один вид на все экраны чтения: одни и те же настройки.
@@ -103,6 +125,7 @@ class ReaderLook extends ChangeNotifier {
   static const _justifyKey = 'reader.page.justify';
   static const _widthKey = 'reader.page.width';
   static const _marginKey = 'reader.page.margin';
+  static const _columnsKey = 'reader.page.columns';
   static const _lightKey = 'reader.page.light';
 
   static const defaultSize = 18.0;
@@ -171,6 +194,15 @@ class ReaderLook extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// На широком окне текст в две колонки, и страницами, и под голосом (Брэд, 27.12.2026).
+  bool get twoColumns => _columns;
+  bool _columns;
+  set twoColumns(bool value) {
+    _columns = value;
+    _prefs.setBool(_columnsKey, value);
+    notifyListeners();
+  }
+
   /// Поле над текстом и под ним сверх места под системные полосы и подписи.
   double get marginTop => 6 + 56 * _margin;
   double get marginBottom => 28 + 24 * _margin;
@@ -205,8 +237,10 @@ class ReaderLook extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Поля по бокам и сверху-снизу — обычные.
+  /// Поля по бокам и сверху-снизу — обычные, на широком окне две колонки.
   void resetWidth() {
+    _columns = true;
+    _prefs.setBool(_columnsKey, true);
     _width = .5;
     _margin = .5;
     _prefs.setDouble(_widthKey, _width);
@@ -220,6 +254,23 @@ class ReaderLook extends ChangeNotifier {
       ? (screen - 80).clamp(0.0, 520 + 300 * _width)
       : screen - 2 * (40 - 26 * _width);
 
+  /// Две колонки в окне [window], если они включены и помещаются; [height] — высота страницы.
+  /// Текст занимает почти всё окно: поля по бокам обычно 44, у «Уже» — до 14 % окна,
+  /// у «Шире» — 28; строка не длиннее 720–820.
+  SpreadGeometry? spreadFor(Size window, double height) {
+    if (!_columns || !SpreadGeometry.fits(window)) return null;
+    final side = _width < .5
+        ? lerpDouble(window.width * .14, 44, _width * 2)!
+        : lerpDouble(44, 28, _width * 2 - 1)!;
+    final column = ((window.width - 2 * side - SpreadGeometry.gap) / 2)
+        .clamp(0.0, 620 + 200 * _width)
+        .floorToDouble();
+    return SpreadGeometry(
+      page: Size(column, height.clamp(0.0, double.infinity).floorToDouble()),
+      side: (window.width - 2 * column - SpreadGeometry.gap) / 2,
+    );
+  }
+
   /// Перечитать настройки: пришли с другого устройства.
   void reload() {
     _theme = PageTheme.byName(_prefs.getString(_themeKey));
@@ -229,6 +280,7 @@ class ReaderLook extends ChangeNotifier {
     _justify = _prefs.getBool(_justifyKey) ?? true;
     _width = (_prefs.getDouble(_widthKey) ?? .5).clamp(0.0, 1.0);
     _margin = (_prefs.getDouble(_marginKey) ?? .5).clamp(0.0, 1.0);
+    _columns = _prefs.getBool(_columnsKey) ?? true;
     _light = (_prefs.getDouble(_lightKey) ?? 0).clamp(-1.0, 1.0);
     notifyListeners();
   }
