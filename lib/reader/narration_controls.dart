@@ -17,6 +17,7 @@ class NarrationView {
     this.voiceVolume = 1,
     this.musicTrack = 0,
     this.sleepTimer,
+    this.sleepChoice,
     this.fallingAsleep = false,
     this.notice,
     this.heroes,
@@ -41,6 +42,9 @@ class NarrationView {
 
   /// Сколько осталось до таймера сна (`Duration.zero` — до конца главы); `null` — выключен.
   final Duration? sleepTimer;
+
+  /// Какое время выбрали в таймере сна (`Duration.zero` — конец главы); `null` — выключен.
+  final Duration? sleepChoice;
 
   /// Таймер сна сработал: книга дочитывает фразу и плавно стихает.
   final bool fallingAsleep;
@@ -78,6 +82,7 @@ class NarrationView {
       other.musicTrack == musicTrack &&
       other.sleepTimer?.inMinutes == sleepTimer?.inMinutes &&
       (other.sleepTimer == null) == (sleepTimer == null) &&
+      other.sleepChoice == sleepChoice &&
       other.fallingAsleep == fallingAsleep &&
       other.notice == notice &&
       other.heroes == heroes;
@@ -93,6 +98,7 @@ class NarrationView {
     voiceVolume,
     musicTrack,
     sleepTimer?.inMinutes,
+    sleepChoice,
     fallingAsleep,
     notice,
     heroes,

@@ -601,12 +601,8 @@ class _SleepTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final left = view.sleepTimer;
     final choices = [_off, ...SleepTimer.choices, Duration.zero];
-    // Идущий таймер не совпадает ни с одним пунктом: подсвечиваем только «выкл» и «глава».
-    final selected = switch (left) {
-      null => view.fallingAsleep ? null : _off,
-      Duration.zero => Duration.zero,
-      _ => null,
-    };
+    // Подсвечен выбор, а не остаток: он убывает и ни с одним пунктом не совпадает.
+    final selected = view.sleepChoice ?? (view.fallingAsleep ? null : _off);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
