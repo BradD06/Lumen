@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import '../reading/reader_controls.dart' show Segments;
 import '../screens/book_screen.dart' show BookMode, bookRoute;
 import '../screens/tab_page.dart';
+import '../share/picture_page.dart' show ShareIcons;
+import '../share/quote_studio.dart';
 import '../shelves/shelf_sheets.dart' show CheckRow;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
@@ -996,6 +998,11 @@ class _BookEditorState extends State<BookEditor> {
                       q.chapter == null ? 'своя цитата' : 'Глава ${q.chapter! + 1}',
                       style: TextStyle(fontSize: 12, color: Graphite.textFaint),
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Сделать картинку',
+                    onPressed: () => showQuotePicture(context, _edited, q),
+                    icon: LineIcon(ShareIcons.picture, size: 19, color: Graphite.amber),
                   ),
                   if (q.chapter != null) ...[
                     IconButton(

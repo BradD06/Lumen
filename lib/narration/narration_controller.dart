@@ -632,6 +632,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     } else if (_saved.isNotEmpty) {
       notifyListeners();
     }
+    if (!_ready.isCompleted) _ready.complete();
     await voicing.start();
     await cloudVoice.start();
     _offerVoiced();
@@ -639,6 +640,10 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   }
 
   var _started = false;
+
+  /// Звук и сервер подняты: можно начинать читать (кнопка виджета открыла приложение).
+  Future<void> get ready => _ready.future;
+  final _ready = Completer<void>();
 
   /// Голос Lumen для всех: общий сервер с входом слушателя. Работает сам, пока человек
   /// не подключил свой сервер; `null` — входа ещё нет (первый запуск без интернета).
@@ -781,9 +786,10 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     }
     if (!CatalogShelf.isSample(book)) {
       final heard = _chapter;
-      _store
-          ?.saveProgress(book.id, heard, 1, place: null)
-          .then((_) => cloudVoice.heard(book.id, heard));
+      _store?.saveProgress(book.id, heard, 1, place: null).then((_) async {
+        if (heard == book.chapters.length - 1) await _store?.noteFinished(book.id);
+        cloudVoice.heard(book.id, heard);
+      });
     }
     final stop = sleep.chapterEnded() || falling;
     if (stop) _fadeMusicOut();

@@ -18,6 +18,7 @@ import '../screens/voices_screen.dart';
 import '../screens/tab_page.dart';
 import '../theme/fading_glass.dart';
 import '../theme/glass.dart';
+import '../widget/widget_feed.dart';
 import 'app_navigator.dart';
 import 'island.dart';
 import 'mini_player.dart';
@@ -156,96 +157,100 @@ class _AppShellState extends State<AppShell> {
         child: TabSwitcher(
           select: _select,
           bookOpen: _bookOpen,
-          child: Scaffold(
-            body: AppBackground(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: AppNavigator(
-                      open: _bookOpen,
-                      child: _TabStack(tabs: _tabs),
-                    ),
-                  ),
-                  // Стекло под часами и кружками: прокрученный текст уходит под него.
-                  // На главной вверху обложка, там стекло появляется после неё.
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: top + ProfileButton.top + ProfileButton.size / 2 + 30,
-                    child: ListenableBuilder(
-                      listenable: Listenable.merge([_bookOpen, homeUnderCover]),
-                      builder: (context, glass) => Visibility(
-                        visible: !_bookOpen.value && !(_tab == AppTab.home && homeUnderCover.value),
-                        child: glass!,
-                      ),
-                      child: const FadingGlass(fadeEdge: AxisDirection.down),
-                    ),
-                  ),
-                  Positioned(
-                    left: ProfileButton.left,
-                    top: top + ProfileButton.top,
-                    child: _overTabs(
-                      ProfileButton(
-                        selected: _tab == AppTab.profile,
-                        onTap: () => _select(AppTab.profile),
+          child: WidgetFeed(
+            select: _select,
+            child: Scaffold(
+              body: AppBackground(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: AppNavigator(
+                        open: _bookOpen,
+                        child: _TabStack(tabs: _tabs),
                       ),
                     ),
-                  ),
-                  if (_tab == AppTab.home || _tab == AppTab.library)
+                    // Стекло под часами и кружками: прокрученный текст уходит под него.
+                    // На главной вверху обложка, там стекло появляется после неё.
                     Positioned(
-                      right: ProfileButton.left,
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      height: top + ProfileButton.top + ProfileButton.size / 2 + 30,
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([_bookOpen, homeUnderCover]),
+                        builder: (context, glass) => Visibility(
+                          visible:
+                              !_bookOpen.value && !(_tab == AppTab.home && homeUnderCover.value),
+                          child: glass!,
+                        ),
+                        child: const FadingGlass(fadeEdge: AxisDirection.down),
+                      ),
+                    ),
+                    Positioned(
+                      left: ProfileButton.left,
                       top: top + ProfileButton.top,
                       child: _overTabs(
-                        GlassIconButton(icon: Icons24.search, label: 'Поиск', onPressed: _search),
-                        also: libraryAtRoot,
-                        when: () => _tab == AppTab.home || libraryAtRoot.value,
+                        ProfileButton(
+                          selected: _tab == AppTab.profile,
+                          onTap: () => _select(AppTab.profile),
+                        ),
                       ),
                     ),
-                  // Мини-плеер над островом, пока книга играет, на любой ширине окна
-                  // (Брэд, 06.12.2026); в книге его место — плеер.
-                  Positioned(
-                    key: const Key('mini-player'),
-                    left: 12,
-                    right: 12,
-                    bottom: islandClearance(context) + MiniPlayer.gap,
-                    child: _overTabs(const Center(child: MiniPlayer())),
-                  ),
-                  // В открытой книге остров уезжает вниз, его место занимает плеер
-                  // (Брэд, 27.11.2026).
-                  // Ключ: кнопка «Поиск» выше то есть, то нет, а остров должен оставаться тем же,
-                  // иначе кружок прыгает, а не едет.
-                  Positioned(
-                    key: const Key('island'),
-                    left: 12,
-                    right: 12,
-                    bottom: islandBottom(context),
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: _bookOpen,
-                      builder: (context, bookOpen, island) {
-                        return IgnorePointer(
-                          ignoring: bookOpen,
-                          child: ExcludeSemantics(
-                            excluding: bookOpen,
-                            child: AnimatedSlide(
-                              offset: bookOpen ? const Offset(0, 1.6) : Offset.zero,
-                              duration: const Duration(milliseconds: 260),
-                              curve: Curves.easeOutCubic,
-                              child: AnimatedOpacity(
-                                opacity: bookOpen ? 0 : 1,
-                                duration: const Duration(milliseconds: 200),
-                                child: island,
+                    if (_tab == AppTab.home || _tab == AppTab.library)
+                      Positioned(
+                        right: ProfileButton.left,
+                        top: top + ProfileButton.top,
+                        child: _overTabs(
+                          GlassIconButton(icon: Icons24.search, label: 'Поиск', onPressed: _search),
+                          also: libraryAtRoot,
+                          when: () => _tab == AppTab.home || libraryAtRoot.value,
+                        ),
+                      ),
+                    // Мини-плеер над островом, пока книга играет, на любой ширине окна
+                    // (Брэд, 06.12.2026); в книге его место — плеер.
+                    Positioned(
+                      key: const Key('mini-player'),
+                      left: 12,
+                      right: 12,
+                      bottom: islandClearance(context) + MiniPlayer.gap,
+                      child: _overTabs(const Center(child: MiniPlayer())),
+                    ),
+                    // В открытой книге остров уезжает вниз, его место занимает плеер
+                    // (Брэд, 27.11.2026).
+                    // Ключ: кнопка «Поиск» выше то есть, то нет, а остров должен оставаться тем же,
+                    // иначе кружок прыгает, а не едет.
+                    Positioned(
+                      key: const Key('island'),
+                      left: 12,
+                      right: 12,
+                      bottom: islandBottom(context),
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: _bookOpen,
+                        builder: (context, bookOpen, island) {
+                          return IgnorePointer(
+                            ignoring: bookOpen,
+                            child: ExcludeSemantics(
+                              excluding: bookOpen,
+                              child: AnimatedSlide(
+                                offset: bookOpen ? const Offset(0, 1.6) : Offset.zero,
+                                duration: const Duration(milliseconds: 260),
+                                curve: Curves.easeOutCubic,
+                                child: AnimatedOpacity(
+                                  opacity: bookOpen ? 0 : 1,
+                                  duration: const Duration(milliseconds: 200),
+                                  child: island,
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      },
-                      child: Center(
-                        child: NavIsland(selected: _tab, onSelect: _select),
+                          );
+                        },
+                        child: Center(
+                          child: NavIsland(selected: _tab, onSelect: _select),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

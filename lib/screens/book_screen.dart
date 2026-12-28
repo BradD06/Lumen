@@ -428,7 +428,9 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     _places = _places.withChapter(_index, fraction, place: place);
     // При закрытии экрана дерево виджетов уже нельзя перестраивать.
     if (notify) widget.onProgress?.call(_places);
-    _store.saveProgress(widget.book.id, _index, fraction, place: place);
+    final saved = _store.saveProgress(widget.book.id, _index, fraction, place: place);
+    final done = fraction >= .99 && _index == _chapters.length - 1;
+    unawaited(done ? saved.then((_) => _store.noteFinished(widget.book.id)) : saved);
   }
 
   /// Абзац под линией чтения и сколько его уже ушло под шапку.

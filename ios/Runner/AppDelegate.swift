@@ -55,6 +55,7 @@ import workmanager_apple
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     iconChannel(engineBridge.applicationRegistrar.messenger())
+    WidgetLink.attach(engineBridge.applicationRegistrar.messenger())
   }
 
   /// Иконка в цветах стиля приложения (lib/theme/app_icon.dart). iPhone сам сообщает о смене,
