@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../narration/cloud_voice_bar.dart';
 import '../narration/narration_scope.dart';
 import '../narration/preparing_bar.dart';
 import '../narration/voicing_bar.dart';
@@ -20,6 +21,13 @@ import 'widgets.dart';
 const bookActionRead = ('read', 'Читать', ReaderIcons.book);
 const bookActionListen = ('listen', 'Слушать', ReaderIcons.listen);
 const bookActionVoice = ('voice', 'Озвучить заранее', 'M12 4v11M7 10l5 5 5-5M5 20h14');
+
+/// Книгу озвучили на другом устройстве (Брэд, 28.12.2026): появляется, пока её здесь нет.
+const bookActionDownload = (
+  'downloadVoice',
+  'Скачать озвучку',
+  'M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 10.5a3.8 3.8 0 0 1 0 7.5M12 11v9M9 17l3 3 3-3',
+);
 const bookActionEdit = ('look', 'Изменить книгу', editIcon);
 const bookActionStats = ('stats', 'Статистика книги', statsIcon);
 
@@ -66,6 +74,10 @@ Future<void> showBookActions(
       for (final action in bookStageActions) ...[
         // Книга из каталога уже озвучена.
         if (action != bookActionVoice || book.catalog == null) action,
+        if (action == bookActionVoice &&
+            n.cloudVoice.toDownload(book.id).isNotEmpty &&
+            !n.cloudVoice.following(book.id))
+          bookActionDownload,
         if (action == bookActionEdit && onTurn != null)
           (
             'turn',
@@ -76,11 +88,14 @@ Future<void> showBookActions(
     ],
     bottom: bookBottomActions,
     state: StageState(
-      changes: Listenable.merge([n, n.voicing]),
+      changes: Listenable.merge([n, n.voicing, n.cloudVoice]),
       status: (_) {
         if (n.preparing(book.id)) return PreparingBar(cast: n.castOf(book.id));
         final voicing = n.voicing.openOf(book.id);
-        return voicing.isEmpty ? null : VoicingBar(jobs: voicing);
+        if (voicing.isNotEmpty) return VoicingBar(jobs: voicing);
+        return CloudVoiceBar.shows(n.cloudVoice, book.id)
+            ? CloudVoiceBar(cloud: n.cloudVoice, book: book.id)
+            : null;
       },
     ),
   );
@@ -105,6 +120,9 @@ Future<bool> runBookAction(
       unawaited(NarrationScope.read(context).prepareBook(book));
       open(BookMode.listen);
     case 'voice':
+      await showVoiceAhead(context, book);
+    case 'downloadVoice':
+      NarrationScope.read(context).downloadVoiced(book.id);
       await showVoiceAhead(context, book);
     case 'look':
       await showBookEditor(context, book);

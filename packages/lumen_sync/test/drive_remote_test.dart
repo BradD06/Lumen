@@ -6,6 +6,28 @@ import 'package:lumen_sync/lumen_sync.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('Drive: место кончилось — отличается от других отказов', () async {
+    Future<SyncRemoteException> refusal(String reason) async {
+      final drive = DriveRemote(
+        accessToken: () async => 't1',
+        client: MockClient(
+          (request) async => request.method == 'GET'
+              ? http.Response('{"files": []}', 200)
+              : http.Response('{"error": {"errors": [{"reason": "$reason"}]}}', 403),
+        ),
+      );
+      try {
+        await drive.write('a', [1]);
+      } on SyncRemoteException catch (e) {
+        return e;
+      }
+      fail('должен отказать');
+    }
+
+    expect((await refusal('storageQuotaExceeded')).full, isTrue);
+    expect((await refusal('rateLimitExceeded')).full, isFalse);
+  });
+
   test('Drive: создать файл в папке приложения, прочитать, переписать и удалить', () async {
     final files = <String, ({String name, List<int> bytes})>{};
     var next = 0;

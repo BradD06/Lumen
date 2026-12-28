@@ -1,7 +1,8 @@
 /// Облако, где лежат общие файлы синхронизации: скрытая папка приложения
 /// в Google Drive пользователя (`DriveRemote`), позже iCloud.
 ///
-/// Файлы плоские, по имени: `state.json.gz` — общее состояние, `book-<id>.gz` — книги.
+/// Файлы плоские, по имени: `state.gz` — общее состояние, `book-<id>.gz` — книги,
+/// `voice-…` — озвученные главы (`VoiceCloud`).
 abstract interface class SyncRemote {
   /// Имена всех файлов.
   Future<Set<String>> list();
@@ -19,11 +20,19 @@ abstract interface class SyncRemote {
 /// Облако не ответило или отказало. [signedOut] — вход больше не действует,
 /// нужно войти заново.
 final class SyncRemoteException implements Exception {
-  const SyncRemoteException(this.message, {this.signedOut = false, this.offline = false});
+  const SyncRemoteException(
+    this.message, {
+    this.signedOut = false,
+    this.offline = false,
+    this.full = false,
+  });
 
   final String message;
   final bool signedOut;
   final bool offline;
+
+  /// В облаке кончилось место.
+  final bool full;
 
   @override
   String toString() => 'SyncRemoteException: $message';

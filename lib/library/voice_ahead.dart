@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:lumen_core/lumen_core.dart';
+import 'package:lumen_sync/lumen_sync.dart' show VoiceCloud;
 import 'package:material_ui/material_ui.dart';
 
 import '../account/account_controller.dart';
@@ -14,6 +15,7 @@ import '../screens/tab_page.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'book_cover.dart';
+import 'cloud_voice_card.dart';
 import 'library_scope.dart';
 import 'widgets.dart';
 
@@ -59,8 +61,10 @@ class _VoiceAheadScreenState extends State<VoiceAheadScreen> {
     super.didChangeDependencies();
     final n = NarrationScope.of(context);
     if (!identical(n, _narration)) {
-      _narration?.voicing.removeListener(_changed);
-      _narration = n..voicing.addListener(_changed);
+      _unlisten();
+      _narration = n
+        ..voicing.addListener(_changed)
+        ..cloudVoice.addListener(_changed);
     }
     // Другой голос — другая озвучка: что лежит на устройстве, считается заново.
     final key = (n.voiceId, n.systemOnly, n.serverLink?.baseUrl);
@@ -72,8 +76,13 @@ class _VoiceAheadScreenState extends State<VoiceAheadScreen> {
 
   @override
   void dispose() {
-    _narration?.voicing.removeListener(_changed);
+    _unlisten();
     super.dispose();
+  }
+
+  void _unlisten() {
+    _narration?.voicing.removeListener(_changed);
+    _narration?.cloudVoice.removeListener(_changed);
   }
 
   void _changed() {
@@ -81,7 +90,10 @@ class _VoiceAheadScreenState extends State<VoiceAheadScreen> {
     final open = _narration!.voicing.openOf(widget.book.id).length;
     if (open != _open) unawaited(_load()); // закончили или отменили
     _open = open;
-    setState(() {});
+    // Глава нашлась в облаке или скачалась: озвучивать её больше не нужно.
+    setState(
+      () => _picked.removeWhere((i) => !(_rows ?? const []).any((r) => r.index == i && _free(r))),
+    );
   }
 
   Future<void> _load() async {
@@ -111,8 +123,36 @@ class _VoiceAheadScreenState extends State<VoiceAheadScreen> {
       if (job.voice == _narration!.voiceId) ...job.chapters,
   };
 
-  static bool _ready(_Row row) => row.parts > 0 && row.have >= row.parts;
-  bool _free(_Row row) => row.parts > 0 && !_ready(row) && !_going.contains(row.index);
+  /// Озвучена на этом устройстве.
+  static bool _voiced(_Row row) => row.parts > 0 && row.have >= row.parts;
+
+  /// Есть на этом устройстве: озвучена здесь или скачана из облака.
+  bool _ready(_Row row) {
+    if (_voiced(row)) return true;
+    final voiced = _narration!.cloudVoice.chapterOf(widget.book.id, row.index);
+    return voiced != null && _narration!.playsCloudVoice(VoiceCloud.voiceMark(voiced.voice));
+  }
+
+  /// Лежит в облаке тем же голосом: её скачивают, а не озвучивают заново.
+  bool _inCloud(_Row row) =>
+      !_ready(row) &&
+      _narration!.cloudVoice
+          .missing(widget.book.id)
+          .any((c) => c.chapter == row.index && _narration!.playsCloudVoice(c.voice));
+
+  bool _free(_Row row) =>
+      row.parts > 0 && !_ready(row) && !_inCloud(row) && !_going.contains(row.index);
+
+  /// Озвученные здесь главы, которых в облаке нет и которые туда не собираются.
+  List<int> get _unsaved {
+    final cloud = _narration!.cloudVoice;
+    if (!cloud.signedIn || cloud.waitingToSend(widget.book.id) > 0) return const [];
+    final stored = {for (final c in cloud.cloudOf(widget.book.id)) c.chapter};
+    return [
+      for (final r in _rows ?? const <_Row>[])
+        if (_voiced(r) && !stored.contains(r.index)) r.index,
+    ];
+  }
 
   void _toggle(int index) => setState(() {
     _touched = true;
@@ -149,6 +189,7 @@ class _VoiceAheadScreenState extends State<VoiceAheadScreen> {
     final rows = _rows;
     final open = n.voicing.openOf(widget.book.id);
     final problem = n.voicingProblem;
+    final unsaved = _unsaved;
     final chosen = [
       for (final r in rows ?? const <_Row>[])
         if (_picked.contains(r.index)) r,
@@ -200,6 +241,10 @@ class _VoiceAheadScreenState extends State<VoiceAheadScreen> {
                       _Open(jobs: open, voicing: n.voicing),
                       const SizedBox(height: 18),
                     ],
+                    if (CloudVoiceCard.shows(n.cloudVoice, widget.book.id, unsaved)) ...[
+                      CloudVoiceCard(narration: n, book: widget.book, unsaved: unsaved),
+                      const SizedBox(height: 18),
+                    ],
                     SettingsGroup(
                       rows: [
                         SettingsRow(
@@ -238,11 +283,17 @@ class _VoiceAheadScreenState extends State<VoiceAheadScreen> {
                                   ? 'на устройстве'
                                   : _going.contains(row.index)
                                   ? 'озвучивается'
+                                  : _inCloud(row)
+                                  ? 'в облаке'
                                   : _length(row.seconds),
                               ready: _ready(row),
                               picked: _picked.contains(row.index),
                               last: i == rows.length - 1,
-                              onTap: _free(row) ? () => _toggle(row.index) : null,
+                              onTap: _free(row)
+                                  ? () => _toggle(row.index)
+                                  : _inCloud(row)
+                                  ? () => n.downloadVoiced(widget.book.id, chapter: row.index)
+                                  : null,
                             ),
                         ],
                       ),
@@ -441,7 +492,7 @@ class _ChapterRow extends StatelessWidget {
   final bool picked;
   final bool last;
 
-  /// `null` — уже озвучена или озвучивается.
+  /// Выбрать, а главу из облака — скачать; `null` — уже озвучена или озвучивается.
   final VoidCallback? onTap;
 
   @override

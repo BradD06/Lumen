@@ -3,11 +3,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/screens/settings_screen.dart';
 import 'package:lumen/app.dart';
+import 'package:lumen/narration/cloud_voice.dart';
 import 'package:lumen/narration/prefs.dart';
 import 'package:lumen/shell/tabs.dart';
 import 'package:lumen/sync/cloud_account.dart';
 import 'package:lumen/sync/sync_controller.dart';
 import 'package:lumen/sync/sync_sheet.dart';
+import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:lumen_sync/lumen_sync.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,6 +48,37 @@ final class _FakeAccount implements CloudAccount {
 }
 
 void main() {
+  test('озвученные главы уходят следом за библиотекой', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final dir = await Directory.systemTemp.createTemp('lumen-sync-voice');
+    addTearDown(() => dir.delete(recursive: true));
+    final cloud = MemoryRemote();
+    final prefs = MemoryPrefs();
+    final voice = CloudVoice(
+      cache: () async => null,
+      describe: (_) async => null,
+      progress: (_) async => ReadingProgress.empty,
+      busy: (_, _) => false,
+      prefs: prefs,
+    );
+    final sync = SyncController(
+      store: MemoryBookStore(),
+      prefs: prefs,
+      folder: dir.path,
+      cloudVoice: voice,
+      accounts: [_FakeAccount(cloud)],
+    );
+    expect(voice.signedIn, isFalse);
+    await sync.signIn(CloudProvider.google);
+    await sync.syncNow();
+    await voice.kick();
+    expect(voice.signedIn, isTrue);
+    cloud.files['voice-b1-0-5-100-0a1b2c3d.idx'] = [1];
+    expect(await sync.deleteCloud(), isNull);
+    expect(cloud.files, isEmpty);
+    expect(voice.signedIn, isFalse);
+  });
+
   test('настройки из списка уходят в облако и приходят на другое устройство', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final cloud = MemoryRemote();

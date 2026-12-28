@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../narration/cloud_voice.dart';
+import '../narration/cloud_voice_bar.dart';
 import '../screens/tab_page.dart';
+import '../shelves/shelf_sheets.dart' show SwitchRow;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'cloud_account.dart';
@@ -109,8 +112,8 @@ class _SyncPanelState extends State<SyncPanel> {
           Text(
             'Место в книге и в прослушивании, библиотека вместе с файлами книг, полки '
             'с украшениями, минуты чтения и настройки — одинаковые на всех устройствах. '
-            'Всё хранится в вашем облаке, в скрытой папке Lumen. Озвучка не копируется: '
-            'её проще получить с сервера заново.',
+            'Главы, озвученные заранее, можно скачать на другом устройстве и слушать без '
+            'интернета. Всё хранится в вашем облаке, в скрытой папке Lumen.',
             style: muted,
           ),
           if (user != null) ...[
@@ -157,20 +160,12 @@ class _SyncPanelState extends State<SyncPanel> {
                     : Graphite.textMuted,
               ),
             ),
-            Row(
-              spacing: 10,
-              children: [
-                Expanded(
-                  child: AccentButton(
-                    label: 'Синхронизировать',
-                    onPressed: sync.phase == SyncPhase.syncing ? null : sync.syncNow,
-                  ),
-                ),
-                Expanded(
-                  child: QuietButton(label: 'Выйти', onPressed: sync.signOut),
-                ),
-              ],
+            if (sync.cloudVoice case final voice?) _VoiceOptions(voice: voice),
+            AccentButton(
+              label: 'Синхронизировать',
+              onPressed: sync.phase == SyncPhase.syncing ? null : sync.syncNow,
             ),
+            QuietButton(label: 'Выйти', onPressed: sync.signOut),
             TextButton(
               onPressed: _busy ? null : () => _deleteCloud(sync),
               style: TextButton.styleFrom(foregroundColor: Graphite.danger),
@@ -192,6 +187,46 @@ class _SyncPanelState extends State<SyncPanel> {
       ),
     );
   }
+}
+
+/// Озвученные главы в облаке: сколько места занимают и что с ними делать.
+class _VoiceOptions extends StatelessWidget {
+  const _VoiceOptions({required this.voice});
+
+  final CloudVoice voice;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: voice,
+    builder: (context, _) => Glass(
+      radius: 16,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            SwitchRow(
+              label: 'Сохранять озвучку в облако',
+              hint:
+                  'Главы, озвученные заранее. '
+                  '${voice.cloudBooks == 0 ? 'Час звука — около 40 МБ.' : 'Сейчас занимают ${voiceSize(voice.cloudBytes)}.'}',
+              value: voice.autoSend,
+              onChanged: (on) => voice.autoSend = on,
+            ),
+            SwitchRow(
+              label: 'Удалять прослушанные главы',
+              hint: 'Только скачанные из облака. В облаке они останутся.',
+              value: voice.deleteHeard,
+              onChanged: (on) => voice.deleteHeard = on,
+            ),
+            if (voice.problem case final problem?)
+              Text('$problem.', style: TextStyle(fontSize: 13, color: Graphite.text)),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _SignInButton extends StatelessWidget {

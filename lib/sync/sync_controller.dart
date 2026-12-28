@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:lumen_sync/lumen_sync.dart';
 
+import '../narration/cloud_voice.dart';
 import '../narration/prefs.dart';
 import 'cloud_account.dart';
 
@@ -22,6 +23,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     required this.prefs,
     required this.folder,
     this.onSettingsChanged,
+    this.cloudVoice,
     List<CloudAccount>? accounts,
   }) : accounts = accounts ?? [GoogleAccount(), AppleAccount()];
 
@@ -34,6 +36,9 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   /// Настройки пришли с другого устройства: экранам перечитать их.
   final VoidCallback? onSettingsChanged;
   final List<CloudAccount> accounts;
+
+  /// Озвученные главы: идут следом за библиотекой, своим чередом (это сотни мегабайт).
+  final CloudVoice? cloudVoice;
 
   static const _providerKey = 'sync.provider';
   static const _lastKey = 'sync.last';
@@ -141,6 +146,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> signOut() async {
     _stop();
+    unawaited(cloudVoice?.signedOut());
     final account = _account;
     _account = null;
     _user = null;
@@ -165,6 +171,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _stop();
     _again = false;
     await _current;
+    await cloudVoice?.signedOut();
     try {
       final remote = account.remote();
       for (final name in await remote.list()) {
@@ -256,6 +263,15 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
       prefs.setString(_lastKey, DateTime.now().toIso8601String());
       _phase = SyncPhase.done;
       _error = null;
+      if (identical(account, _account)) {
+        unawaited(
+          cloudVoice?.synced(
+            account.remote(),
+            account: '${account.provider.name}-${user.id}',
+            deletedBooks: _report!.deletedBooks,
+          ),
+        );
+      }
     } on Object catch (e) {
       _fail(e);
     } finally {

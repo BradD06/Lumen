@@ -40,7 +40,7 @@ final class DriveRemote implements SyncRemote {
     try {
       response = await http.Response.fromStream(
         await _client.send(request).timeout(const Duration(seconds: 60)),
-      );
+      ).timeout(const Duration(minutes: 3));
     } on SocketException catch (e) {
       throw SyncRemoteException('Нет связи с Google Drive: ${e.message}', offline: true);
     } on TimeoutException {
@@ -50,6 +50,9 @@ final class DriveRemote implements SyncRemote {
     }
     if (response.statusCode == 401) {
       throw const SyncRemoteException('Вход в Google больше не действует', signedOut: true);
+    }
+    if (response.statusCode == 403 && response.body.contains('storageQuotaExceeded')) {
+      throw const SyncRemoteException('В Google Диске кончилось место', full: true);
     }
     if (response.statusCode >= 400 && !(method == 'DELETE' && response.statusCode == 404)) {
       throw SyncRemoteException('Google Drive: ${response.statusCode} ${response.body}');

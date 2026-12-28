@@ -142,6 +142,43 @@ final class PhraseCache {
     return null;
   }
 
+  /// Звук фразы как есть, без времени слов; `null` — её нет.
+  Future<PhraseAudio?> sound(String key, {String? book}) async {
+    for (final folder in _folders(book)) {
+      for (final ext in const ['mp3', 'wav']) {
+        final file = _file(folder, key, ext);
+        if (!await file.exists()) continue;
+        final data = await file.readAsBytes();
+        if (data.isNotEmpty) return PhraseAudio(data: data);
+      }
+    }
+    return null;
+  }
+
+  /// Стереть фразы [keys] книги.
+  Future<void> remove(String book, Set<String> keys) async {
+    final folder = _bookFolder(book);
+    for (final key in keys) {
+      for (final file in [
+        _file(folder, key, 'mp3'),
+        _file(folder, key, 'wav'),
+        _wordsFile(folder, key),
+      ]) {
+        if (await file.exists()) await file.delete();
+      }
+    }
+  }
+
+  /// Не вытеснять озвучку книги, как у [pinned]: метка лежит в её папке, поэтому её видит и
+  /// работа в фоне. «Очистить озвучку» стирает и метку.
+  Future<void> keep(String book, bool on) async {
+    final file = File('${_bookFolder(book).path}/$_keepName');
+    if (on == await file.exists()) return;
+    on ? await file.create(recursive: true) : await file.delete();
+  }
+
+  static const _keepName = 'keep';
+
   Future<void> write(String key, PhraseAudio audio, {String? book}) async {
     final folder = _folders(book).first;
     await folder.create(recursive: true);
@@ -179,9 +216,14 @@ final class PhraseCache {
 
   /// Удаляет самые давние файлы, пока кеш больше `limit`. Книги из [pinned] не трогает.
   Future<void> trim() async {
-    final kept = {for (final book in pinned) _bookFolder(book).uri.pathSegments.lastNonEmpty};
+    final all = await _files(directory);
+    final kept = {
+      for (final book in pinned) _bookFolder(book).uri.pathSegments.lastNonEmpty,
+      for (final f in all)
+        if (f.uri.pathSegments.last == _keepName) f.parent.uri.pathSegments.lastNonEmpty,
+    };
     final files = [
-      for (final f in await _files(directory))
+      for (final f in all)
         if (!kept.contains(f.parent.uri.pathSegments.lastNonEmpty)) f,
     ];
     final stats = <(File, FileStat)>[for (final f in files) (f, await f.stat())];
