@@ -119,4 +119,31 @@ void main() {
     expect(await cache.has('x', book: 'b'), isFalse);
     expect(await cache.has('y', book: 'c'), isTrue);
   });
+
+  test('книга с меткой не вытесняется и после перезапуска, пока метку не сняли', () async {
+    final cache = PhraseCache(dir, limit: 50);
+    await cache.write('x', PhraseAudio(data: Uint8List(100)), book: 'b');
+    await cache.keep('b', true);
+    await PhraseCache(dir, limit: 50).trim();
+    expect(await cache.has('x', book: 'b'), isTrue);
+    expect(await cache.keys('b'), {'x'});
+    await cache.keep('b', false);
+    await cache.trim();
+    expect(await cache.has('x', book: 'b'), isFalse);
+  });
+
+  test('звук без разбора слов и удаление отдельных фраз', () async {
+    final cache = PhraseCache(dir, align: (_, _) => fail('слова не нужны'));
+    await cache.write('x', PhraseAudio(data: Uint8List.fromList([5])), book: 'b');
+    await cache.write(
+      'y',
+      PhraseAudio(data: Uint8List(1), words: const []),
+      book: 'b',
+    );
+    expect((await cache.sound('x', book: 'b'))!.data, [5]);
+    expect(await cache.sound('нет', book: 'b'), isNull);
+    await cache.remove('b', {'x', 'y'});
+    expect(await cache.keys('b'), isEmpty);
+    expect(await cache.size(), 0);
+  });
 }

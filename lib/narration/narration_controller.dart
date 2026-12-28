@@ -6,12 +6,14 @@ import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_player/lumen_player.dart';
 import 'package:lumen_storage/lumen_storage.dart';
+import 'package:lumen_sync/lumen_sync.dart' show VoiceCloud, VoicedChapter, VoicedPart;
 import 'package:lumen_voice/lumen_voice.dart';
 
 import '../library/chapter_content.dart';
 import 'audio_outputs.dart';
 import 'book_voicing.dart';
 import '../catalog/catalog_shelf.dart';
+import 'cloud_voice.dart';
 import 'media_session.dart';
 import 'music.dart';
 import 'prefs.dart';
@@ -33,6 +35,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     Prefs? prefs,
     this.cacheFolder,
     this.voicingFile,
+    this.cloudVoiceFile,
     this.onVoicing,
     this.keepAwake = false,
     this.heroVoices = false,
@@ -79,6 +82,154 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     cache: () => _cache,
   );
 
+  /// Озвученные главы на всех устройствах: отправка в облако и загрузка оттуда.
+  late final cloudVoice = CloudVoice(
+    cache: _openCache,
+    describe: _describeVoiced,
+    progress: (book) async => await _store?.progress(book) ?? ReadingProgress.empty,
+    busy: (book, chapter) => _book?.id == book && _chapter == chapter,
+    prefs: _prefs,
+    file: cloudVoiceFile,
+    onChapter: (book, chapter) {
+      // Голос ждал сервер, а глава пришла с другого устройства: можно начинать.
+      if (_book?.id == book && _chapter == chapter && !state.sounding) _refreshRecording();
+    },
+    onActive: (active) => _tellActive(cloud: active),
+  );
+
+  var _voicingActive = false;
+  var _cloudActive = false;
+
+  void _tellActive({bool? voicing, bool? cloud}) {
+    _voicingActive = voicing ?? _voicingActive;
+    _cloudActive = cloud ?? _cloudActive;
+    onVoicing?.call(_voicingActive || _cloudActive);
+  }
+
+  /// Из каких фраз состоит глава, озвученная заранее.
+  Future<VoicedChapter?> _describeVoiced(VoiceToSend ask) async {
+    final book = await _store?.book(ask.book);
+    final link = await _linkOf(ask.host);
+    if (book == null || link == null || ask.chapter >= book.chapters.length) return null;
+    final chapter = book.chapters[ask.chapter];
+    final (text, parts) = _chapterParts[chapter] ??= _split(book, chapter);
+    // Только ради имён фраз: к серверу здесь не обращаются.
+    final server = VoiceServer(link);
+    final list = [
+      for (final part in parts)
+        if (part.spoken.trim().isNotEmpty)
+          VoicedPart(
+            start: part.start,
+            length: part.length,
+            spoken: part.spoken,
+            key: _partKey(server, part, text, voice: ask.voice, book: book.id),
+          ),
+    ];
+    server.close();
+    if (list.isEmpty) return null;
+    return VoicedChapter(
+      book: book.id,
+      index: ask.chapter,
+      voice: ask.voice,
+      voiceName: ask.voiceName,
+      text: VoicedChapter.fingerprint(chapter.text),
+      parts: list,
+    );
+  }
+
+  /// Просьбы «озвучить заранее» уходят и в облако: каждая глава — когда озвучится.
+  void _offerVoiced() {
+    for (final job in voicing.jobs) {
+      unawaited(
+        cloudVoice.offerJob(
+          job.id,
+          job.bookId,
+          job.chapters,
+          voice: job.voice,
+          voiceName: job.voiceName,
+          host: job.host,
+        ),
+      );
+    }
+    final done = voicing.jobs.where((j) => j.state == VoicingState.done).length;
+    if (done > _voicedJobs) unawaited(cloudVoice.kick());
+    _voicedJobs = done;
+  }
+
+  var _voicedJobs = 0;
+
+  /// Сохранить в облако главы, которые уже озвучены на этом устройстве нынешним голосом.
+  void saveToCloud(Book book, List<int> chapters) {
+    final link = _link;
+    final voice = _voiceId;
+    if (link == null || voice == null) return;
+    cloudVoice.offer(book.id, chapters, voice: voice, voiceName: voiceName, host: hostOf(link));
+  }
+
+  /// Глава из облака подходит нынешнему выбору: тот же голос или голос, которого здесь нет
+  /// (другой сервер, сервера нет совсем). [mark] — `VoiceCloud.voiceMark`.
+  bool playsCloudVoice(String mark) =>
+      !_systemOnly &&
+      (_voiceId == null ||
+          VoiceCloud.voiceMark(_voiceId!) == mark ||
+          !_voices.any((v) => VoiceCloud.voiceMark(v.id) == mark));
+
+  /// Скачать озвучку книги, сделанную на другом устройстве, и слушать её тем же голосом;
+  /// с [chapter] — только эту главу.
+  void downloadVoiced(String book, {int? chapter}) {
+    final marks = {for (final c in cloudVoice.missing(book)) c.voice};
+    if (_systemOnly) useLumenVoice();
+    if (marks.isNotEmpty && !marks.any(playsCloudVoice)) {
+      final voice = _voices.where((v) => marks.contains(VoiceCloud.voiceMark(v.id))).firstOrNull;
+      if (voice != null) chooseVoice(voice);
+    }
+    cloudVoice.download(book, chapter: chapter);
+  }
+
+  /// Записанный звук главы: книга из каталога или глава, скачанная с другого устройства.
+  Recording? _recording(Book book, int index) =>
+      catalog.recording(book, index) ?? _voicedRecording(book, index);
+
+  Recording? _voicedRecording(Book book, int index) {
+    final voiced = cloudVoice.chapterOf(book.id, index);
+    if (voiced == null || !playsCloudVoice(VoiceCloud.voiceMark(voiced.voice))) return null;
+    final chapter = book.chapters[index];
+    final print = _fingerprints[chapter] ??= VoicedChapter.fingerprint(chapter.text);
+    if (print != voiced.text) return null;
+    final keys = {for (final p in voiced.parts) p.start: p.key};
+    return Recording(
+      parts: [
+        for (final p in voiced.parts)
+          SpeechPart(spoken: p.spoken, start: p.start, length: p.length),
+      ],
+      load: (part) async {
+        final cache = await _openCache();
+        final audio = await cache?.read(keys[part.start]!, part.spoken, book: book.id);
+        if (audio != null) return audio;
+        // Звук пропал с диска: дальше эту главу читает сервер.
+        cloudVoice.lost(book.id, index);
+        scheduleMicrotask(_refreshRecording);
+        throw const VoiceError(VoiceErrorKind.noSound);
+      },
+    );
+  }
+
+  static final _fingerprints = Expando<String>();
+
+  /// Глава скачалась, стёрлась или сменили голос: читать её записью или сервером.
+  void _refreshRecording() {
+    final book = _book;
+    final text = _text;
+    if (_closed || book == null || text == null) return;
+    if ((_recording(book, _chapter) == null) == (text.recording == null)) return;
+    final playing = state.playing;
+    final at = state.offset;
+    _saveNow();
+    _text = null;
+    open(book, _chapter, offset: at);
+    if (playing) play();
+  }
+
   /// Главы, которые попросили озвучить заранее.
   late final voicing = BookVoicing(
     linkOf: _linkOf,
@@ -92,8 +243,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     file: voicingFile,
     listening: (bookId) => _book?.id == bookId && state.playing,
     starving: () => state.playing && (state.loading || state.waiting != null),
-    onActive: onVoicing,
-  );
+    onActive: (active) => _tellActive(voicing: active),
+  )..addListener(_offerVoiced);
 
   /// Сервер с адресом [host]: нынешний, из списка или голос Lumen.
   Future<ServerLink?> _linkOf(String host) async => [
@@ -132,18 +283,27 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
         parts: {
           for (final part in parts)
             if (part.spoken.trim().isNotEmpty)
-              server.cacheKey(
-                part.spoken,
-                voice: voice,
-                language: text.language,
-                book: book.id,
-                cast: heroVoices ? _castDone(book.id)?.$2 ?? '' : BookCast.oneVoice,
-              ): part.spoken,
+              _partKey(server, part, text, voice: voice, book: book.id): part.spoken,
         },
       ));
     }
     return (author: book.author, language: language, chapters: result);
   }
+
+  /// Имя части в кеше: под ним её ищет диктор.
+  String _partKey(
+    VoiceServer server,
+    SpeechPart part,
+    NarrationText text, {
+    required String voice,
+    required String book,
+  }) => server.cacheKey(
+    part.spoken,
+    voice: voice,
+    language: text.language,
+    book: book,
+    cast: heroVoices ? _castDone(book)?.$2 ?? '' : BookCast.oneVoice,
+  );
 
   /// Главы книги для экрана «Озвучить заранее»: сколько звучат и сколько частей уже на
   /// устройстве нынешним голосом. Глав, которые голос сервера не прочтёт, здесь нет.
@@ -210,7 +370,12 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     // Книга из каталога уже озвучена: её звук скачивается, а не готовится заново.
     if (book.catalog != null) return;
     var from = state.offset;
-    for (final chapter in book.chapters.skip(_chapter)) {
+    for (final (i, chapter) in book.chapters.indexed.skip(_chapter)) {
+      // Глава скачана с другого устройства: озвучивать её незачем.
+      if (_voicedRecording(book, i) != null) {
+        from = 0;
+        continue;
+      }
       final (text, parts) = _chapterParts[chapter] ??= _split(book, chapter);
       // Эту главу прочтёт системный голос.
       if (!text.readableBy(voice.server)) return;
@@ -318,6 +483,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   /// Где записано, какие главы попросили озвучить заранее; `null` — только в памяти (тесты).
   final Future<File>? voicingFile;
+
+  /// Где записано, какие главы скачаны с других устройств и что ждёт отправки.
+  final Future<File>? cloudVoiceFile;
 
   /// Появилось или кончилось то, что надо доделывать, пока приложение закрыто.
   final void Function(bool active)? onVoicing;
@@ -465,6 +633,9 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       notifyListeners();
     }
     await voicing.start();
+    await cloudVoice.start();
+    _offerVoiced();
+    _refreshRecording();
   }
 
   var _started = false;
@@ -519,6 +690,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _prefs.setBool(_systemKey, false);
     _applyServer();
     _watchCast();
+    _refreshRecording();
     notifyListeners();
   }
 
@@ -561,7 +733,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _chapter = i;
     if (newBook) _playWhenReady = null;
     final chapter = book.chapters[i];
-    final text = _text = _narrationText(book, chapter, recording: catalog.recording(book, i));
+    final text = _text = _narrationText(book, chapter, recording: _recording(book, i));
     final at = offset ?? offsetOfPlace(chapter, place);
     _savedOffset = at;
     narrator.load(text, offset: at.clamp(0, text.text.length));
@@ -607,7 +779,12 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       notifyListeners();
       return;
     }
-    if (!CatalogShelf.isSample(book)) _store?.saveProgress(book.id, _chapter, 1, place: null);
+    if (!CatalogShelf.isSample(book)) {
+      final heard = _chapter;
+      _store
+          ?.saveProgress(book.id, heard, 1, place: null)
+          .then((_) => cloudVoice.heard(book.id, heard));
+    }
     final stop = sleep.chapterEnded() || falling;
     if (stop) _fadeMusicOut();
     // Книга из каталога: следующую главу сервер ещё не озвучил или кончился отрывок.
@@ -808,9 +985,11 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final folder = cacheFolder;
     if (folder == null) return;
     await voicing.forgetAll();
+    await cloudVoice.forgetAll();
     await (_cache ?? PhraseCache(await folder)).clear();
     narrator.forgetServerAudio();
     _reserve.forget();
+    _refreshRecording();
   }
 
   /// «Очистить озвучку» в меню книги и удаление книги: стереть фразы этой книги на устройстве.
@@ -819,10 +998,12 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final folder = cacheFolder;
     if (folder == null) return;
     await voicing.forget(bookId);
+    await cloudVoice.forget(bookId);
     await (_cache ?? PhraseCache(await folder)).clearBook(bookId);
     if (_book?.id == bookId) {
       narrator.forgetServerAudio();
       _reserve.forget();
+      _refreshRecording();
     }
   }
 
@@ -1113,6 +1294,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _prefs.setBool(_systemKey, false);
     _applyServer();
     _watchCast();
+    _refreshRecording();
     notifyListeners();
   }
 
@@ -1145,6 +1327,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _prefs.setBool(_systemKey, true);
     _applyServer();
     _watchCast();
+    _refreshRecording();
     notifyListeners();
   }
 
@@ -1197,6 +1380,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       _voiceId = voice;
       _voiceName = _prefs.getString(_voiceNameKey);
       _applyServer();
+      _refreshRecording();
     }
     _track = MusicTrack.byId(_prefs.getString(_trackKey));
     _mix = _mix.copyWith(
@@ -1449,6 +1633,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _sleepFade.dispose();
     _reserve.cancel();
     voicing.dispose();
+    cloudVoice.dispose();
     narrator.dispose();
     live.dispose();
     consentAsked.dispose();

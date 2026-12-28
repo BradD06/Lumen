@@ -17,6 +17,9 @@ import 'secure_secret_store.dart';
 /// у сервера готовое и, если это всё, присылает уведомление. Когда именно будить, решает
 /// система; iPhone не будит приложение, которое смахнули из списка открытых.
 ///
+/// Главы с других устройств (`CloudVoice`) в фоне докачивает только живое, свёрнутое приложение:
+/// без него вход в Google недоступен.
+///
 /// Заказ живёт на своём сервере. На общем сервере Lumen заказов нет, фразы там просит только
 /// открытое приложение.
 abstract final class VoicingBackground {
@@ -29,21 +32,19 @@ abstract final class VoicingBackground {
 
   static bool get _supported => Platform.isIOS || Platform.isAndroid;
 
-  static BookVoicing? _voicing;
   static ReceivePort? _receive;
   static var _on = false;
 
   /// Приложение открыто: фоновая работа не качает рядом то же самое, а просит его.
-  static void attach(BookVoicing voicing) {
-    if (!_supported || _voicing != null) return;
-    _voicing = voicing;
+  static void attach(Future<void> Function() check) {
+    if (!_supported || _receive != null) return;
     final receive = _receive = ReceivePort();
     IsolateNameServer.removePortNameMapping(_port);
     IsolateNameServer.registerPortWithName(receive.sendPort, _port);
     receive.listen((message) async {
       if (message is! SendPort) return;
       message.send(true);
-      await voicing.checkNow();
+      await check();
       message.send(false);
     });
   }
@@ -53,7 +54,6 @@ abstract final class VoicingBackground {
     IsolateNameServer.removePortNameMapping(_port);
     _receive?.close();
     _receive = null;
-    _voicing = null;
   }
 
   /// Есть что докачивать — попросить систему будить приложение; больше нечего — не будить.

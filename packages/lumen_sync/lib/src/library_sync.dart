@@ -24,6 +24,7 @@ final class SyncReport {
     this.booksUploaded = 0,
     this.changesApplied = 0,
     this.uploaded = false,
+    this.deletedBooks = const {},
   });
 
   final int booksDownloaded;
@@ -34,6 +35,9 @@ final class SyncReport {
 
   /// Отправили ли свои изменения в облако.
   final bool uploaded;
+
+  /// Книги, которые удалили на каком-нибудь устройстве.
+  final Set<String> deletedBooks;
 
   @override
   String toString() =>
@@ -151,6 +155,10 @@ final class LibrarySync {
       booksUploaded: uploadedBooks,
       changesApplied: applied.changes,
       uploaded: uploaded,
+      deletedBooks: {
+        for (final MapEntry(:key, :value) in merged.records.entries)
+          if (key.startsWith('book/') && value.deleted) key.substring(5),
+      },
     );
   }
 

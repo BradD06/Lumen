@@ -17,6 +17,7 @@ Future<SyncController?> openSync(BookStore store, NarrationController narration)
       store: store,
       prefs: prefs,
       folder: support.path,
+      cloudVoice: narration.cloudVoice,
       onSettingsChanged: () {
         narration.reloadPrefs();
         ReaderLook.existing(prefs)?.reload();

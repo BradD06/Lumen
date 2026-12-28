@@ -81,6 +81,16 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
+  test('удалённые книги названы в отчёте на каждом устройстве', () async {
+    await mac.store.save(_book('b1', 'Мастер'));
+    await mac.sync();
+    expect((await phone.sync()).deletedBooks, isEmpty);
+    now += 1000;
+    await mac.store.delete('b1');
+    expect((await mac.sync()).deletedBooks, {'b1'});
+    expect((await phone.sync()).deletedBooks, {'b1'});
+  });
+
   test('книга с главами, обложкой и картинкой переезжает на другое устройство', () async {
     await mac.store.saveImages('b1', {
       'pic.png': [1, 2, 3],

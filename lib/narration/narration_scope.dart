@@ -15,6 +15,7 @@ import 'voicing_background.dart';
 /// Папка приложения: озвученные фразы и список глав, которые попросили озвучить заранее.
 Future<Directory> supportFolder() => getApplicationSupportDirectory();
 const voicingFileName = 'voicing.json';
+const cloudVoiceFileName = 'cloud_voice.gz';
 
 /// Озвучка на устройстве: настоящий звук, системный голос. Ничего не ждёт от системы
 /// дольше пары секунд: окно приложения не должно оставаться белым из-за звука.
@@ -44,6 +45,9 @@ Future<NarrationController> openNarration() async {
       voicingFile: supportFolder().then(
         (dir) => File('${dir.path}${Platform.pathSeparator}$voicingFileName'),
       ),
+      cloudVoiceFile: supportFolder().then(
+        (dir) => File('${dir.path}${Platform.pathSeparator}$cloudVoiceFileName'),
+      ),
       onVoicing: VoicingBackground.schedule,
       asksConsent: true,
       keepAwake: Platform.isIOS || Platform.isAndroid,
@@ -57,7 +61,10 @@ Future<NarrationController> openNarration() async {
 /// Сессия звука, экран блокировки и сервер голоса — в фоне, когда окно уже открыто.
 Future<void> startNarration(NarrationController controller, BookStore store) async {
   controller.attachStore(store);
-  VoicingBackground.attach(controller.voicing);
+  VoicingBackground.attach(() async {
+    await controller.voicing.checkNow();
+    await controller.cloudVoice.kick();
+  });
   try {
     await configureAudioSession().timeout(const Duration(seconds: 5));
   } catch (error) {
