@@ -86,7 +86,8 @@ class _BookStage extends StatelessWidget {
         40 +
         (bottom.isEmpty ? 0 : bottom.length * 50.0 + 14) +
         (state == null ? 0 : 58);
-    var height = math.min(room - buttons - 40, room * .52);
+    // На маленьком телефоне книга не меньше этого, а кнопки прокручиваются.
+    var height = math.max(120.0, math.min(room - buttons - 40, room * .52));
     var width = height * 2 / 3;
     final maxWidth = math.min(screen.width * .62, 300.0);
     if (width > maxWidth) {
@@ -171,17 +172,22 @@ class _BookStage extends StatelessWidget {
                 left: 0,
                 right: 0,
                 top: target.bottom + 22,
+                bottom: 0,
                 child: FadeTransition(
                   opacity: late,
                   child: SlideTransition(
                     position: Tween(begin: const Offset(0, .08), end: Offset.zero).animate(late),
-                    child: Center(
-                      child: state == null
-                          ? _actions(context)
-                          : ListenableBuilder(
-                              listenable: state!.changes,
-                              builder: (context, _) => _actions(context),
-                            ),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.only(bottom: media.padding.bottom + 12),
+                        child: state == null
+                            ? _actions(context)
+                            : ListenableBuilder(
+                                listenable: state!.changes,
+                                builder: (context, _) => _actions(context),
+                              ),
+                      ),
                     ),
                   ),
                 ),

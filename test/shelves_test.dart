@@ -155,6 +155,163 @@ void main() {
     expect(saved.groups, isEmpty);
   });
 
+  /// Книги цикла «Море» (b2, b3 — по номерам) между одиночными b1 и b4.
+  Future<MemoryBookStore> cycleBetween(WidgetTester tester) async {
+    final store = await phone(tester);
+    for (final (id, title) in [('b2', 'Прилив'), ('b3', 'Отлив'), ('b4', 'Чужая')]) {
+      await store.save(
+        parsePlainText('Глава 1\n\nТекст.', title: title).toBook(id, addedAt: DateTime(2026)),
+      );
+    }
+    await store.saveInfo('b2', const BookInfo(series: 'Море', seriesNumber: 1));
+    await store.saveInfo('b3', const BookInfo(series: 'Море', seriesNumber: 2));
+    await store.saveShelf(
+      Shelf(
+        id: Shelf.commonId,
+        name: 'Библиотека',
+        items: [for (var i = 1; i <= 4; i++) ShelfItem.book('b$i')],
+      ),
+    );
+    await tester.pumpWidget(LumenApp(store: store));
+    await openLibrary(tester);
+    return store;
+  }
+
+  Finder spineOfBook(String id) => find.byWidgetPredicate((w) => w is BookSpine && w.id == id);
+
+  /// Зажать в [from] и перенести в [to].
+  Future<void> holdAndMove(WidgetTester tester, Offset from, Offset to) async {
+    final finger = await tester.startGesture(from);
+    await tester.pump(const Duration(milliseconds: 350));
+    await finger.moveTo(Offset.lerp(from, to, .5)!);
+    await tester.pump();
+    await finger.moveTo(to);
+    await tester.pump();
+    await finger.up();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('книгу зажали и переставили прямо в библиотеке; за книгой цикла едет весь цикл', (
+    tester,
+  ) async {
+    final store = await cycleBetween(tester);
+    Rect at(String id) => tester.getRect(spineOfBook(id));
+
+    // Одиночная книга — в конец.
+    await holdAndMove(tester, at('b1').center, at('b4').centerRight + const Offset(30, 0));
+    expect((await common(store)).bookIds, ['b2', 'b3', 'b4', 'b1']);
+    // Внутрь цикла книгу не поставить: встаёт с ближнего края.
+    await holdAndMove(tester, at('b1').center, at('b2').centerRight - const Offset(4, 0));
+    expect((await common(store)).bookIds, isNot(['b2', 'b1', 'b3', 'b4']));
+    expect(at('b3').left - at('b2').right, lessThan(12));
+
+    // Вторая книга цикла берёт с собой первую.
+    await holdAndMove(tester, at('b3').center, Offset(385, at('b3').center.dy));
+    expect((await common(store)).bookIds.skip(2), ['b2', 'b3']);
+    // За табличку — тоже весь цикл.
+    await holdAndMove(tester, tester.getCenter(find.byType(Plaque)), Offset(5, at('b3').center.dy));
+    final saved = await common(store);
+    expect(saved.bookIds.take(2), ['b2', 'b3']);
+    expect(saved.groups, isEmpty);
+
+    // Короткое нажатие открывает книгу, как раньше.
+    await tester.tap(spineOfBook('b4'));
+    await tester.pumpAndSettle();
+    expect(find.text('Читать'), findsOneWidget);
+  });
+
+  testWidgets('книга ложится на бок из меню, лежащие рядом — стопкой', (tester) async {
+    final store = await cycleBetween(tester);
+    final before = tester.getSize(spineOfBook('b4'));
+    Future<void> pose(String id, String action) async {
+      await tester.tap(spineOfBook(id));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+
+    await pose('b4', 'Положить на бок');
+    expect((await common(store)).items.last, const ShelfItem.book('b4', lying: true));
+    final one = tester.getRect(spineOfBook('b4'));
+    expect(one.width, greaterThan(before.height * .7));
+    expect(one.height, closeTo(before.width, 1));
+
+    // Книги цикла — своя стопка: первая сверху, табличка под серединой стопки.
+    await pose('b2', 'Положить на бок');
+    await pose('b3', 'Положить на бок');
+    final (first, second) = (tester.getRect(spineOfBook('b2')), tester.getRect(spineOfBook('b3')));
+    expect(first.bottom, closeTo(second.top, 1));
+    expect(tester.getRect(spineOfBook('b4')).overlaps(first.expandToInclude(second)), isFalse);
+    expect(find.byType(Plaque), findsOneWidget);
+
+    // Одиночную b1 тоже положили и вложили под b4 — вторая стопка.
+    await pose('b1', 'Положить на бок');
+    final b4 = tester.getRect(spineOfBook('b4'));
+    await holdAndMove(
+      tester,
+      tester.getCenter(spineOfBook('b1')),
+      b4.bottomCenter - const Offset(0, 2),
+    );
+    expect((await common(store)).bookIds, ['b2', 'b3', 'b4', 'b1']);
+    expect(
+      tester.getRect(spineOfBook('b4')).bottom,
+      closeTo(tester.getRect(spineOfBook('b1')).top, 1),
+    );
+
+    await pose('b4', 'Поставить корешком');
+    expect(tester.getSize(spineOfBook('b4')), before);
+  });
+
+  testWidgets('на маленьком телефоне до последней кнопки книги можно докрутить', (tester) async {
+    final store = await phone(tester);
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(LumenApp(store: store));
+    await openLibrary(tester);
+    await tester.tap(spineOfBook('b1'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Удалить из библиотеки'));
+    await tester.pumpAndSettle();
+    expect(find.text('Удалить из библиотеки').hitTestable(), findsOneWidget);
+    // Мимо кнопок — сцена закрывается.
+    await tester.tapAt(const Offset(10, 60));
+    await tester.pumpAndSettle();
+    expect(find.text('Удалить из библиотеки'), findsNothing);
+  });
+
+  testWidgets('в «Украсить» предмет переставляется, нажатие меняет положение книги', (
+    tester,
+  ) async {
+    final store = await phone(tester);
+    await store.saveShelf(
+      const Shelf(
+        id: Shelf.commonId,
+        name: 'Библиотека',
+        items: [ShelfItem.book('b1'), ShelfItem.decor(Decor.plant)],
+      ),
+    );
+    await tester.pumpWidget(LumenApp(store: store));
+    await openLibrary(tester);
+    await tester.tap(find.bySemanticsLabel('Украсить полку'));
+    await tester.pumpAndSettle();
+    final book = tester.getRect(spineOfBook('b1'));
+    await holdAndMove(
+      tester,
+      book.bottomRight + const Offset(25, -20),
+      book.centerLeft - const Offset(4, 0),
+    );
+    expect((await common(store)).items.first.decor, Decor.plant);
+    for (final (front, lying) in [(true, false), (false, true), (false, false)]) {
+      final item = find.descendant(
+        of: find.byType(ShelfArt),
+        matching: find.bySemanticsLabel(RegExp('^Тихая ночь: ')),
+      );
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect((await common(store)).items.last, ShelfItem.book('b1', front: front, lying: lying));
+    }
+  });
+
   testWidgets('цикл не поместился на доску — табличка под каждой частью', (tester) async {
     final store = await phone(tester);
     for (var i = 2; i <= 10; i++) {

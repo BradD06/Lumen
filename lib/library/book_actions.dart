@@ -53,23 +53,23 @@ const bookStageActions = <StageAction>[
 
 /// Книга вылетает к пользователю обложкой (с полки — разворачиваясь с корешка),
 /// под ней все её кнопки. [open] открывает книгу на нужном режиме; [onClosed] —
-/// сцена закрылась (книга вернулась на место), до выбранного действия. С [onTurn] есть ещё
-/// «Повернуть обложкой / корешком» (книга на полке).
+/// сцена закрылась (книга вернулась на место), до выбранного действия. У книги на полке
+/// ([pose] — как она стоит) есть ещё два других положения: корешком, обложкой, на боку.
 Future<void> showBookActions(
   BuildContext context, {
   required Book book,
   required Rect from,
   required void Function(BookMode mode) open,
-  bool fromSpine = false,
+  BookPose? pose,
   VoidCallback? onClosed,
-  VoidCallback? onTurn,
+  ValueChanged<BookPose>? onPose,
 }) async {
   final n = NarrationScope.read(context);
   final choice = await showBookStage(
     context,
     book: book,
     from: from,
-    fromSpine: fromSpine,
+    fromSpine: pose == BookPose.spine || pose == BookPose.lying,
     actions: [
       for (final action in bookStageActions) ...[
         // Книга из каталога уже озвучена.
@@ -78,12 +78,9 @@ Future<void> showBookActions(
             n.cloudVoice.toDownload(book.id).isNotEmpty &&
             !n.cloudVoice.following(book.id))
           bookActionDownload,
-        if (action == bookActionEdit && onTurn != null)
-          (
-            'turn',
-            fromSpine ? 'Повернуть обложкой' : 'Поставить корешком',
-            'M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5',
-          ),
+        if (action == bookActionEdit && pose != null)
+          for (final other in BookPose.values)
+            if (other != pose) ('pose-${other.name}', other.action, _poseIcon(other)),
       ],
     ],
     bottom: bookBottomActions,
@@ -100,10 +97,18 @@ Future<void> showBookActions(
     ),
   );
   onClosed?.call();
-  if (choice == 'turn') return onTurn?.call();
+  for (final other in BookPose.values) {
+    if (choice == 'pose-${other.name}') return onPose?.call(other);
+  }
   if (!context.mounted) return;
   await runBookAction(context, book, choice, open: open);
 }
+
+String _poseIcon(BookPose pose) => switch (pose) {
+  BookPose.spine => 'M9 3h6v18H9zM9 7h6M9 17h6',
+  BookPose.front => 'M5 3h14v18H5zM8.5 3v18',
+  BookPose.lying => 'M3 9h18v6H3zM7 9v6M17 9v6',
+};
 
 /// Выполнить общую кнопку книги. Вернёт `false`, если [choice] не из общих.
 Future<bool> runBookAction(

@@ -275,4 +275,30 @@ void main() {
 
     test('без полок и книг пустая', () => expect(Shelf.common(const [], const []).items, isEmpty));
   });
+
+  test('книгу ставят корешком, обложкой и кладут на бок', () {
+    const shelf = Shelf(
+      id: 's',
+      name: 'П',
+      items: [ShelfItem.book('a', group: 'g')],
+    );
+    for (final pose in BookPose.values) {
+      final item = shelf.posed(0, pose).items.single;
+      expect(item.pose, pose);
+      expect((item.bookId, item.group), ('a', 'g'));
+    }
+    expect(BookPose.spine.next.next.next, BookPose.spine);
+  });
+
+  test('вещи переезжают вместе и в своём порядке', () {
+    final shelf = Shelf(
+      id: 's',
+      name: 'П',
+      items: [for (final id in 'abcde'.split('')) ShelfItem.book(id)],
+    );
+    expect(shelf.movedAll({1, 3}, 5).bookIds, ['a', 'c', 'e', 'b', 'd']);
+    expect(shelf.movedAll({1, 3}, 0).bookIds, ['b', 'd', 'a', 'c', 'e']);
+    expect(shelf.movedAll({1, 3}, 2).bookIds, ['a', 'b', 'd', 'c', 'e']);
+    expect(shelf.movedAll({2}, 2).bookIds, shelf.bookIds);
+  });
 }
