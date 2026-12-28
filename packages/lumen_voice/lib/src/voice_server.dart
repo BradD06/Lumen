@@ -591,6 +591,11 @@ final class VoiceServer {
         status: status,
         detail: detail,
       ),
+      403 when code == 'blocked' => VoiceError(
+        VoiceErrorKind.blocked,
+        status: status,
+        detail: detail,
+      ),
       401 || 403 => VoiceError(VoiceErrorKind.wrongKey, status: status, detail: detail),
       502 || 503 || 504 => VoiceError(VoiceErrorKind.starting, status: status, detail: detail),
       _ => VoiceError(VoiceErrorKind.server, status: status, detail: detail),

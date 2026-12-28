@@ -16,6 +16,9 @@ enum VoiceErrorKind {
   /// Сервер ответил, но ключ не подошёл (401, 403).
   wrongKey,
 
+  /// Владелец Lumen закрыл этому человеку доступ (403, `code: blocked`).
+  blocked,
+
   /// Сервер ответил, но модель ещё запускается или упала (502, 503, 504).
   starting,
 
@@ -64,7 +67,10 @@ final class VoiceError implements Exception {
     VoiceErrorKind.noInternet => ServerState.noInternet,
     VoiceErrorKind.wrongKey => ServerState.wrongKey,
     VoiceErrorKind.badAddress => ServerState.notSet,
-    VoiceErrorKind.slow || VoiceErrorKind.limit || VoiceErrorKind.book => ServerState.connected,
+    VoiceErrorKind.slow ||
+    VoiceErrorKind.limit ||
+    VoiceErrorKind.book ||
+    VoiceErrorKind.blocked => ServerState.connected,
     _ => ServerState.notResponding,
   };
 
@@ -74,6 +80,7 @@ final class VoiceError implements Exception {
     VoiceErrorKind.noInternet => 'Нет интернета',
     VoiceErrorKind.slow => 'Фраза ещё готовится',
     VoiceErrorKind.wrongKey => 'Ключ не подходит',
+    VoiceErrorKind.blocked => 'Доступ закрыт',
     VoiceErrorKind.starting => 'Голос запускается',
     VoiceErrorKind.paused => 'Голос Lumen временно недоступен',
     VoiceErrorKind.limit => 'Бесплатные часы закончились',
@@ -92,6 +99,9 @@ final class VoiceError implements Exception {
       'Сервер на связи, но эта фраза озвучивается дольше обычного. Жду её, голос продолжит сам.',
     VoiceErrorKind.wrongKey =>
       'Ключ не подходит. Вставьте ссылку с ключом из окна сервера целиком.',
+    VoiceErrorKind.blocked =>
+      'Голос Lumen и каталог для вас закрыты. Ваши книги на месте: читайте глазами '
+          'или слушайте голосом устройства.',
     VoiceErrorKind.starting => 'Сервер голоса просыпается. Жду его, голос продолжит сам.',
     VoiceErrorKind.paused =>
       'Сервер голоса сейчас остановлен. Ваши часы не тратятся, голос продолжит сам, '

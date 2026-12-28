@@ -186,7 +186,11 @@ final class VoiceReserve {
       }
       _fail(
         phrase,
-        last: error.kind == VoiceErrorKind.wrongKey || error.kind == VoiceErrorKind.limit,
+        last: const {
+          VoiceErrorKind.wrongKey,
+          VoiceErrorKind.limit,
+          VoiceErrorKind.blocked,
+        }.contains(error.kind),
       );
     } catch (_) {
       // Не записалось на устройство (кончилось место).

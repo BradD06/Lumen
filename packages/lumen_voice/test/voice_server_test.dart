@@ -94,6 +94,11 @@ void main() {
     }
 
     expect((await failWith(401)).kind, VoiceErrorKind.wrongKey);
+    final blocked = await failWith(403, '{"error": "Доступ к Lumen закрыт", "code": "blocked"}');
+    expect(blocked.kind, VoiceErrorKind.blocked);
+    expect(blocked.isTemporary, isFalse);
+    expect(blocked.title, 'Доступ закрыт');
+    expect((await failWith(403)).kind, VoiceErrorKind.wrongKey);
     expect((await failWith(503)).kind, VoiceErrorKind.starting);
     expect((await failWith(503)).isTemporary, isTrue);
     final bad = await failWith(400, '{"error": "Нужен текст"}');
