@@ -459,6 +459,16 @@ final class WorldPart {
   int get hashCode => Object.hash(series, bookId);
 }
 
+String _seriesKey(String s) => s.trim().toLowerCase();
+
+/// Порядок книг в цикле: по номеру, без номера — в конце, по названию.
+Comparator<String> _byNumber(Map<String, BookInfo> infos, Map<String, String> titles) => (a, b) {
+  final na = infos[a]?.seriesNumber ?? double.infinity;
+  final nb = infos[b]?.seriesNumber ?? double.infinity;
+  final c = na.compareTo(nb);
+  return c != 0 ? c : (titles[a] ?? '').compareTo(titles[b] ?? '');
+};
+
 /// «Один мир» (Брэд, 16.12.2026): циклы и книги одного мира стоят на полке рядом,
 /// по порядку и одного роста, под общей табличкой.
 final class BookWorld {
@@ -491,13 +501,7 @@ final class BookWorld {
         for (final id in titles.keys)
           if (_seriesKey(infos[id]?.series ?? '') == key && !out.contains(id)) id,
       ];
-      books.sort((a, b) {
-        final na = infos[a]?.seriesNumber ?? double.infinity;
-        final nb = infos[b]?.seriesNumber ?? double.infinity;
-        final c = na.compareTo(nb);
-        return c != 0 ? c : (titles[a] ?? '').compareTo(titles[b] ?? '');
-      });
-      out.addAll(books);
+      out.addAll(books..sort(_byNumber(infos, titles)));
     }
     return out;
   }
@@ -508,8 +512,6 @@ final class BookWorld {
         p.bookId == bookId ||
         (p.series != null && info != null && _seriesKey(info.series) == _seriesKey(p.series!)),
   );
-
-  static String _seriesKey(String s) => s.trim().toLowerCase();
 
   Map<String, Object?> toJson() => {
     'title': title,
@@ -598,6 +600,51 @@ extension WorldsOnShelf on Shelf {
       groups: [
         for (final g in groups)
           if (used.contains(g.id)) g,
+      ],
+    );
+  }
+}
+
+/// Циклы на общей полке (Брэд, 28.12.2026): книги одного цикла всегда стоят рядом, по номеру
+/// в цикле, под табличкой с его названием. Встают туда, где стоит первая из них; предмет между
+/// ними отходит за цикл. Табличка есть, когда на полке хотя бы две книги цикла. Группы циклов
+/// не хранятся: их каждый раз собирают из сведений о книгах (`Shelf.withoutGroups` перед записью).
+extension CyclesOnShelf on Shelf {
+  static const groupPrefix = 'cycle:';
+
+  Shelf withCycles(Map<String, BookInfo> infos, Map<String, String> titles) {
+    final cycles = <String, List<String>>{};
+    for (final id in bookIds) {
+      final key = _seriesKey(infos[id]?.series ?? '');
+      if (key.isNotEmpty) (cycles[key] ??= []).add(id);
+    }
+    cycles.removeWhere((_, books) => books.length < 2);
+    if (cycles.isEmpty) return this;
+    final cycleOf = {
+      for (final MapEntry(:key, value: books) in cycles.entries)
+        for (final id in books) id: key,
+    };
+    final itemOf = {
+      for (final i in items)
+        if (cycleOf.containsKey(i.bookId)) i.bookId!: i,
+    };
+    final placed = <String>{};
+    final out = <ShelfItem>[];
+    for (final item in items) {
+      final key = cycleOf[item.bookId];
+      if (key == null) {
+        out.add(item);
+      } else if (placed.add(key)) {
+        cycles[key]!.sort(_byNumber(infos, titles));
+        out.addAll([for (final id in cycles[key]!) itemOf[id]!.inGroup(groupPrefix + key)]);
+      }
+    }
+    return copyWith(
+      items: out,
+      groups: [
+        ...groups,
+        for (final MapEntry(:key, value: books) in cycles.entries)
+          ShelfGroup(id: groupPrefix + key, name: infos[books.first]!.series.trim()),
       ],
     );
   }

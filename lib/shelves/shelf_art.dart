@@ -192,9 +192,7 @@ class ShelfArt extends StatelessWidget {
       if (onBoards != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => onBoards!(boards));
       }
-      // Табличка — у первого куска группы (если её разорвал предмет, у второго нет).
-      final plaqued = <String>{};
-      final layouts = [for (final row in rows) _layoutOf(row, looks, plaqued, width)];
+      final layouts = [for (final row in rows) _layoutOf(row, looks, width)];
       // Низ каждой доски: на нём висят украшения (−1 — верхняя доска).
       final spacing = 30 * scale;
       final planks = <int, double>{};
@@ -397,13 +395,12 @@ class ShelfArt extends StatelessWidget {
     return runs;
   }
 
-  _RowLayout _layoutOf(
-    List<ShelfThing> row,
-    BookLooks? looks,
-    Set<String> plaqued,
-    double rowWidth,
-  ) {
+  /// Табличка — под серединой своей группы. Цикл не поместился на доску — под каждой его
+  /// частью своя (Брэд, 28.12.2026: табличка всегда по середине). На одной доске она одна,
+  /// даже если группу разорвал предмет.
+  _RowLayout _layoutOf(List<ShelfThing> row, BookLooks? looks, double rowWidth) {
     final runs = _runs(row);
+    final plaqued = <String>{};
     final plaques = <(double, double, ShelfGroup, int)>[]; // x, ширина, группа, первая вещь
     var x = 14 * scale;
     for (final (group, things) in runs) {
@@ -556,8 +553,8 @@ class ShelfArt extends StatelessWidget {
       hapticFeedbackOnStart: true,
       feedback: Material(type: MaterialType.transparency, child: art),
       child: Semantics(
-        button: true,
-        label: 'Табличка «${group.name}»: изменить',
+        button: onGroup != null,
+        label: 'Табличка «${group.name}»: ${onGroup == null ? 'двигать весь цикл' : 'изменить'}',
         excludeSemantics: true,
         child: GestureDetector(onTap: () => onGroup?.call(group), child: art),
       ),

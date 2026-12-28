@@ -99,6 +99,91 @@ void main() {
     expect(find.text('Библиотека'), findsWidgets);
   });
 
+  testWidgets('книги цикла рядом, по номерам, табличка под серединой', (tester) async {
+    final store = await phone(tester);
+    for (final (id, title) in [('b2', 'Прилив'), ('b3', 'Отлив'), ('b4', 'Чужая')]) {
+      await store.save(
+        parsePlainText('Глава 1\n\nТекст.', title: title).toBook(id, addedAt: DateTime(2026)),
+      );
+    }
+    await store.saveInfo('b1', const BookInfo(series: 'Море', seriesNumber: 3));
+    await store.saveInfo('b2', const BookInfo(series: 'Море', seriesNumber: 2));
+    await store.saveInfo('b3', const BookInfo(series: 'Море', seriesNumber: 1));
+    await store.saveShelf(
+      const Shelf(
+        id: Shelf.commonId,
+        name: 'Библиотека',
+        items: [
+          ShelfItem.book('b1'),
+          ShelfItem.book('b4'),
+          ShelfItem.book('b2'),
+          ShelfItem.book('b3'),
+        ],
+      ),
+    );
+    await tester.pumpWidget(LumenApp(store: store));
+    await openLibrary(tester);
+
+    Rect spine(String id) =>
+        tester.getRect(find.byWidgetPredicate((w) => w is BookSpine && w.id == id));
+    final books = spine('b3').expandToInclude(spine('b1'));
+    expect(spine('b3').left, lessThan(spine('b2').left));
+    expect(spine('b2').left, lessThan(spine('b1').left));
+    expect(spine('b1').right, lessThan(spine('b4').left));
+    final plaque = tester.getRect(find.byType(Plaque));
+    expect(find.text('Море'), findsOneWidget);
+    expect(plaque.center.dx, closeTo(books.center.dx, 1));
+    expect(plaque.top, greaterThanOrEqualTo(books.bottom));
+    // Новый порядок сохранён, группа — нет.
+    expect((await common(store)).bookIds, ['b3', 'b2', 'b1', 'b4']);
+    expect((await common(store)).groups, isEmpty);
+
+    // Номер поменяли — книги переставились сами.
+    await store.saveInfo('b1', const BookInfo(series: 'Море', seriesNumber: .5));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(spine('b1').left, lessThan(spine('b3').left));
+
+    // В «Украсить» группы тоже не попадают на диск.
+    await tester.tap(find.bySemanticsLabel('Украсить полку'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Plaque), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Растение'));
+    await tester.pumpAndSettle();
+    final saved = await common(store);
+    expect(saved.bookIds, ['b1', 'b3', 'b2', 'b4']);
+    expect(saved.items.last.decor, Decor.plant);
+    expect(saved.groups, isEmpty);
+  });
+
+  testWidgets('цикл не поместился на доску — табличка под каждой частью', (tester) async {
+    final store = await phone(tester);
+    for (var i = 2; i <= 10; i++) {
+      await store.save(
+        parsePlainText('Глава 1\n\nТекст.', title: 'Том $i').toBook('b$i', addedAt: DateTime(2026)),
+      );
+    }
+    for (var i = 1; i <= 10; i++) {
+      await store.saveInfo('b$i', BookInfo(series: 'Море', seriesNumber: i.toDouble()));
+    }
+    await tester.pumpWidget(LumenApp(store: store));
+    await openLibrary(tester);
+    final spines = tester.widgetList<BookSpine>(find.byType(BookSpine));
+    expect([for (final s in spines) s.id], [for (var i = 1; i <= 10; i++) 'b$i']);
+    final rows = <double, Rect>{};
+    for (final e in find.byType(BookSpine).evaluate()) {
+      final r = tester.getRect(find.byWidget(e.widget));
+      rows.update(r.bottom.roundToDouble(), (all) => all.expandToInclude(r), ifAbsent: () => r);
+    }
+    expect(rows.length, greaterThan(1));
+    final plaques = [
+      for (final e in find.byType(Plaque).evaluate()) tester.getRect(find.byWidget(e.widget)),
+    ];
+    expect(plaques.length, rows.length);
+    for (final (i, row) in rows.values.indexed) {
+      expect(plaques[i].center.dx, closeTo(row.center.dx, 1));
+    }
+  });
+
   testWidgets('«Список» и «Карточки» показывают те же книги', (tester) async {
     final store = await phone(tester);
     await tester.pumpWidget(LumenApp(store: store));

@@ -96,7 +96,7 @@ void main() {
     expect(book.author, 'Ирина Лесная');
   });
 
-  testWidgets('«Один мир»: книги цикла встают на полке подряд, без таблички', (tester) async {
+  testWidgets('«Один мир»: книги цикла встают на полке подряд', (tester) async {
     final store = await library(tester);
     await store.saveInfo('b2', const BookInfo(series: 'Гавань', seriesNumber: 1));
     await store.saveInfo('b1', const BookInfo(series: 'Гавань', seriesNumber: 2));
@@ -127,6 +127,7 @@ void main() {
 
     final shelf = (await store.watchShelves().first).firstWhere((s) => s.id == Shelf.commonId);
     expect(shelf.bookIds, ['b2', 'b1', 'b3']);
+    // Группы не хранятся: табличку цикла полка собирает сама.
     expect(shelf.groups, isEmpty);
   });
 
