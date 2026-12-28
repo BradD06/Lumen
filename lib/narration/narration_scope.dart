@@ -10,6 +10,11 @@ import 'narration_controller.dart';
 import 'prefs.dart';
 import 'secure_secret_store.dart';
 import 'server_device.dart';
+import 'voicing_background.dart';
+
+/// Папка приложения: озвученные фразы и список глав, которые попросили озвучить заранее.
+Future<Directory> supportFolder() => getApplicationSupportDirectory();
+const voicingFileName = 'voicing.json';
 
 /// Озвучка на устройстве: настоящий звук, системный голос. Ничего не ждёт от системы
 /// дольше пары секунд: окно приложения не должно оставаться белым из-за звука.
@@ -22,7 +27,7 @@ Future<NarrationController> openNarration() async {
     );
     nameThisDevice(prefs);
     Future<Directory> folder(String name) async {
-      final support = await getApplicationSupportDirectory();
+      final support = await supportFolder();
       final dir = Directory('${support.path}${Platform.pathSeparator}$name');
       await dir.create(recursive: true);
       return dir;
@@ -36,6 +41,10 @@ Future<NarrationController> openNarration() async {
       secrets: SecureSecretStore(),
       prefs: prefs,
       cacheFolder: folder('phrases'),
+      voicingFile: supportFolder().then(
+        (dir) => File('${dir.path}${Platform.pathSeparator}$voicingFileName'),
+      ),
+      onVoicing: VoicingBackground.schedule,
       asksConsent: true,
       keepAwake: Platform.isIOS || Platform.isAndroid,
     );
@@ -48,6 +57,7 @@ Future<NarrationController> openNarration() async {
 /// Сессия звука, экран блокировки и сервер голоса — в фоне, когда окно уже открыто.
 Future<void> startNarration(NarrationController controller, BookStore store) async {
   controller.attachStore(store);
+  VoicingBackground.attach(controller.voicing);
   try {
     await configureAudioSession().timeout(const Duration(seconds: 5));
   } catch (error) {

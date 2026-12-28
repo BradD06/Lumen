@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import 'book_cast.dart';
+import 'book_order.dart';
 import 'language.dart';
 import 'server_link.dart';
 import 'voice_design.dart';
@@ -320,6 +321,89 @@ final class VoiceServer {
     );
     if (response.bodyBytes.isEmpty) throw const VoiceError(VoiceErrorKind.noSound);
     return response.bodyBytes;
+  }
+
+  // ——— Главы заранее ———
+
+  /// Попросить озвучить главы заранее. `null` — этот сервер заказов не берёт (старый или
+  /// общий): приложение озвучит главы само, фраза за фразой. [ref] — номер просьбы: повтор
+  /// с тем же номером новый заказ не заводит.
+  Future<BookOrder?> addOrder({
+    required String ref,
+    required String book,
+    required String title,
+    String? author,
+    required String voice,
+    String? language,
+    required List<OrderChapter> chapters,
+  }) => _order(
+    () => _client.post(
+      link.orders,
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'ref': ref,
+        'book': book,
+        'title': title,
+        'author': ?author,
+        'voice': voice,
+        'language': ?VoiceLanguages.code(language),
+        'chapters': [
+          for (final c in chapters)
+            {
+              'index': c.index,
+              'title': c.title,
+              'parts': [
+                for (final MapEntry(:key, :value) in c.parts.entries) {'key': key, 'text': value},
+              ],
+            },
+        ],
+      }),
+    ),
+    // Текст целой книги — мегабайты.
+    variantTimeout,
+  );
+
+  /// Как идёт заказ; `null` — сервер о нём не знает.
+  Future<BookOrder?> order(String id) =>
+      _order(() => _client.get(link.order(id), headers: _headers), requestTimeout);
+
+  /// Части [keys] уже на устройстве: сервер стирает их звук, а неозвученные не озвучивает.
+  Future<BookOrder?> orderHave(String id, List<String> keys) => _order(
+    () => _client.post(
+      link.order(id, 'have'),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'keys': keys}),
+    ),
+    requestTimeout,
+  );
+
+  Future<BookOrder?> _order(Future<http.Response> Function() request, Duration timeout) async {
+    try {
+      return BookOrder.fromJson(_json(await _send(request, timeout))) ??
+          (throw const VoiceError(VoiceErrorKind.server, detail: 'сервер не принял заказ'));
+    } on VoiceError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Звук озвученной части.
+  Future<Uint8List> orderAudio(String id, String key) async {
+    final response = await _send(
+      () => _client.get(link.order(id, 'audio/$key'), headers: _headers),
+      variantTimeout,
+    );
+    if (response.bodyBytes.isEmpty) throw const VoiceError(VoiceErrorKind.noSound);
+    return response.bodyBytes;
+  }
+
+  /// Отменить заказ.
+  Future<void> cancelOrder(String id) async {
+    try {
+      await _send(() => _client.delete(link.order(id), headers: _headers), requestTimeout);
+    } on VoiceError catch (error) {
+      if (error.status != 404) rethrow;
+    }
   }
 
   // ——— Герои книги ———

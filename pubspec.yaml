@@ -48,6 +48,7 @@ dependencies:
   in_app_purchase_storekit: ^0.4.17+1
   in_app_purchase_android: ^0.5.5
   http: ^1.7.0
+  workmanager: ^0.10.11
 
 dev_dependencies:
   flutter_test:

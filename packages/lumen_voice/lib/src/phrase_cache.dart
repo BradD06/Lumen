@@ -40,6 +40,10 @@ final class PhraseCache {
 
   final Directory directory;
   final int limit;
+
+  /// Книги, озвученные заранее целиком: их звук не вытесняется и в [limit] не считается,
+  /// его стирает только человек («Очистить озвучку»).
+  Set<String> pinned = const {};
   final WordAligner _align;
 
   /// Одна загрузка на фразу: две просьбы одного и того же ждут один ответ.
@@ -77,6 +81,23 @@ final class PhraseCache {
     final audio = PhraseAudio(data: data, words: _align(text, data));
     await write(key, audio, book: book);
     return audio;
+  }
+
+  /// Имена всех фраз на устройстве, которые подходят книге [book]: для целой книги это быстрее,
+  /// чем спрашивать [has] о каждой.
+  Future<Set<String>> keys(String book) async {
+    final result = <String>{};
+    for (final folder in _folders(book)) {
+      if (!await folder.exists()) continue;
+      await for (final e in folder.list()) {
+        if (e is! File) continue;
+        final name = e.path.split(Platform.pathSeparator).last.split('/').last;
+        if (name.endsWith('.mp3') || name.endsWith('.wav')) {
+          result.add(name.substring(0, name.length - 4));
+        }
+      }
+    }
+    return result;
   }
 
   /// Фраза уже лежит в кеше.
@@ -156,9 +177,13 @@ final class PhraseCache {
     if (await folder.exists()) await folder.delete(recursive: true);
   }
 
-  /// Удаляет самые давние файлы, пока кеш больше `limit`.
+  /// Удаляет самые давние файлы, пока кеш больше `limit`. Книги из [pinned] не трогает.
   Future<void> trim() async {
-    final files = await _files(directory);
+    final kept = {for (final book in pinned) _bookFolder(book).uri.pathSegments.lastNonEmpty};
+    final files = [
+      for (final f in await _files(directory))
+        if (!kept.contains(f.parent.uri.pathSegments.lastNonEmpty)) f,
+    ];
     final stats = <(File, FileStat)>[for (final f in files) (f, await f.stat())];
     var total = stats.fold<int>(0, (sum, s) => sum + s.$2.size);
     if (total <= limit) return;
@@ -220,4 +245,9 @@ final class PhraseCache {
       // Не страшно: удалится чуть раньше.
     }
   }
+}
+
+extension on List<String> {
+  /// Имя папки: у её адреса в конце бывает пустая часть.
+  String get lastNonEmpty => lastWhere((part) => part.isNotEmpty, orElse: () => '');
 }

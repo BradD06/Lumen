@@ -1,6 +1,9 @@
 import Flutter
 import UIKit
 import UserNotifications
+import flutter_local_notifications
+import flutter_secure_storage_darwin
+import workmanager_apple
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -11,7 +14,27 @@ import UserNotifications
     // Уведомление «книга готова» видно и когда приложение открыто.
     UNUserNotificationCenter.current().delegate = self
     keepPhrasesOutOfBackup()
+    downloadBooksInBackground()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Главы, озвученные заранее, докачиваются, пока приложение закрыто
+  /// (lib/narration/voicing_background.dart). Имена те же, что в Info.plist.
+  private func downloadBooksInBackground() {
+    // В фоне нужны только ключ сервера и уведомление. Остальные плагины (звук, покупки) второй
+    // раз не поднимаем: в живом приложении они уже работают.
+    WorkmanagerPlugin.setPluginRegistrantCallback { registry in
+      if let registrar = registry.registrar(forPlugin: "FlutterLocalNotificationsPlugin") {
+        FlutterLocalNotificationsPlugin.register(with: registrar)
+      }
+      if let registrar = registry.registrar(forPlugin: "FlutterSecureStorageDarwinPlugin") {
+        FlutterSecureStorageDarwinPlugin.register(with: registrar)
+      }
+    }
+    WorkmanagerPlugin.registerPeriodicTask(
+      withIdentifier: "io.github.bradd06.lumen.books", frequency: NSNumber(value: 15 * 60))
+    WorkmanagerPlugin.registerBGProcessingTask(
+      withIdentifier: "io.github.bradd06.lumen.books.long")
   }
 
   /// Озвученные фразы (до 2 ГБ) сервер сделает заново: в копию iCloud им нельзя (правила

@@ -59,5 +59,12 @@ final class ServerLink {
   Uri catalogAudio(String id, int chapter, int part) =>
       _at('/v1/catalog/${Uri.encodeComponent(id)}/audio/$chapter/$part');
 
+  /// Заказы «озвучить главы заранее»: `POST` — новый.
+  Uri get orders => _at('/v1/orders');
+
+  /// Один заказ: `GET` — состояние, `DELETE` — отменить; `have` — что уже забрали.
+  Uri order(String id, [String? what]) =>
+      _at('/v1/orders/${Uri.encodeComponent(id)}${what == null ? '' : '/$what'}');
+
   Uri _at(String path) => baseUrl.replace(path: '${baseUrl.path}$path');
 }
