@@ -177,7 +177,7 @@ flutter run -d windows
 - **Mac (macOS 14 и новее):** правый клик по рабочему столу → «Править виджеты» → Lumen. Нужна постоянная подпись (раздел «Чтобы Mac не спрашивал пароль»).
 - **Android:** зажмите пустое место на экране → «Виджеты» → Lumen. Растягивается и сжимается до 2×2.
 
-Виджет — отдельная программа внутри приложения (`LumenWidget`) с общей папкой App Group: `group.io.github.bradd06.lumen` на iPhone, `<Team>.io.github.bradd06.lumen` на Mac. Бесплатный Apple ID разрешает до 10 новых идентификаторов за 7 дней, приложение с виджетом занимает два.
+Виджет — отдельная программа внутри приложения (`LumenWidget`) с общей папкой App Group: `group.io.github.bradd06.lumen` на iPhone, `<Team>.io.github.bradd06.lumen` на Mac. Бесплатный Apple ID разрешает до 10 новых идентификаторов за 7 дней, приложение с виджетом занимает два. Группу для iPhone Xcode сам заводит в аккаунте Apple при первой сборке: раздел «Если что-то не работает», ошибка про `application-groups`.
 
 ## Вход через Google (синхронизация)
 
@@ -225,6 +225,9 @@ Windows: проверьте, что есть файл `C:\src\flutter\bin\flutte
 
 **`No profiles for 'io.github.bradd06.lumen' were found`** или «идентификатор недоступен».
 Не выбран Team в Signing & Capabilities, или идентификатор занят: допишите хвост к Bundle Identifier (шаг 2 раздела «iPhone»).
+
+**`Provisioning profile … doesn't match the entitlements file's value for the com.apple.security.application-groups entitlement`** (iPhone).
+В аккаунте Apple ещё нет общей папки приложения и виджета, поэтому профиль пришёл с пустым списком групп. Бывает на новом аккаунте. Xcode заводит группу сам, если команда указана в проекте: создайте файл `ios/Flutter/Team.xcconfig` (он не попадает в git) со строкой `DEVELOPMENT_TEAM = ваша команда` (10 букв и цифр, та же, что в `macos/Runner/Configs/Team.xcconfig`) и соберите ещё раз. Дальше файл не нужен.
 
 **`Signing for "LumenWidget" requires a development team`** или **`doesn't support the App Groups capability`**.
 Подпись не выбрана у цели виджета: шаг 2 раздела «iPhone», цель **LumenWidget**, тот же Team.
