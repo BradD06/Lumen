@@ -354,12 +354,15 @@ class _Figures extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   spacing: 14,
                   children: [
                     Flexible(
+                      flex: 5,
                       child: Text(label, style: TextStyle(fontSize: 16, color: Graphite.textMuted)),
                     ),
-                    Expanded(
+                    Flexible(
+                      flex: 6,
                       child: Text(
                         value,
                         textAlign: TextAlign.end,

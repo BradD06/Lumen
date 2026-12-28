@@ -100,6 +100,8 @@ Lumen хранит ключи в Связке ключей. Без постоя�
 2. Соберите Lumen как обычно. Если при сборке `codesign` попросит доступ к ключу, введите пароль и нажмите «Разрешать всегда».
 3. При первом запуске Lumen спросит пароль ещё раз, по разу на каждую запись: снова «Разрешать всегда». Сохранённые ключи остаются на месте.
 
+Эта же подпись нужна виджету на рабочем столе Mac: без неё он всегда пустой («Добавьте книгу»), потому что у приложения и виджета нет общей папки.
+
 Скрипт создаёт `macos/Runner/Configs/Team.xcconfig`, он не попадает в git. Вернуть временную подпись: удалить этот файл.
 
 ## iPhone
@@ -112,7 +114,7 @@ Lumen хранит ключи в Связке ключей. Без постоя�
    cd ~/Developer/Lumen
    open ios/Runner.xcworkspace
    ```
-   В Xcode слева выберите **Runner** → цель **Runner** → вкладка **Signing & Capabilities**. В поле **Team** выберите свой Apple ID (если пусто: Xcode → Settings → Accounts → «+» → Apple ID). Если Xcode пишет, что идентификатор `io.github.bradd06.lumen` занят, допишите в **Bundle Identifier** свой хвост, например `io.github.bradd06.lumen.brad`.
+   В Xcode слева выберите **Runner** → цель **Runner** → вкладка **Signing & Capabilities**. В поле **Team** выберите свой Apple ID (если пусто: Xcode → Settings → Accounts → «+» → Apple ID). Если Xcode пишет, что идентификатор `io.github.bradd06.lumen` занят, допишите в **Bundle Identifier** свой хвост, например `io.github.bradd06.lumen.brad`. То же сделайте у цели **LumenWidget** (виджет): тот же Team, а идентификатор — идентификатор приложения плюс `.widget`.
 3. **Запуск** (iPhone подключён и разблокирован):
    ```sh
    flutter devices          # iPhone должен быть в списке
@@ -167,6 +169,16 @@ flutter run -d windows
 
 Эмулятор вместо телефона: Android Studio → Device Manager → Create device, запустите его, затем `flutter run`.
 
+## Виджет «Продолжить слушать»
+
+Сначала один раз откройте Lumen: книгу на виджет кладёт само приложение.
+
+- **iPhone (iOS 17 и новее):** зажмите пустое место на экране «Домой» → «Изменить» → «Добавить виджет» → Lumen. На экране блокировки: зажать экран → «Настроить» → «Экран блокировки» → «Добавить виджеты» → Lumen.
+- **Mac (macOS 14 и новее):** правый клик по рабочему столу → «Править виджеты» → Lumen. Нужна постоянная подпись (раздел «Чтобы Mac не спрашивал пароль»).
+- **Android:** зажмите пустое место на экране → «Виджеты» → Lumen. Растягивается и сжимается до 2×2.
+
+Виджет — отдельная программа внутри приложения (`LumenWidget`) с общей папкой App Group: `group.io.github.bradd06.lumen` на iPhone, `<Team>.io.github.bradd06.lumen` на Mac. Бесплатный Apple ID разрешает до 10 новых идентификаторов за 7 дней, приложение с виджетом занимает два.
+
 ## Вход через Google (синхронизация)
 
 На iPhone вход работает сразу, на Android — когда в Google Cloud есть клиент Android с SHA-1 этого компьютера ([SYNC.md](SYNC.md)). На Mac и Windows нужен ещё Client secret: положите в корень проекта файл `google_sync.json` (что в нём — [SYNC.md](SYNC.md); в GitHub он не уходит) и добавляйте к любой команде запуска `--dart-define-from-file=google_sync.json`, например:
@@ -213,6 +225,9 @@ Windows: проверьте, что есть файл `C:\src\flutter\bin\flutte
 
 **`No profiles for 'io.github.bradd06.lumen' were found`** или «идентификатор недоступен».
 Не выбран Team в Signing & Capabilities, или идентификатор занят: допишите хвост к Bundle Identifier (шаг 2 раздела «iPhone»).
+
+**`Signing for "LumenWidget" requires a development team`** или **`doesn't support the App Groups capability`**.
+Подпись не выбрана у цели виджета: шаг 2 раздела «iPhone», цель **LumenWidget**, тот же Team.
 
 **На iPhone всё подтормаживает: книги и главы открываются рывками.**
 Скорее всего, запущена отладочная сборка (`flutter run` без `--release`, или ▶ в Xcode со схемой Debug). На iPhone она работает в разы медленнее настоящей. Проверять плавность нужно так: `flutter run --release` (или `flutter run --profile`, если хочется смотреть кадры в DevTools).
