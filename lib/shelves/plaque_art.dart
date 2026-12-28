@@ -9,7 +9,8 @@ import '../library/book_look_art.dart' show inkOn;
 double _grow(ShelfGroup g) => .75 + .7 * g.size;
 
 /// Высота таблички на полке масштаба [scale].
-double plaqueHeight(ShelfGroup g, double scale) => 18 * scale * _grow(g);
+double plaqueHeight(ShelfGroup g, double scale) =>
+    (g.style == PlaqueStyle.brass ? 12 : 18) * scale * _grow(g);
 
 /// Больше строк надпись не занимает: дальше — многоточие.
 const _maxLines = 3;
@@ -17,15 +18,15 @@ const _maxLines = 3;
 /// Высота строки надписи к размеру шрифта.
 const _lineHeight = 1.1;
 
-double _font(ShelfGroup g, double scale) => 8.8 * scale * _grow(g);
+double _font(ShelfGroup g, double scale) =>
+    (g.style == PlaqueStyle.brass ? 7.8 : 8.8) * scale * _grow(g);
 
-/// Отступ надписи от края таблички (у латуни — место под винты).
-double _pad(ShelfGroup g, double scale) =>
-    (g.style == PlaqueStyle.brass ? 12 : 8) * scale * _grow(g);
+/// Отступ надписи от края таблички.
+double _pad(ShelfGroup g, double scale) => 8 * scale * _grow(g);
 
 String? _family(PlaqueStyle style) => switch (style) {
-  PlaqueStyle.brass || PlaqueStyle.paper => 'PT Serif',
-  PlaqueStyle.wood => 'Literata',
+  PlaqueStyle.paper => 'PT Serif',
+  PlaqueStyle.brass || PlaqueStyle.wood => 'Literata',
   PlaqueStyle.chalk || PlaqueStyle.glow => null,
 };
 
@@ -34,7 +35,8 @@ TextStyle _textStyle(ShelfGroup g, double scale, {Color? color, List<Shadow>? sh
       fontFamily: _family(g.style),
       fontSize: _font(g, scale),
       height: _lineHeight,
-      letterSpacing: g.style == PlaqueStyle.brass ? .6 * scale : 0,
+      // Ноль, а не разрядка темы: надпись должна занять ровно столько, сколько отмерено.
+      letterSpacing: 0,
       fontWeight: FontWeight.w600,
       fontVariations: const [FontVariation('wght', 600)],
       color: color,
@@ -111,9 +113,10 @@ class Plaque extends StatelessWidget {
     final grow = _grow(group);
     final size = plaqueSize(group, scale, fit: fit, limit: limit ?? double.infinity);
     final base = group.color == null ? plaqueBase(group.style) : Color(group.color!);
-    final radius = BorderRadius.circular(
-      group.style == PlaqueStyle.paper ? 2 * scale : 4 * scale * grow,
-    );
+    final radius = BorderRadius.circular(switch (group.style) {
+      PlaqueStyle.brass || PlaqueStyle.paper => 2 * scale,
+      _ => 4 * scale * grow,
+    });
     final (BoxDecoration box, Color ink, List<Shadow>? glow) = switch (group.style) {
       PlaqueStyle.brass => (
         BoxDecoration(
@@ -122,16 +125,20 @@ class Plaque extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Color.lerp(base, Colors.white, .35)!,
-              base,
-              Color.lerp(base, Colors.black, .3)!,
+              Color.lerp(base, Colors.white, .28)!,
+              Color.lerp(base, Colors.black, .12)!,
+              Color.lerp(base, Colors.white, .12)!,
             ],
           ),
-          boxShadow: const [
-            BoxShadow(color: Color(0x66000000), blurRadius: 4, offset: Offset(0, 2)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0x73000000),
+              blurRadius: 3 * scale,
+              offset: Offset(0, scale),
+            ),
           ],
         ),
-        Color.lerp(base, Colors.black, .72)!,
+        Color.lerp(base, Colors.black, .78)!,
         null,
       ),
       PlaqueStyle.wood => (
@@ -183,7 +190,6 @@ class Plaque extends StatelessWidget {
         [Shadow(color: base, blurRadius: 8 * scale)],
       ),
     };
-    final screws = group.style == PlaqueStyle.brass;
     return MediaQuery.withNoTextScaling(
       child: Container(
         width: fit == null ? null : size.width,
@@ -191,24 +197,17 @@ class Plaque extends StatelessWidget {
         constraints: fit == null ? BoxConstraints(minWidth: 40 * scale * grow) : null,
         padding: EdgeInsets.symmetric(horizontal: _pad(group, scale)),
         decoration: box,
+        // Светлая кромка поверх, чтобы не отнимала место у надписи.
+        foregroundDecoration: group.style == PlaqueStyle.brass
+            ? BoxDecoration(
+                borderRadius: radius,
+                border: Border.all(color: const Color(0x66FFF1CC), width: .6 * scale),
+              )
+            : null,
         child: Stack(
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
-            if (screws)
-              for (final side in [-1.0, 1.0])
-                Positioned(
-                  left: side < 0 ? -8 * scale * grow : null,
-                  right: side > 0 ? -8 * scale * grow : null,
-                  child: Container(
-                    width: 3.5 * scale * grow,
-                    height: 3.5 * scale * grow,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color.lerp(base, Colors.black, .45),
-                    ),
-                  ),
-                ),
             if (group.style == PlaqueStyle.paper)
               Positioned(
                 left: -5 * scale * grow,

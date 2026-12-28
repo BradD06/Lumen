@@ -13,6 +13,7 @@ import '../theme/graphite.dart';
 import 'decor_art.dart';
 import 'figure.dart';
 import 'hang_art.dart';
+import 'plank_art.dart';
 import 'plaque_art.dart';
 
 /// Вещь на полке, как её рисовать: книга (если она есть в библиотеке) или предмет.
@@ -121,7 +122,22 @@ class ShelfArt extends StatelessWidget {
 
   double get _row => 150 * scale;
   double get _plank => 12 * scale;
-  double get _gap => 3 * scale;
+
+  /// Насколько книги отступают от заднего края доски.
+  double get _stand => 5 * scale;
+
+  /// Табличка висит на торце доски, чуть ниже книг.
+  double get _plaqueDrop => 2 * scale;
+
+  /// Книги стоят вплотную (Брэд, 28.12.2026).
+  double get _gap => .7 * scale;
+
+  /// Воздух между доской и рядом под ней: в нём висят украшения.
+  double get _spacing => 40 * scale;
+
+  /// Место по бокам предмета и книги обложкой: книги вплотную, а они чуть отдельно.
+  double get _decorAir => 6 * scale;
+  double get _frontAir => 4 * scale;
 
   /// Ширина корешка и его высота (доля ряда) — от id книги, одни и те же между запусками;
   /// свой вид книги может их поменять.
@@ -130,10 +146,14 @@ class ShelfArt extends StatelessWidget {
 
   double _widthOf(ShelfThing t, BookLooks? looks) {
     final item = t.item;
-    if (item.decor != null) return decorArt(item.decor!).$1 * scale * _decorScale;
+    if (item.decor != null) {
+      return decorArt(item.decor!).$1 * scale * _decorScale + 2 * _decorAir;
+    }
     if (item.figure case final f?) return f.widthFor(_row * f.height);
     final bookId = item.bookId!;
-    if (item.front) return _row * frontHeight(looks?.of(bookId) ?? BookLook.none) / 1.5;
+    if (item.front) {
+      return _row * frontHeight(looks?.of(bookId) ?? BookLook.none) / 1.5 + 2 * _frontAir;
+    }
     return spineOf(bookId, looks?.of(bookId) ?? BookLook.none).$1 * scale;
   }
 
@@ -192,9 +212,12 @@ class ShelfArt extends StatelessWidget {
       if (onBoards != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => onBoards!(boards));
       }
-      final layouts = [for (final row in rows) _layoutOf(row, looks, width)];
+      final layouts = [
+        for (final (i, row) in rows.indexed)
+          _layoutOf(row, looks, width, full: hidden || i < rows.length - 1),
+      ];
       // Низ каждой доски: на нём висят украшения (−1 — верхняя доска).
-      final spacing = 30 * scale;
+      final spacing = _spacing;
       final planks = <int, double>{};
       var y = 0.0;
       if (_crown) {
@@ -233,7 +256,7 @@ class ShelfArt extends StatelessWidget {
               if (_crown)
                 Padding(
                   padding: EdgeInsets.only(top: 10 * scale),
-                  child: Container(height: _plank, decoration: plankOf(shelf.wood)),
+                  child: ShelfPlank(wood: shelf.wood, height: _plank, scale: scale),
                 ),
               for (final (i, row) in rows.indexed)
                 _rowOf(
@@ -274,10 +297,7 @@ class ShelfArt extends StatelessWidget {
     final selected = hang.id == selectedHang;
     final art = editing
         ? HangArt(hang: hang, scale: scale, selected: selected)
-        : Opacity(
-            opacity: .7,
-            child: HangArt(hang: hang, scale: scale, glow: .4),
-          );
+        : HangArt(hang: hang, scale: scale, glow: .55);
     if (onHang == null) {
       return Positioned.fromRect(
         rect: rect,
@@ -398,11 +418,23 @@ class ShelfArt extends StatelessWidget {
   /// Табличка — под серединой своей группы. Цикл не поместился на доску — под каждой его
   /// частью своя (Брэд, 28.12.2026: табличка всегда по середине). На одной доске она одна,
   /// даже если группу разорвал предмет.
-  _RowLayout _layoutOf(List<ShelfThing> row, BookLooks? looks, double rowWidth) {
+  ///
+  /// [full] — ряд заполнен, книги переходят на следующую доску: он стоит посередине, чтобы
+  /// остаток места делился поровну по краям. Последний ряд начинается слева.
+  _RowLayout _layoutOf(
+    List<ShelfThing> row,
+    BookLooks? looks,
+    double rowWidth, {
+    required bool full,
+  }) {
     final runs = _runs(row);
     final plaqued = <String>{};
     final plaques = <(double, double, ShelfGroup, int)>[]; // x, ширина, группа, первая вещь
-    var x = 14 * scale;
+    final edge = 14 * scale;
+    final used =
+        row.fold(0.0, (sum, t) => sum + _slotOf(t, looks)) + _gap * math.max(0, row.length - 1);
+    final left = full ? math.max(edge, (rowWidth - used) / 2) : edge;
+    var x = left;
     for (final (group, things) in runs) {
       final width =
           things.fold<double>(0, (sum, t) => sum + _slotOf(t, looks)) + _gap * (things.length - 1);
@@ -420,7 +452,8 @@ class ShelfArt extends StatelessWidget {
     return (
       plaques: plaques,
       top: over == 0 ? 0.0 : over + 6 * scale,
-      bottom: under == 0 ? 0.0 : under - _plank,
+      bottom: under == 0 ? 0.0 : math.max(0.0, under + _plaqueDrop - _plank),
+      left: left,
     );
   }
 
@@ -433,7 +466,7 @@ class ShelfArt extends StatelessWidget {
     double lightAbove = 0,
   }) {
     final endIndex = row.isEmpty ? shelf.items.length : row.last.index + 1;
-    final (:top, :bottom, plaques: _) = layout;
+    final (:top, :bottom, :left, plaques: _) = layout;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -458,6 +491,13 @@ class ShelfArt extends StatelessWidget {
               ),
             ),
           ),
+        // Верх доски заходит за низ книг: они стоят на ней, а не на её ребре.
+        Positioned(
+          left: 0,
+          right: 0,
+          top: top + _row - _stand,
+          child: ShelfPlank(wood: shelf.wood, height: _plank + _stand, scale: scale),
+        ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -465,7 +505,7 @@ class ShelfArt extends StatelessWidget {
             SizedBox(
               height: _row,
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14 * scale),
+                padding: EdgeInsets.only(left: left, right: math.min(left, 14 * scale)),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   spacing: _gap,
@@ -484,7 +524,7 @@ class ShelfArt extends StatelessWidget {
                 ),
               ),
             ),
-            Container(height: _plank, decoration: plankOf(shelf.wood)),
+            SizedBox(height: _plank),
             SizedBox(height: bottom),
           ],
         ),
@@ -502,7 +542,7 @@ class ShelfArt extends StatelessWidget {
             dy +
             (group.place == PlaquePlace.over
                 ? layout.top - size.height - 4 * scale
-                : layout.top + _row),
+                : layout.top + _row + _plaqueDrop),
         height: size.height,
         child: Center(child: _plaque(group, first, width, rowWidth, size.height)),
       ),
@@ -566,8 +606,8 @@ class ShelfArt extends StatelessWidget {
     final looks = BookLooksScope.maybeOf(context);
     final look = looks?.of(id) ?? BookLook.none;
     var (width, height) = spineOf(id, look);
-    // «Один мир» (Брэд, 16.12.2026): книги мира одного роста — как самая высокая из них.
-    if (t.item.group case final g? when g.startsWith(BookWorld.groupPrefix)) {
+    // Книги одного мира (Брэд, 16.12.2026) и одного цикла одного роста — как самая высокая.
+    if (t.item.group case final g?) {
       for (final other in shelf.groupBookIds(g)) {
         height = math.max(height, spineOf(other, looks?.of(other) ?? BookLook.none).$2);
       }
@@ -589,11 +629,20 @@ class ShelfArt extends StatelessWidget {
 
   Widget _thing(BuildContext context, ShelfThing t) {
     Widget art = switch (t.item) {
-      ShelfItem(decor: final Decor decor) => DecorPicture(decor: decor, scale: scale * _decorScale),
+      ShelfItem(decor: final Decor decor) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: _decorAir),
+        child: DecorPicture(decor: decor, scale: scale * _decorScale, standing: true),
+      ),
       ShelfItem(figure: final Figure f) => FigureArt(figure: f, height: _row * f.height),
-      ShelfItem(front: true) when t.book != null => SizedBox(
-        width: _row * frontHeight(BookLooksScope.lookOf(context, t.book!.id)) / 1.5,
-        child: BookCover(book: t.book!, radius: 4 * scale, titleSize: 11 * scale),
+      ShelfItem(front: true) when t.book != null => Padding(
+        padding: EdgeInsets.symmetric(horizontal: _frontAir),
+        child: SizedBox(
+          width: _row * frontHeight(BookLooksScope.lookOf(context, t.book!.id)) / 1.5,
+          child: StandingCover(
+            scale: scale,
+            child: BookCover(book: t.book!, radius: 3 * scale, titleSize: 11 * scale),
+          ),
+        ),
       ),
       _ => _spine(context, t),
     };
@@ -714,7 +763,13 @@ class ShelfArt extends StatelessWidget {
 }
 
 /// Ряд полки: таблички и место над и под ним для них.
-typedef _RowLayout = ({List<(double, double, ShelfGroup, int)> plaques, double top, double bottom});
+typedef _RowLayout = ({
+  List<(double, double, ShelfGroup, int)> plaques,
+  double top,
+  double bottom,
+  // Где начинается первая вещь ряда.
+  double left,
+});
 
 /// Что тащат по полке: вещь с места `from` или новый предмет из шторки.
 final class _Drag {

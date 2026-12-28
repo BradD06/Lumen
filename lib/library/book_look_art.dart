@@ -6,6 +6,9 @@ import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/graphite.dart';
+import 'spine_art.dart';
+
 /// Свой вид книг (обложка и корешок) из хранилища; экраны берут его через [BookLooksScope].
 class BookLooks extends ChangeNotifier {
   BookLooks(this.store) {
@@ -77,12 +80,16 @@ Color coverColorOf(String id, BookLook look) =>
     (Color(0xFFB8862E), Color(0xFF1F1400)),
     (Color(0xFF4A3A8C), Color(0xFFEEE9FF)),
   ];
-  // `String.hashCode` в Dart от запуска к запуску разный — считаем сами.
+  return palette[idHash(id) % palette.length];
+}
+
+/// Число из id книги: `String.hashCode` в Dart от запуска к запуску разный — считаем сами.
+int idHash(String id) {
   var hash = 0;
   for (final unit in id.codeUnits) {
     hash = (hash * 31 + unit) & 0x7fffffff;
   }
-  return palette[hash % palette.length];
+  return hash;
 }
 
 /// Картинка в кадре: сдвиг [alignX]/[alignY] −1…1 и увеличение [zoom].
@@ -300,14 +307,12 @@ const bookHeights = <(double?, String)>[
 ];
 
 /// Ширина корешка (pt при масштабе 1) и его высота (доля ряда полки) с видом книги.
+/// Сами книги почти одного роста (Брэд, 28.12.2026: ровный ряд смотрится гармоничнее).
 /// У корешка из кусочка картинки толщину задаёт сам кусочек.
 (double, double) spineSize(String id, BookLook look) {
-  var hash = 0;
-  for (final unit in id.codeUnits) {
-    hash = (hash * 31 + unit) & 0x7fffffff;
-  }
+  final hash = idHash(id);
   final height = look.spineHeight == null
-      ? .76 + (hash ~/ 13 % 20) / 100
+      ? .88 + (hash ~/ 13 % 20) * .0042
       : .70 + .30 * look.spineHeight!;
   final aspect = look.spine == SpineBase.picture && look.spineCrop != null
       ? look.spineAspect
@@ -315,13 +320,13 @@ const bookHeights = <(double?, String)>[
   final width = aspect != null
       ? (150 * height * aspect).clamp(14.0, 72.0)
       : look.spineWidth == null
-      ? 24 + (hash % 13).toDouble()
+      ? 25 + (hash % 13).toDouble()
       : 18 + 28 * look.spineWidth!;
   return (width, height);
 }
 
 /// Высота книги, стоящей обложкой (доля ряда).
-double frontHeight(BookLook look) => look.spineHeight == null ? .8 : .70 + .30 * look.spineHeight!;
+double frontHeight(BookLook look) => look.spineHeight == null ? .9 : .70 + .30 * look.spineHeight!;
 
 /// Кусочек картинки [crop] (края 0…1 картинки, повёрнутой на [turns] четвертей),
 /// растянутый на весь размер виджета.
@@ -377,8 +382,9 @@ class CroppedPicture extends StatelessWidget {
   );
 }
 
-/// Корешок книги: переплёт (цвет, фактура, тиснение) или полоса своей картинки,
-/// название снизу вверх.
+/// Корешок книги, название снизу вверх. Пока вид корешка не выбирали, он продолжает обложку:
+/// полоса её спокойного края в её же цвете, а у книги без обложки — ткань с золотыми линейками
+/// (Брэд, 28.12.2026). Иначе — выбранный переплёт или полоса своей картинки.
 class BookSpine extends StatelessWidget {
   const BookSpine({
     super.key,
@@ -406,25 +412,66 @@ class BookSpine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final photo = look.spine == SpineBase.picture ? picturePath : null;
-    final base = look.spineColor != null ? Color(look.spineColor!) : coverColorOf(id, look);
-    final color = worn ? Color.lerp(base, const Color(0xFF6B6B70), .25)! : base;
+    // Свой цвет корешка или своя картинка: край обложки не нужен.
+    final source = photo != null || look.spineColor != null
+        ? null
+        : SpineSource.of(book, look, BookLooksScope.maybeOf(context));
+    return SpineEdgeBuilder(
+      source: source,
+      builder: (context, edge, {required loading}) => _art(photo, edge, loading: loading),
+    );
+  }
+
+  Widget _art(String? photo, SpineEdge? edge, {required bool loading}) {
+    final drawnColor = look.cover == CoverSource.drawn && look.coverColor != null;
+    // Цвет никто не выбирал и картинки нет: ткань.
+    final cloth = edge == null && look.spineColor == null && !drawnColor;
+    final base = look.spineColor != null
+        ? Color(look.spineColor!)
+        : edge?.color ??
+              // Пока обложка раскрывается — нейтральный, без вспышки чужого цвета.
+              (loading
+                  ? const Color(0xFF55565C)
+                  : cloth
+                  ? clothOf(id)
+                  : coverColorOf(id, look));
+    final color = worn ? Color.lerp(base, const Color(0xFF6B6B70), .2)! : base;
+    final goldText = look.emboss == Emboss.gold;
+    final goldLines = goldText || (cloth && !loading && look.emboss == Emboss.two);
     final fg = photo != null
         ? const Color(0xFFFFFFFF)
-        : (look.spineColor == null && look.coverColor == null)
-        ? coverPalette(id).$2
-        : inkOn(color);
-    final goldText = look.emboss == Emboss.gold;
+        : goldText
+        ? gold
+        : cloth
+        ? const Color(0xFFEBD9A8)
+        : color.computeLuminance() < .3
+        ? const Color(0xFFFBF6EA)
+        : const Color(0xFF1B1820);
     final radius = BorderRadius.vertical(
-      top: Radius.circular((look.binding == SpineBinding.paper ? 1.5 : 3) * scale),
-      bottom: Radius.circular(2 * scale),
+      top: Radius.circular((look.binding == SpineBinding.paper ? 1.5 : 2.4) * scale),
+      bottom: Radius.circular(1.2 * scale),
     );
     final family = look.font == LookFont.onest ? 'Literata' : look.font.family;
     final showTitle = book != null && scale >= .5 && (photo == null || look.spineTitle);
-    return ClipRRect(
-      borderRadius: radius,
-      child: SizedBox(
-        width: width,
-        height: height,
+    final strip = edge != null && look.binding == SpineBinding.plain;
+    final binding = cloth && !loading && look.binding == SpineBinding.plain
+        ? SpineBinding.cloth
+        : look.binding;
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: Color(Graphite.isLight ? 0x4D1D2A33 : 0x80000000),
+            blurRadius: 5 * scale,
+            offset: Offset(2 * scale, scale),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -443,65 +490,138 @@ class BookSpine extends StatelessWidget {
                 cacheHeight: 600,
                 errorBuilder: (_, _, _) => ColoredBox(color: color),
               )
-            else
-              CustomPaint(painter: _BindingPainter(look.binding, color, scale)),
-            // Объём: свет слева, тень справа.
-            DecoratedBox(
+            else if (strip) ...[
+              RawImage(image: edge.image, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
+              // Под названием — ровный цвет обложки, рисунок виден снизу.
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      for (final a in [.97, .8, .72, .0]) color.withValues(alpha: a),
+                    ],
+                    stops: const [0, .22, .74, 1],
+                  ),
+                ),
+              ),
+            ] else
+              CustomPaint(painter: _BindingPainter(binding, color, scale)),
+            // Объём: корешок круглый, свет на левой трети.
+            const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    const Color(0x14FFFFFF),
-                    const Color(0x00000000),
-                    Color(look.binding == SpineBinding.leather ? 0x59000000 : 0x38000000),
+                    Color(0x66000000),
+                    Color(0x0F000000),
+                    Color(0x2EFFFFFF),
+                    Color(0x00FFFFFF),
+                    Color(0x1F000000),
+                    Color(0x73000000),
                   ],
-                  stops: const [0, .3, 1],
+                  stops: [0, .1, .27, .5, .8, 1],
                 ),
               ),
             ),
             if (photo != null && showTitle) const ColoredBox(color: Color(0x33000000)),
-            if (look.emboss != Emboss.none)
+            if (look.emboss != Emboss.none && !loading)
               for (final top in [true, false])
                 Positioned(
                   left: 0,
                   right: 0,
-                  top: top ? 10 * scale : null,
-                  bottom: top ? null : 10 * scale,
+                  top: top ? 9 * scale : null,
+                  bottom: top ? null : 9 * scale,
                   child: Column(
-                    spacing: 2 * scale,
-                    children: [
-                      for (var i = 0; i < (goldText ? 2 : 1); i++)
-                        Container(
-                          height: (goldText ? 1.4 : 2) * scale,
-                          color: goldText ? gold : fg.withValues(alpha: .35),
-                        ),
-                    ],
+                    verticalDirection: top ? VerticalDirection.down : VerticalDirection.up,
+                    spacing: 1.6 * scale,
+                    children: goldLines
+                        ? [
+                            for (final h in [1.4, .6])
+                              Container(height: h * scale, color: gold.withValues(alpha: .8)),
+                          ]
+                        : [
+                            Container(
+                              height: (strip ? .7 : 2) * scale,
+                              color: fg.withValues(alpha: .35),
+                            ),
+                          ],
                   ),
                 ),
             if (showTitle)
               Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 18 * scale),
-                  child: RotatedBox(
-                    quarterTurns: 3,
-                    child: Text(
-                      book!.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: family,
-                        fontSize: 11 * scale,
-                        color: goldText ? gold : fg,
-                        fontVariations: const [FontVariation('wght', 600)],
-                        shadows: photo == null
-                            ? null
-                            : const [Shadow(color: Color(0x99000000), blurRadius: 3)],
-                      ),
-                    ),
+                child: SpineTitle(
+                  title: book!.title,
+                  scale: scale,
+                  room: Size(
+                    height - (look.emboss == Emboss.none ? 20 : (goldLines ? 34 : 28)) * scale,
+                    width - 7 * scale,
+                  ),
+                  style: TextStyle(
+                    inherit: false,
+                    fontFamily: family,
+                    height: 1,
+                    color: fg,
+                    fontWeight: FontWeight.w600,
+                    fontVariations: const [FontVariation('wght', 640)],
+                    shadows: photo == null && !strip
+                        ? null
+                        : [
+                            Shadow(
+                              color: color.computeLuminance() < .3 || photo != null
+                                  ? const Color(0x80000000)
+                                  : const Color(0x66FFFFFF),
+                              blurRadius: 3 * scale,
+                            ),
+                          ],
                   ),
                 ),
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Обложка книги, которая стоит лицом: сгиб у корешка, свет и тень.
+class StandingCover extends StatelessWidget {
+  const StandingCover({super.key, required this.child, this.scale = 1});
+
+  final Widget child;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(3 * scale);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: Color(Graphite.isLight ? 0x591D2A33 : 0x99000000),
+            blurRadius: 7 * scale,
+            offset: Offset(2 * scale, 1.5 * scale),
+          ),
+        ],
+      ),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: const LinearGradient(
+            colors: [
+              Color(0x33FFFFFF),
+              Color(0x00FFFFFF),
+              Color(0x40000000),
+              Color(0x1FFFFFFF),
+              Color(0x00FFFFFF),
+              Color(0x00000000),
+              Color(0x26000000),
+            ],
+            stops: [0, .035, .05, .07, .14, .9, 1],
+          ),
+        ),
+        child: child,
       ),
     );
   }
