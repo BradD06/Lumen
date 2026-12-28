@@ -1,0 +1,2 @@
+// Виджет подписывается так же, как приложение (см. AppInfo.xcconfig).
+#include? "Team.xcconfig"

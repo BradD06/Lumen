@@ -16,6 +16,7 @@ class MainFlutterWindow: NSWindow {
     self.minSize = NSSize(width: 420, height: 560)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    WidgetLink.attach(flutterViewController.engine.binaryMessenger)
     FlutterMethodChannel(
       name: "lumen/icon", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler { [weak self] call, result in

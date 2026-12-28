@@ -4,6 +4,8 @@
 <dict>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Чтобы поставить свою картинку на обложку или корешок книги.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Чтобы сохранить картинку с цитатой или итогами в «Фото».</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
@@ -57,7 +59,23 @@
 				<string>com.googleusercontent.apps.258567665005-h4o0ea9ndggkupsadgln7nod1if8jcap</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>io.github.bradd06.lumen.widget</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<!-- Нажатие на виджет (apple/WidgetLink.swift) -->
+				<string>lumen</string>
+			</array>
+		</dict>
 	</array>
+	<!-- Ссылки виджета разбирает WidgetLink, а не навигация Flutter. -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
+	<key>LumenGroup</key>
+	<string>$(LUMEN_GROUP)</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>

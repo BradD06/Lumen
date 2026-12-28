@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
-	<key>com.apple.security.files.user-selected.read-only</key>
+	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
 	<key>com.apple.security.cs.allow-jit</key>
 	<true/>
@@ -12,5 +12,10 @@
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- Общая папка с виджетом (apple/) -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(LUMEN_GROUP)</string>
+	</array>
 </dict>
 </plist>
