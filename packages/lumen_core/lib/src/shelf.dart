@@ -401,19 +401,37 @@ final class ShelfHang {
   int get hashCode => Object.hash(id, kind, row, x, length, sag, color);
 }
 
+/// Как книга стоит на полке.
+enum BookPose {
+  spine('Поставить корешком'),
+  front('Повернуть обложкой'),
+  lying('Положить на бок');
+
+  const BookPose(this.action);
+
+  /// Подпись кнопки, которая так ставит книгу.
+  final String action;
+
+  /// Следующее положение по кругу (нажатие на книгу в «Украсить»).
+  BookPose get next => values[(index + 1) % values.length];
+}
+
 /// Что стоит на полке: книга (корешком или обложкой), предмет или своя фигурка.
 final class ShelfItem {
-  const ShelfItem.book(String this.bookId, {this.front = false, this.group})
-    : decor = null,
+  const ShelfItem.book(String this.bookId, {this.front = false, this.lying = false, this.group})
+    : assert(!front || !lying),
+      decor = null,
       figure = null;
   const ShelfItem.decor(Decor this.decor, {this.group})
     : bookId = null,
       front = false,
+      lying = false,
       figure = null;
   const ShelfItem.figure(Figure this.figure, {this.group})
     : bookId = null,
       decor = null,
-      front = false;
+      front = false,
+      lying = false;
 
   final String? bookId;
   final Decor? decor;
@@ -422,16 +440,30 @@ final class ShelfItem {
   /// Книга стоит обложкой к читателю, а не корешком.
   final bool front;
 
+  /// Книга лежит на боку (Брэд, 28.12.2026); соседние лежащие книги складываются в стопку.
+  final bool lying;
+
   /// Группа ([ShelfGroup.id]), в которой стоит вещь; `null` — без группы.
   final String? group;
 
   bool get isBook => bookId != null;
 
-  ShelfItem turned() => ShelfItem.book(bookId!, front: !front, group: group);
+  BookPose get pose => front
+      ? BookPose.front
+      : lying
+      ? BookPose.lying
+      : BookPose.spine;
+
+  ShelfItem posed(BookPose pose) => ShelfItem.book(
+    bookId!,
+    front: pose == BookPose.front,
+    lying: pose == BookPose.lying,
+    group: group,
+  );
 
   /// Та же вещь в группе [id] (`null` — вне группы).
   ShelfItem inGroup(String? id) => isBook
-      ? ShelfItem.book(bookId!, front: front, group: id)
+      ? ShelfItem.book(bookId!, front: front, lying: lying, group: id)
       : figure != null
       ? ShelfItem.figure(figure!, group: id)
       : ShelfItem.decor(decor!, group: id);
@@ -443,14 +475,15 @@ final class ShelfItem {
       other.decor == decor &&
       other.figure == figure &&
       other.front == front &&
+      other.lying == lying &&
       other.group == group;
 
   @override
-  int get hashCode => Object.hash(bookId, decor, figure, front, group);
+  int get hashCode => Object.hash(bookId, decor, figure, front, lying, group);
 
   @override
   String toString() => isBook
-      ? 'book($bookId${front ? ', front' : ''})'
+      ? 'book($bookId${front ? ', front' : ''}${lying ? ', lying' : ''})'
       : figure != null
       ? 'figure(${figure!.picture})'
       : 'decor(${decor!.name})';
@@ -811,9 +844,27 @@ final class Shelf {
       if (i.bookId != bookId) i,
   ], groups);
 
-  /// Повернуть книгу на месте [index] обложкой или корешком.
-  Shelf turned(int index) =>
-      copyWith(items: [for (final (i, item) in items.indexed) i == index ? item.turned() : item]);
+  /// Поставить книгу на месте [index] корешком, обложкой или положить на бок.
+  Shelf posed(int index, BookPose pose) => copyWith(
+    items: [for (final (i, item) in items.indexed) i == index ? item.posed(pose) : item],
+  );
+
+  /// Переставить вещи [what] (номера) вместе, в том же порядке, перед вещью [to]
+  /// (номер до перестановки; длина полки — в конец).
+  Shelf movedAll(Set<int> what, int to) {
+    final before = <ShelfItem>[];
+    final run = <ShelfItem>[];
+    final after = <ShelfItem>[];
+    for (final (i, item) in items.indexed) {
+      (what.contains(i)
+              ? run
+              : i < to
+              ? before
+              : after)
+          .add(item);
+    }
+    return copyWith(items: [...before, ...run, ...after]);
+  }
 
   /// Убрать вещь с места [index].
   Shelf without(int index) => _withGroups([...items]..removeAt(index), groups);

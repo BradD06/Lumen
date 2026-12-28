@@ -12,13 +12,28 @@ import 'shelf_art.dart';
 
 /// Всё, что нужно экранам полки: общая полка, книги библиотеки и дочитанные книги.
 final class ShelvesData {
-  const ShelvesData({required this.shelf, required this.books, required this.finished});
+  const ShelvesData({required this.shelf, required this.books, required this.finished, this.infos});
 
   /// Общая полка: на ней все книги (Брэд, 27.12.2026), книги циклов рядом и под табличками
   /// (28.12.2026). Таблички не хранятся: записывать полку — с `withoutGroups()`.
   final Shelf shelf;
   final Map<String, Book> books;
   final Set<String> finished;
+  final BookInfos? infos;
+
+  /// [shelf], где вещи [what] переехали и встали перед вещью [to]. Книги «Одного мира» стоят
+  /// рядом, поэтому за книгой переезжает весь её мир.
+  Shelf moved(Shelf shelf, Set<int> what, int to) {
+    final worlds = {
+      for (final i in what)
+        if (shelf.items[i].bookId case final id?) ?infos?.worldOf(id)?.id,
+    };
+    return shelf.movedAll({
+      ...what,
+      for (final (i, item) in shelf.items.indexed)
+        if (item.bookId case final id? when worlds.contains(infos?.worldOf(id)?.id)) i,
+    }, to);
+  }
 
   /// Что стоит на полке [shelf], с книгами. Книги, которой на устройстве нет, не видно.
   List<ShelfThing> thingsOf(Shelf shelf) => [
@@ -81,15 +96,17 @@ class _ShelvesBuilderState extends State<ShelvesBuilder> {
     final shelves = _shelves;
     final books = _books;
     if (shelves == null || books == null) return const SizedBox.shrink();
+    final infos = BookInfosScope.maybeOf(context);
     return widget.builder(
       context,
       ShelvesData(
-        shelf: Shelf.common(shelves, books).withCycles(
-          BookInfosScope.maybeOf(context)?.all ?? const {},
-          {for (final b in books) b.id: b.title},
-        ),
+        shelf: Shelf.common(
+          shelves,
+          books,
+        ).withCycles(infos?.all ?? const {}, {for (final b in books) b.id: b.title}),
         books: {for (final b in books) b.id: b},
         finished: _finished,
+        infos: infos,
       ),
     );
   }

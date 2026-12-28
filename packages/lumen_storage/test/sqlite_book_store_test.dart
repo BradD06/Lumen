@@ -189,7 +189,7 @@ void main() {
         items: [
           ShelfItem.book('b1', front: true),
           ShelfItem.decor(Decor.lamp),
-          ShelfItem.book('b2'),
+          ShelfItem.book('b2', lying: true),
           ShelfItem.book('нет такой'),
         ],
       ),
@@ -209,7 +209,7 @@ void main() {
     expect(first.items, const [
       ShelfItem.book('b1', front: true),
       ShelfItem.decor(Decor.lamp),
-      ShelfItem.book('b2'),
+      ShelfItem.book('b2', lying: true),
     ]);
     expect(shelves.last.rule, ShelfRule.finished);
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -23,7 +24,7 @@ enum LibraryView {
 
 /// Полки библиотеки (Брэд, 27.12.2026): все книги стоят подряд и переходят на следующую
 /// доску, когда место кончается. Без отдельных полок, названий и групп. Нажатие на книгу —
-/// её сцена.
+/// её сцена, долгое — книгу или весь цикл можно переставить.
 class LibraryBookcase extends StatefulWidget {
   const LibraryBookcase({super.key});
 
@@ -42,13 +43,20 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
       context,
       book: book,
       from: rect,
-      fromSpine: !data.shelf.items[index].front,
+      pose: data.shelf.items[index].pose,
       open: (mode) => openBookFrom(context, book, mode),
-      onTurn: () => store.saveShelf(data.shelf.turned(index)),
+      onPose: (pose) => store.saveShelf(data.shelf.posed(index, pose).withoutGroups()),
       onClosed: () {
         if (mounted) setState(() => _lifted = null);
       },
     );
+  }
+
+  /// Книгу или цикл переставили зажатием, без «Украсить» (Брэд, 28.12.2026).
+  void _move(ShelvesData data, Set<int> what, int to) {
+    final moved = data.moved(data.shelf, what, to);
+    if (listEquals(moved.items, data.shelf.items)) return;
+    LibraryScope.of(context).store.saveShelf(moved.withoutGroups());
   }
 
   @override
@@ -62,6 +70,7 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
         scale: ShelfArt.sizeFor(context),
         lifted: _lifted,
         onBook: (book, rect) => _book(data, book, rect),
+        onMove: (what, to) => _move(data, what, to),
       ),
     ),
   );

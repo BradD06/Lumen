@@ -469,7 +469,12 @@ final class LibrarySync {
     'items': [
       for (final i in s.items)
         if (i.isBook)
-          {'book': i.bookId, if (i.front) 'front': true, 'group': ?i.group}
+          {
+            'book': i.bookId,
+            if (i.front) 'front': true,
+            if (i.lying) 'lying': true,
+            'group': ?i.group,
+          }
         else if (i.figure != null)
           {'figure': i.figure!.toJson(), 'group': ?i.group}
         else
@@ -495,7 +500,12 @@ final class LibrarySync {
       items: [
         for (final i in (json['items'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
           if (i['book'] case final String book)
-            ShelfItem.book(book, front: i['front'] == true, group: i['group'] as String?)
+            ShelfItem.book(
+              book,
+              front: i['front'] == true,
+              lying: i['lying'] == true && i['front'] != true,
+              group: i['group'] as String?,
+            )
           else if (Figure.fromJson(i['figure']) case final figure?)
             ShelfItem.figure(figure, group: i['group'] as String?)
           else if (Decor.byName(i['decor'] as String?) case final decor?)

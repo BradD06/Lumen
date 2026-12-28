@@ -13,6 +13,7 @@ import 'decor_art.dart';
 import 'figure.dart';
 import 'hang_sheet.dart';
 import 'shelf_art.dart';
+import 'shelf_move.dart';
 import 'shelf_sheets.dart';
 import 'shelves_data.dart';
 
@@ -142,9 +143,8 @@ class _DecorateScreenState extends State<DecorateScreen> {
                     finished: data.finished,
                     editing: true,
                     onRemove: (i) => _save(shelf.without(i)),
-                    onTurn: (i) => _save(shelf.turned(i)),
-                    onMove: (from, to) => _save(shelf.moved(from, to)),
-                    onMoveGroup: (id, to) => _save(shelf.movedGroup(id, to)),
+                    onTurn: (i) => _save(shelf.posed(i, shelf.items[i].pose.next)),
+                    onMove: (what, to) => _save(data.moved(shelf, what, to)),
                     onDropDecor: (d, at) => _addDecor(shelf, d, at),
                     onFigure: (i) => _editFigure(shelf, i),
                     showCrown: true,
