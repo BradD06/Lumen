@@ -6,9 +6,9 @@ import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Что пользователь написал о книгах (статус, оценка, цикл…) и «Одни миры»; экраны берут
-/// их через [BookInfosScope]. Заодно держит книги одного мира на общей полке рядом: после
-/// любого изменения полки, книг, сведений или миров полка, где мир стоит не по порядку,
-/// переписывается (`Shelf.withWorlds` ничего не меняет, когда всё уже на месте).
+/// их через [BookInfosScope]. Заодно держит книги одного мира и одного цикла на общей полке
+/// рядом: после любого изменения полки, книг, сведений или миров полка, где они стоят не по
+/// порядку, переписывается (когда всё уже на месте, ничего не меняется).
 class BookInfos extends ChangeNotifier {
   BookInfos(this.store) {
     _subs = [
@@ -81,11 +81,13 @@ class BookInfos extends ChangeNotifier {
   }
 
   Future<void> _arrangeShelf() async {
-    if (_worlds.isEmpty) return;
     final shelf = Shelf.common(_shelves, _books);
     final titles = {for (final b in _books) b.id: b.title};
-    // Табличек и групп на полке нет (Брэд, 27.12.2026): остаётся только порядок.
-    final arranged = shelf.withWorlds(_worlds, _infos, titles).withoutGroups();
+    // Хранится только порядок: таблички циклов полка собирает сама, когда её показывают.
+    final arranged = shelf
+        .withWorlds(_worlds, _infos, titles)
+        .withCycles(_infos, titles)
+        .withoutGroups();
     if (!listEquals(arranged.items, shelf.items)) await store.saveShelf(arranged);
   }
 

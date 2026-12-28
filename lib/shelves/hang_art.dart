@@ -50,18 +50,32 @@ Rect hangRect(ShelfHang h, double inner, double scale) {
   );
 }
 
-/// Глубина длинного украшения под доской (без света и снежинок).
-double _depth(ShelfHang h, double scale) {
+/// Насколько длинное украшение провисает или свисает. Весь ползунок «Провисание» укладывается
+/// в воздух между доской и книгами под ней (около 44 pt): названия и обложки всегда видны
+/// (Брэд, 28.12.2026).
+double hangDrop(ShelfHang h, double scale) {
   final s = h.sag.clamp(0.0, 1.0);
-  return switch (h.kind) {
-    HangKind.lights || HangKind.rainbow => (8 + 52 * s) * scale + 12 * scale,
-    HangKind.bunting => (6 + 40 * s) * scale + 22 * scale,
-    HangKind.icicles => (10 + 50 * s) * scale,
-    HangKind.snow => (6 + 24 * s) * scale + 14 * scale,
-    HangKind.ivy => (24 + 110 * s) * scale,
-    _ => 0,
-  };
+  return scale *
+      switch (h.kind) {
+        HangKind.lights || HangKind.rainbow => 8 + 24 * s,
+        HangKind.bunting => 5 + 17 * s,
+        HangKind.icicles => 10 + 32 * s,
+        HangKind.snow => 6 + 24 * s,
+        HangKind.ivy => 18 + 25 * s,
+        _ => 0,
+      };
 }
+
+/// Глубина длинного украшения под доской (без света и снежинок).
+double _depth(ShelfHang h, double scale) =>
+    hangDrop(h, scale) +
+    switch (h.kind) {
+          HangKind.lights || HangKind.rainbow => 12,
+          HangKind.bunting => 22,
+          HangKind.snow => 14,
+          _ => 0,
+        } *
+        scale;
 
 /// Украшение на краю доски. Гирлянды мерцают, снег падает — если [animate].
 class HangArt extends StatefulWidget {
@@ -208,11 +222,9 @@ class HangPainter extends CustomPainter {
 
   double get _top => 6 * scale;
 
-  double get _span => (8 + 52 * hang.sag.clamp(0.0, 1.0)) * scale;
-
   void _lights(Canvas canvas, Size size) {
     final w = size.width;
-    final d = _span;
+    final d = hangDrop(hang, scale);
     final wire = Path()..moveTo(0, _top);
     for (var x = 2.0; x <= w; x += 2) {
       wire.lineTo(x, _sagY(x, w, d, _top));
@@ -289,7 +301,7 @@ class HangPainter extends CustomPainter {
   void _icicles(Canvas canvas, Size size) {
     final w = size.width;
     final rnd = math.Random(_seed);
-    final longest = (10 + 50 * hang.sag.clamp(0.0, 1.0)) * scale;
+    final longest = hangDrop(hang, scale);
     // Ледяная кромка по краю доски.
     canvas.drawRRect(
       RRect.fromLTRBR(0, _top - 2 * scale, w, _top + 2.5 * scale, Radius.circular(2 * scale)),
@@ -330,7 +342,7 @@ class HangPainter extends CustomPainter {
   void _snow(Canvas canvas, Size size) {
     final w = size.width;
     final rnd = math.Random(_seed);
-    final d = (6 + 24 * hang.sag.clamp(0.0, 1.0)) * scale;
+    final d = hangDrop(hang, scale);
     final thick = 7 * scale;
     // Снег на доске сверху.
     final cap = Path()..moveTo(0, _top - 4 * scale);
@@ -373,7 +385,7 @@ class HangPainter extends CustomPainter {
 
   void _bunting(Canvas canvas, Size size) {
     final w = size.width;
-    final d = (6 + 40 * hang.sag.clamp(0.0, 1.0)) * scale;
+    final d = hangDrop(hang, scale);
     final string = Path()..moveTo(0, _top);
     for (var x = 2.0; x <= w; x += 2) {
       string.lineTo(x, _sagY(x, w, d, _top));
@@ -401,43 +413,56 @@ class HangPainter extends CustomPainter {
     }
   }
 
+  /// Лист плюща: сердцевидный, одна половина в тени.
+  void _leaf(Canvas canvas, Offset at, double turn, double size, Color color) {
+    Path half(double side) => Path()
+      ..moveTo(0, 0)
+      ..cubicTo(side * size * .7, size * .1, side * size * .6, size * .8, 0, size * 1.25)
+      ..close();
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(turn)
+      ..drawPath(half(-1), Paint()..color = color)
+      ..drawPath(half(1), Paint()..color = Color.lerp(color, Colors.black, .14)!)
+      ..restore();
+  }
+
   void _ivy(Canvas canvas, Size size) {
     final w = size.width;
     final rnd = math.Random(_seed);
-    final longest = (24 + 110 * hang.sag.clamp(0.0, 1.0)) * scale;
+    final longest = hangDrop(hang, scale);
+    const greens = [0xFF4C6F47, 0xFF5E8556, 0xFF3D5C3B, 0xFF6F9763];
     final stem = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2 * scale
+      ..strokeWidth = .9 * scale
       ..color = const Color(0xFF3F5E3A);
-    const greens = [0xFF5F8A55, 0xFF6F9A60, 0xFF4E7547, 0xFF7FA86D];
-    final strands = math.max(2, (w / (14 * scale)).floor());
+    final strands = math.max(2, (w / (17 * scale)).floor());
     for (var s = 0; s < strands; s++) {
-      final x = w * (s + .5) / strands + (rnd.nextDouble() - .5) * 6 * scale;
-      final len = longest * (.35 + .65 * rnd.nextDouble());
-      final path = Path()..moveTo(x, _top);
-      final sway = (rnd.nextDouble() - .5) * 12 * scale;
-      path.quadraticBezierTo(x + sway, _top + len * .5, x + sway * .4, _top + len);
-      canvas.drawPath(path, stem);
-      for (var y = 6 * scale; y < len; y += 9 * scale) {
+      final x = w * (s + .5) / strands + (rnd.nextDouble() - .5) * 9 * scale;
+      // Длина плавно меняется от пряди к пряди, как у живого плюща.
+      final wave = .5 + .5 * math.sin(s * .9 + _seed);
+      final len = longest * (.25 + .75 * wave * (.6 + .4 * rnd.nextDouble()));
+      final sway = (rnd.nextDouble() - .5) * 10 * scale;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, _top)
+          ..quadraticBezierTo(x + sway, _top + len * .5, x + sway * .4, _top + len),
+        stem,
+      );
+      var side = 1;
+      for (var y = 0.0; y <= len; y += 5.5 * scale) {
         final k = y / len;
-        final px = x + sway * 2 * k * (1 - k) + sway * .4 * k * k;
-        final side = ((y / (9 * scale)).round().isEven ? 1 : -1);
-        final leaf = Path()
-          ..addOval(
-            Rect.fromCenter(
-              center: Offset(px + side * 3.5 * scale, _top + y),
-              width: 7 * scale,
-              height: 5 * scale,
-            ),
-          );
-        canvas.drawPath(leaf, Paint()..color = Color(greens[(s + y ~/ scale) % greens.length]));
+        _leaf(
+          canvas,
+          Offset(x + sway * 2 * k * (1 - k) + sway * .4 * k * k, _top + y - scale),
+          side * (-.9 + .5 * rnd.nextDouble()),
+          (6.2 - 2.6 * k + rnd.nextDouble()) * scale,
+          Color(greens[rnd.nextInt(greens.length)]),
+        );
+        side = -side;
       }
     }
-    // Корни на краю доски.
-    canvas.drawRRect(
-      RRect.fromLTRBR(0, _top - 3 * scale, w, _top + 2 * scale, Radius.circular(3 * scale)),
-      Paint()..color = const Color(0xFF4E7547),
-    );
   }
 
   void _pot(Canvas canvas, Size size) {
@@ -545,7 +570,7 @@ class HangPainter extends CustomPainter {
     switch (hang.kind) {
       case HangKind.lights || HangKind.rainbow || HangKind.bunting:
         final bunting = hang.kind == HangKind.bunting;
-        final d = bunting ? (6 + 40 * hang.sag.clamp(0.0, 1.0)) * scale : _span;
+        final d = hangDrop(hang, scale);
         final y = _sagY(position.dx, w, d, _top);
         // Между доской и проводом (и чуть ниже лампочек и флажков).
         return position.dy > _top - band && position.dy < y + band + (bunting ? 14 * scale : 0);

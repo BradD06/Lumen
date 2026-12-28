@@ -97,4 +97,65 @@ void main() {
       expect(again.groups, out.groups);
     });
   });
+
+  group('циклы на полке', () {
+    const titles = {'a': 'Яхта', 'b': 'Буря', 'c': 'Волна', 'd': 'Ад', 'x': 'Одна', 'y': 'Другая'};
+    const infos = {
+      'a': BookInfo(series: 'Море', seriesNumber: 3),
+      'b': BookInfo(series: ' море ', seriesNumber: 1),
+      'c': BookInfo(series: 'Море', seriesNumber: 1.5),
+      'd': BookInfo(series: 'Море'),
+      'x': BookInfo(series: 'Горы', seriesNumber: 1),
+    };
+    const shelf = Shelf(
+      id: 's',
+      name: 'Полка',
+      items: [
+        ShelfItem.book('y'),
+        ShelfItem.book('d'),
+        ShelfItem.book('a', front: true),
+        ShelfItem.decor(Decor.cat),
+        ShelfItem.book('x'),
+        ShelfItem.book('c'),
+        ShelfItem.book('b'),
+      ],
+    );
+
+    test('книги цикла рядом, по номеру, без номера — в конце; предмет отходит за цикл', () {
+      final out = shelf.withCycles(infos, titles);
+      expect(out.bookIds, ['y', 'b', 'c', 'a', 'd', 'x']);
+      expect(out.items.indexWhere((i) => i.decor == Decor.cat), 5);
+      // Как книга повёрнута, не меняется.
+      expect(out.items.firstWhere((i) => i.bookId == 'a').front, isTrue);
+      expect(out.groups.single.name, 'море');
+      expect(out.groupBookIds(out.groups.single.id), ['b', 'c', 'a', 'd']);
+      // Повторно ничего не меняется, и на диск группы не попадают.
+      final kept = out.withoutGroups();
+      expect(kept.withCycles(infos, titles).items, out.items);
+      expect(kept.groups, isEmpty);
+    });
+
+    test('одна книга цикла — без таблички', () {
+      final out = shelf
+          .withoutBook('a')
+          .withoutBook('b')
+          .withoutBook('c')
+          .withCycles(infos, titles);
+      expect(out.groups, isEmpty);
+      expect(out.bookIds, ['y', 'd', 'x']);
+    });
+
+    test('цикл внутри мира: порядок мира не сбивается', () {
+      const world = BookWorld(
+        id: 'w',
+        title: 'Мир',
+        parts: [WorldPart.book('y'), WorldPart.series('Море')],
+      );
+      Shelf arrange(Shelf s) =>
+          s.withWorlds([world], infos, titles).withCycles(infos, titles).withoutGroups();
+      final once = arrange(shelf);
+      expect(once.bookIds, ['y', 'b', 'c', 'a', 'd', 'x']);
+      expect(arrange(once).items, once.items);
+    });
+  });
 }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../library/book_infos.dart';
 import '../library/library_scope.dart';
 import '../screens/book_screen.dart';
 import 'shelf_art.dart';
@@ -13,7 +14,8 @@ import 'shelf_art.dart';
 final class ShelvesData {
   const ShelvesData({required this.shelf, required this.books, required this.finished});
 
-  /// Общая полка: на ней все книги (Брэд, 27.12.2026).
+  /// Общая полка: на ней все книги (Брэд, 27.12.2026), книги циклов рядом и под табличками
+  /// (28.12.2026). Таблички не хранятся: записывать полку — с `withoutGroups()`.
   final Shelf shelf;
   final Map<String, Book> books;
   final Set<String> finished;
@@ -82,7 +84,10 @@ class _ShelvesBuilderState extends State<ShelvesBuilder> {
     return widget.builder(
       context,
       ShelvesData(
-        shelf: Shelf.common(shelves, books),
+        shelf: Shelf.common(shelves, books).withCycles(
+          BookInfosScope.maybeOf(context)?.all ?? const {},
+          {for (final b in books) b.id: b.title},
+        ),
         books: {for (final b in books) b.id: b},
         finished: _finished,
       ),

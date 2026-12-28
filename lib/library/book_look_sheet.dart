@@ -11,7 +11,7 @@ import 'package:flutter/services.dart';
 
 import '../reading/reader_controls.dart' show Segments;
 import '../screens/tab_page.dart';
-import '../shelves/decor_art.dart' show plankOf;
+import '../shelves/plank_art.dart';
 import '../shelves/shelf_sheets.dart' show SwitchRow;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
@@ -286,10 +286,9 @@ class _BookLookSheetState extends State<BookLookSheet> {
             ],
           ),
         ),
-        Container(
-          height: 10,
-          margin: const EdgeInsets.symmetric(horizontal: 60),
-          decoration: plankOf(ShelfWood.walnut),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 60),
+          child: ShelfPlank(wood: ShelfWood.walnut, height: 13),
         ),
       ],
     );
@@ -924,7 +923,7 @@ class _SpineCropEditorState extends State<SpineCropEditor> {
               ],
             ),
           ),
-          Container(height: 5, decoration: plankOf(ShelfWood.oak)),
+          const ShelfPlank(wood: ShelfWood.oak, height: 8, scale: .64),
         ],
       ),
     );

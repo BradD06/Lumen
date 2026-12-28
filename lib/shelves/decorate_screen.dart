@@ -43,7 +43,8 @@ class _DecorateScreenState extends State<DecorateScreen> {
     _days ??= LibraryScope.of(context).store.readingDays();
   }
 
-  Future<void> _save(Shelf shelf) => LibraryScope.of(context).store.saveShelf(shelf);
+  Future<void> _save(Shelf shelf) =>
+      LibraryScope.of(context).store.saveShelf(shelf.withoutGroups());
 
   void _addDecor(Shelf shelf, Decor decor, [int? at]) {
     HapticFeedback.selectionClick();
@@ -143,6 +144,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
                     onRemove: (i) => _save(shelf.without(i)),
                     onTurn: (i) => _save(shelf.turned(i)),
                     onMove: (from, to) => _save(shelf.moved(from, to)),
+                    onMoveGroup: (id, to) => _save(shelf.movedGroup(id, to)),
                     onDropDecor: (d, at) => _addDecor(shelf, d, at),
                     onFigure: (i) => _editFigure(shelf, i),
                     showCrown: true,
