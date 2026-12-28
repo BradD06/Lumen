@@ -1,7 +1,9 @@
 package io.github.bradd06.lumen
 
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Bundle
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -11,8 +13,20 @@ class MainActivity : AudioServiceActivity() {
     /** Какую иконку поставить, когда приложение свернут; null — менять не просили. */
     private var lightIcon: Boolean? = null
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // После поворота или восстановления то же нажатие второй раз не выполняем.
+        if (savedInstanceState == null) WidgetLink.opened(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        WidgetLink.opened(intent)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        WidgetLink.attach(this, flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lumen/icon")
             .setMethodCallHandler { call, result ->
                 if (call.method == "set") {

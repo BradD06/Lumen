@@ -20,6 +20,7 @@ import '../library/widgets.dart';
 import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
 import '../reader/narration_controls.dart' show PlayerPaths;
+import '../recap/recap_card.dart';
 import '../shell/app_navigator.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
@@ -235,6 +236,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       action: 'Добавить книгу',
                       onAction: () => TabSwitcher.of(context)(AppTab.add),
                     ),
+                  const RecapReadyCard(),
                   if (rows.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     _StartedRows(rows: rows.take(wide ? 4 : 2).toList(), store: _store!),
@@ -275,8 +277,11 @@ String leftLabel(Duration left) {
 String _capital(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
 
 /// Слушать с места чтения, а если книга уже играет — пауза.
-void _listen(BuildContext context, StartedBook started, BookStore store) {
-  final n = NarrationScope.read(context);
+void _listen(BuildContext context, StartedBook started, BookStore store) =>
+    listenTo(NarrationScope.read(context), started, store);
+
+/// То же без экрана: кнопка виджета.
+void listenTo(NarrationController n, StartedBook started, BookStore store) {
   final book = started.book;
   if (n.book?.id == book.id && n.text != null) {
     n.toggle();

@@ -221,6 +221,21 @@ void main() {
     store.close();
   });
 
+  test('дата «Дочитано» ставится сама, когда книга дошла до конца, и только раз', () async {
+    final store = SqliteBookStore.inMemory();
+    await store.save(sample('b1'));
+    Future<LooseDate?> date() async => (await store.watchInfos().first)['b1']?.finished;
+    await store.saveProgress('b1', 0, 1);
+    await store.noteFinished('b1', now: DateTime(2027, 1, 5));
+    expect(await date(), isNull);
+    await store.saveProgress('b1', 1, 1);
+    await store.noteFinished('b1', now: DateTime(2027, 1, 6));
+    expect(await date(), const LooseDate(2027, 1, 6));
+    await store.noteFinished('b1', now: DateTime(2027, 2, 1));
+    expect(await date(), const LooseDate(2027, 1, 6));
+    store.close();
+  });
+
   test('дочитанные книги и минуты чтения по дням', () async {
     final store = SqliteBookStore.inMemory();
     await store.save(sample('b1'));

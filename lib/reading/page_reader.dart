@@ -15,6 +15,7 @@ import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
 import '../reader/chapter_header.dart';
 import '../screens/tab_page.dart';
+import '../share/quote_studio.dart';
 import '../theme/fading_glass.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
@@ -149,7 +150,9 @@ class _PageReaderState extends State<PageReader> {
     final fraction = last ? 1.0 : _page / math.max(1, _pages.length - 1);
     final place = last && _pages.length > 1 ? null : page.place;
     _places = _places.withChapter(_chapter, fraction, place: place);
-    unawaited(_store.saveProgress(widget.book.id, _chapter, fraction, place: place));
+    final saved = _store.saveProgress(widget.book.id, _chapter, fraction, place: place);
+    final done = last && !_hasNext;
+    unawaited(done ? saved.then((_) => _store.noteFinished(widget.book.id)) : saved);
   }
 
   var _perView = 1;
@@ -323,10 +326,10 @@ class _PageReaderState extends State<PageReader> {
     );
     final sentence = text.substring(span.start, span.end).trim();
     if (sentence.isEmpty) return;
-    final picked = await showGlassDialog<String>(
+    final picked = await showGlassDialog<(String, bool picture)>(
       context,
       maxWidth: 480,
-      maxHeight: 520,
+      maxHeight: 560,
       builder: (context) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
         child: Column(
@@ -350,38 +353,42 @@ class _PageReaderState extends State<PageReader> {
                   Expanded(
                     child: QuietButton(
                       label: 'Весь абзац',
-                      onPressed: () => Navigator.of(context).pop(text.trim()),
+                      onPressed: () => Navigator.of(context).pop((text.trim(), false)),
                     ),
                   ),
                 Expanded(
-                  child: AccentButton(
+                  child: QuietButton(
                     label: 'Сохранить',
-                    onPressed: () => Navigator.of(context).pop(sentence),
+                    onPressed: () => Navigator.of(context).pop((sentence, false)),
                   ),
                 ),
               ],
+            ),
+            // Цитата сохраняется и с картинкой: её можно переделать из «Цитат» книги.
+            AccentButton(
+              label: 'Сделать картинку',
+              onPressed: () => Navigator.of(context).pop((sentence, true)),
             ),
           ],
         ),
       ),
     );
     if (picked == null) return;
-    final info = (await _store.watchInfos().first)[widget.book.id] ?? BookInfo.none;
-    await _store.saveInfo(
-      widget.book.id,
-      info.copyWith(
-        quotes: [
-          Quote(
-            id: 'q${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
-            text: picked,
-            chapter: _chapter,
-            item: block.item,
-          ),
-          ...info.quotes,
-        ],
-      ),
+    final (quoteText, picture) = picked;
+    final quote = Quote(
+      id: 'q${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
+      text: quoteText,
+      chapter: _chapter,
+      item: block.item,
     );
-    if (mounted) showNotice(context, 'Цитата сохранена — она в «Изменить книгу» → «Цитаты»');
+    final info = (await _store.watchInfos().first)[widget.book.id] ?? BookInfo.none;
+    // Из одного предложения можно сделать несколько картинок, цитата остаётся одна.
+    if (!info.quotes.any((q) => q.text == quote.text && q.chapter == quote.chapter)) {
+      await _store.saveInfo(widget.book.id, info.copyWith(quotes: [quote, ...info.quotes]));
+    }
+    if (!mounted) return;
+    if (picture) return showQuotePicture(context, widget.book, quote);
+    showNotice(context, 'Цитата сохранена — она в «Изменить книгу» → «Цитаты»');
   }
 
   @override

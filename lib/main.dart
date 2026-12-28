@@ -13,6 +13,7 @@ import 'narration/narration_scope.dart';
 import 'screens/about_group.dart';
 import 'narration/secure_secret_store.dart';
 import 'sync/open_sync.dart';
+import 'widget/widget_bridge.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +31,7 @@ Future<void> main() async {
           linkGoogle: LumenService.linkGoogle,
           giftKeys: LumenService.giftKeys,
         );
+  if (WidgetBridge.supported) WidgetBridge.instance = WidgetBridge();
   // Окно открывается сразу; звук, экран блокировки, сервер и синхронизация — после.
   runApp(LumenApp(store: library, narration: narration, sync: sync, account: account));
   if (sync != null) {

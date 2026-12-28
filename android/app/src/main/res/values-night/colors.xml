@@ -2,4 +2,12 @@
 <resources>
     <!-- Palette.dark.background -->
     <color name="graphite">#1C202B</color>
+    <!-- Виджет -->
+    <color name="widget_base">#343B43</color>
+    <color name="widget_shade">#9E181A1E</color>
+    <color name="widget_text">#F4F6F7</color>
+    <color name="widget_muted">#D3D9DD</color>
+    <color name="widget_on_accent">#10181B</color>
+    <color name="widget_quiet">#29FFFFFF</color>
+    <color name="widget_preview">#B4DDE8</color>
 </resources>

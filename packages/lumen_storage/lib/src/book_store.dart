@@ -101,6 +101,18 @@ abstract interface class BookStore {
   Future<void> deleteWorld(String id);
 }
 
+/// Дата «Дочитано» ставится сама (Брэд, 28.12.2026): по ней книга попадает в «Итоги».
+extension FinishDate on BookStore {
+  /// Книгу [bookId] только что листали или слушали: если она дошла до конца, а даты ещё нет,
+  /// записать [now]. Дату, которая уже есть, не трогает.
+  Future<void> noteFinished(String bookId, {DateTime? now}) async {
+    if (!(await finishedBooks()).contains(bookId)) return;
+    final info = (await watchInfos().first)[bookId] ?? BookInfo.none;
+    if (info.finished != null) return;
+    await saveInfo(bookId, info.copyWith(finished: LooseDate.of(now ?? DateTime.now())));
+  }
+}
+
 /// Имя картинки по её байтам (два 32-битных FNV-1a): одинаковые картинки — один файл.
 String pictureName(List<int> bytes, String extension) {
   var a = 0x811c9dc5;

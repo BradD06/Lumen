@@ -2,4 +2,12 @@
 <resources>
     <!-- Palette.light.background: до первого кадра окно в цвет системы -->
     <color name="graphite">#F4F1EB</color>
+    <!-- Виджет -->
+    <color name="widget_base">#F3F6F7</color>
+    <color name="widget_shade">#CCECF1F3</color>
+    <color name="widget_text">#14181C</color>
+    <color name="widget_muted">#434C54</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_quiet">#1F141E28</color>
+    <color name="widget_preview">#1F5264</color>
 </resources>

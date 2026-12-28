@@ -10,6 +10,7 @@ import '../profile/avatar.dart';
 import '../profile/avatar_sheet.dart';
 import '../reader/narration_controls.dart' show NarrationView;
 import '../reading/reader_controls.dart' show Segments;
+import '../recap/recap_screen.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import '../sync/sync_controller.dart';
@@ -78,6 +79,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         GoalCard(store: _library!.store),
+        SettingsGroup(
+          rows: [
+            SettingsRow(
+              label: 'Итоги',
+              value: 'месяц и год',
+              onTap: () => showRecap(context),
+              last: true,
+            ),
+          ],
+        ),
         const _StyleGroup(),
         // Сервер голоса только здесь, не во вкладке «Голоса» (Брэд, 21.12.2026).
         if (account != null) AccountGroup(controller: account),
