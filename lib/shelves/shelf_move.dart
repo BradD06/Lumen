@@ -11,7 +11,13 @@ import '../theme/graphite.dart';
 /// вещи с мест [what] вместе или новая вещь [item] из шторки «Украсить».
 @immutable
 final class ShelfDrag {
-  const ShelfDrag({this.what = const {}, this.item, this.lying = false, required this.grip});
+  const ShelfDrag({
+    this.what = const {},
+    this.item,
+    this.lying = false,
+    this.loose = false,
+    required this.grip,
+  });
 
   /// Номера вещей в `Shelf.items`.
   final Set<int> what;
@@ -20,6 +26,9 @@ final class ShelfDrag {
   /// Тащат одну лежащую книгу: её можно вложить в стопку.
   final bool lying;
 
+  /// Тащат не книгу: предмет, фигурку или пустое место можно поставить и внутрь цикла.
+  final bool loose;
+
   /// Где палец на картинке, которая едет под ним.
   final Offset grip;
 }
@@ -27,7 +36,7 @@ final class ShelfDrag {
 /// Место, куда можно поставить вещь: перед вещью [at], черта — [mark] (в координатах полки).
 @immutable
 final class ShelfSlot {
-  const ShelfSlot({required this.at, required this.mark, this.stack});
+  const ShelfSlot({required this.at, required this.mark, this.stack, this.inside = false});
 
   final int at;
   final Rect mark;
@@ -35,19 +44,26 @@ final class ShelfSlot {
   /// Место между книгами стопки: прямоугольник стопки. Только для лежащих книг.
   final Rect? stack;
 
+  /// Место между книгами одного цикла. Только для вещей, не для книг.
+  final bool inside;
+
   /// Ближайшее к пальцу [p] место из [rows] (места каждого ряда); `null` — мест нет.
-  static ShelfSlot? nearest(List<List<ShelfSlot>> rows, Offset p, {required bool lying}) {
+  static ShelfSlot? nearest(List<List<ShelfSlot>> rows, Offset p, ShelfDrag drag) {
     double far(ShelfSlot s) => (s.mark.center.dy - p.dy).abs();
     List<ShelfSlot>? row;
     var best = double.infinity;
-    for (final r in rows) {
+    for (final all in rows) {
+      final r = [
+        for (final s in all)
+          if (drag.loose || !s.inside) s,
+      ];
       final standing = r.where((s) => s.stack == null).firstOrNull;
       if (standing == null || far(standing) >= best) continue;
       best = far(standing);
       row = r;
     }
     if (row == null) return null;
-    if (lying) {
+    if (drag.lying) {
       final inside = [
         for (final s in row)
           if (s.stack case final Rect box
@@ -132,7 +148,7 @@ class _ShelfDragLayerState extends State<ShelfDragLayer> {
     final drag = _over ?? (_beside(box, finger) ? _drag.value : null);
     final slot = drag == null
         ? null
-        : ShelfSlot.nearest(widget.rows, box.globalToLocal(finger), lying: drag.lying);
+        : ShelfSlot.nearest(widget.rows, box.globalToLocal(finger), drag);
     if (slot?.mark == _slot?.mark) return;
     if (_slot != null && slot != null) HapticFeedback.selectionClick();
     setState(() => _slot = slot);
@@ -203,6 +219,7 @@ class ShelfGrab extends StatelessWidget {
     required this.child,
     this.fade = true,
     this.lying = false,
+    this.loose = false,
     this.delay = const Duration(milliseconds: 300),
   });
 
@@ -212,6 +229,7 @@ class ShelfGrab extends StatelessWidget {
   final WidgetBuilder picture;
   final bool fade;
   final bool lying;
+  final bool loose;
   final Duration delay;
   final Widget child;
 
@@ -227,6 +245,7 @@ class ShelfGrab extends StatelessWidget {
     final drag = ShelfDrag(
       what: what,
       lying: lying,
+      loose: loose,
       grip: Offset(small.width / 2, lying ? small.height + 16 : small.height * .8),
     );
     final progress = context.getInheritedWidgetOfExactType<CoverProgress>()?.done;
@@ -291,7 +310,7 @@ class ShelfItemDraggable extends StatelessWidget {
   Widget build(BuildContext context) {
     final grip = Offset(size.width / 2, size.height * .8);
     return LongPressDraggable<ShelfDrag>(
-      data: ShelfDrag(item: item, grip: grip),
+      data: ShelfDrag(item: item, loose: true, grip: grip),
       delay: const Duration(milliseconds: 150),
       dragAnchorStrategy: (_, _, _) => grip,
       feedback: Material(type: MaterialType.transparency, child: picture),

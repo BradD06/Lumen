@@ -191,7 +191,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
                     onTurn: (i) => _save(shelf.posed(i, shelf.items[i].pose.next)),
                     onMove: (what, to) {
                       setState(() => _gap = null);
-                      _save(data.moved(shelf, what, to));
+                      data.move(LibraryScope.of(context).store, shelf, what, to);
                     },
                     onDropItem: (item, at) => _add(shelf, item, at),
                     onFigure: (i) => _editFigure(shelf, i),
@@ -315,7 +315,7 @@ class _DecorSheet extends StatelessWidget {
             height: hang != null
                 ? 360
                 : gap != null
-                ? 210
+                ? 250
                 : 290,
             child: gap != null
                 ? GapPanel(

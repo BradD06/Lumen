@@ -14,17 +14,18 @@ import 'widgets.dart';
 
 // «Один мир» и персонажи для «Изменить книгу» (Брэд, 16.12.2026).
 
-/// Окно «Один мир»: название и циклы/книги по порядку. Сохраняет мир само; вернёт его
-/// (или `null`, если мир убрали или окно закрыли).
-Future<void> showWorldSheet(
+/// Окно «Один мир»: название и циклы/книги по порядку. Книга [bookId] с циклом [series] — та,
+/// из которой его открыли; из библиотеки — `null`. Сохраняет мир само и вернёт `(id,)`;
+/// `(null,)` — мир убрали, `null` — закрыли без изменений.
+Future<(String?,)?> showWorldSheet(
   BuildContext context, {
   required BookStore store,
-  required String bookId,
-  required String series,
+  String? bookId,
+  String series = '',
   required BookWorld? world,
   required Map<String, String> titles,
   required Map<String, BookInfo> infos,
-}) => showGlassDialog<void>(
+}) => showGlassDialog<(String?,)>(
   context,
   maxWidth: 520,
   maxHeight: 780,
@@ -49,7 +50,7 @@ class _WorldSheet extends StatefulWidget {
   });
 
   final BookStore store;
-  final String bookId;
+  final String? bookId;
   final String series;
   final BookWorld? world;
   final Map<String, String> titles;
@@ -64,9 +65,10 @@ class _WorldSheetState extends State<_WorldSheet> {
   late final _parts = [
     ...?widget.world?.parts,
     if (widget.world == null)
-      widget.series.trim().isNotEmpty
-          ? WorldPart.series(widget.series.trim())
-          : WorldPart.book(widget.bookId),
+      if (widget.series.trim().isNotEmpty)
+        WorldPart.series(widget.series.trim())
+      else if (widget.bookId case final id?)
+        WorldPart.book(id),
   ];
 
   @override
@@ -75,23 +77,21 @@ class _WorldSheetState extends State<_WorldSheet> {
     super.dispose();
   }
 
-  String _key(String s) => s.trim().toLowerCase();
-
   /// Книги цикла [series] в библиотеке (с этой книгой — с её новым циклом из окна).
   int _count(String series) {
     var n = 0;
     for (final id in widget.titles.keys) {
       final s = id == widget.bookId ? widget.series : (widget.infos[id]?.series ?? '');
-      if (_key(s) == _key(series)) n++;
+      if (labelKey(s) == labelKey(series)) n++;
     }
     return n;
   }
 
   bool _isHere(WorldPart p) =>
-      p.bookId == widget.bookId ||
+      (p.bookId != null && p.bookId == widget.bookId) ||
       (p.series != null &&
           widget.series.trim().isNotEmpty &&
-          _key(p.series!) == _key(widget.series));
+          labelKey(p.series!) == labelKey(widget.series));
 
   (String, String) _describe(WorldPart p) {
     final here = _isHere(p) ? ' · эта книга здесь' : '';
@@ -113,12 +113,12 @@ class _WorldSheetState extends State<_WorldSheet> {
     final seriesNames = <String, String>{};
     for (final (id, info) in widget.infos.entries.map((e) => (e.key, e.value))) {
       final s = id == widget.bookId ? widget.series : info.series;
-      if (s.trim().isNotEmpty) seriesNames.putIfAbsent(_key(s), () => s.trim());
+      if (s.trim().isNotEmpty) seriesNames.putIfAbsent(labelKey(s), () => s.trim());
     }
     if (widget.series.trim().isNotEmpty) {
-      seriesNames.putIfAbsent(_key(widget.series), () => widget.series.trim());
+      seriesNames.putIfAbsent(labelKey(widget.series), () => widget.series.trim());
     }
-    final usedSeries = {for (final p in _parts) ?p.series?.toLowerCase().trim()};
+    final usedSeries = {for (final p in _parts) ?(p.series == null ? null : labelKey(p.series!))};
     final usedBooks = {for (final p in _parts) ?p.bookId};
     final books = [
       for (final MapEntry(key: id, value: title) in widget.titles.entries)
@@ -176,12 +176,12 @@ class _WorldSheetState extends State<_WorldSheet> {
         : first.series ?? widget.titles[first.bookId]?.trim() ?? 'Мир';
     final id = widget.world?.id ?? 'w${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
     await widget.store.saveWorld(BookWorld(id: id, title: title, parts: _parts));
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop((id,));
   }
 
   Future<void> _delete() async {
     if (widget.world != null) await widget.store.deleteWorld(widget.world!.id);
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop((null,));
   }
 
   @override
@@ -193,7 +193,7 @@ class _WorldSheetState extends State<_WorldSheet> {
       children: [
         const SheetTitle(
           'Один мир',
-          note: 'Циклы и книги одного мира встанут на полке рядом, по порядку',
+          note: 'Так они стоят на полке. Переставите там, поменяется и список',
         ),
         EditField(label: 'Название', controller: _name, hint: 'например, Мир Северных морей'),
         const FieldLabel('По порядку'),
@@ -233,7 +233,7 @@ class _WorldSheetState extends State<_WorldSheet> {
                       ),
                       title: Text(
                         _describe(p).$1,
-                        maxLines: 1,
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                       ),
@@ -273,7 +273,7 @@ class _WorldSheetState extends State<_WorldSheet> {
           children: [
             if (widget.world != null)
               Expanded(
-                child: QuietButton(label: 'Убрать мир', onPressed: _delete),
+                child: QuietButton(label: 'Убрать', onPressed: _delete),
               ),
             Expanded(
               child: AccentButton(label: 'Готово', onPressed: _save),

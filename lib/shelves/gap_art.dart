@@ -95,11 +95,13 @@ class GapTile extends StatelessWidget {
             spacing: 6,
             children: [
               const Expanded(child: Center(child: GapFrame(width: 34, height: 62))),
-              Text(
-                'Пустое место',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: Graphite.text),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Пустое место',
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 12, color: Graphite.text),
+                ),
               ),
             ],
           ),

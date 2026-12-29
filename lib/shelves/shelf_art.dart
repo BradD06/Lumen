@@ -271,7 +271,7 @@ class ShelfArt extends StatelessWidget {
   }
 
   /// Места, куда можно поставить вещь, по рядам: [tops] — верх книг каждого ряда. Внутрь
-  /// цикла поставить нельзя: его книги всегда рядом.
+  /// цикла встают только предметы и пустые места, не чужие книги.
   List<List<ShelfSlot>> _slotsOf(
     List<List<ShelfThing>> rows,
     List<_RowLayout> layouts,
@@ -286,13 +286,17 @@ class ShelfArt extends StatelessWidget {
     for (final (i, row) in rows.indexed) {
       final top = tops[i];
       final slots = <ShelfSlot>[];
-      void standing(int at, double x) => slots.add(
-        ShelfSlot(at: at, mark: Rect.fromLTWH(x - thick / 2, top + _row * .06, thick, _row * .92)),
+      void standing(int at, double x, {required bool inside}) => slots.add(
+        ShelfSlot(
+          at: at,
+          inside: inside,
+          mark: Rect.fromLTWH(x - thick / 2, top + _row * .06, thick, _row * .92),
+        ),
       );
       var x = layouts[i].left;
       for (final unit in _units(row, looks)) {
         final width = _unitWidth(unit, looks);
-        if (split(before, unit.first)) standing(unit.first.index, x - _gap / 2);
+        standing(unit.first.index, x - _gap / 2, inside: !split(before, unit.first));
         if (unit.first.item.lying && unit.first.item.group == null) {
           final high = unit.fold(0.0, (sum, t) => sum + _thickOf(t, looks));
           final length = width - _frontAir - _stackAir;
@@ -313,9 +317,11 @@ class ShelfArt extends StatelessWidget {
         x += width + _gap;
       }
       final next = i + 1 < rows.length ? rows[i + 1].firstOrNull : null;
-      if (split(before, next)) {
-        standing(row.isEmpty ? shelf.items.length : row.last.index + 1, x - _gap / 2);
-      }
+      standing(
+        row.isEmpty ? shelf.items.length : row.last.index + 1,
+        x - _gap / 2,
+        inside: !split(before, next),
+      );
       out.add(slots);
     }
     return out;
@@ -620,11 +626,15 @@ class ShelfArt extends StatelessWidget {
     final left = full ? math.max(edge, (rowWidth - used) / 2) : edge;
     var x = left;
     for (final (group, units) in runs) {
-      final width = _unitsWidth(units, looks);
-      if (group != null && group.place != PlaquePlace.none && plaqued.add(group.id)) {
-        plaques.add((x, width, group, units.first.first.index));
+      // Табличка — под книгами: предмет или пустое место с края доски её не сдвигает.
+      final from = units.indexWhere((u) => u.first.item.isBook);
+      if (from >= 0 && group != null && group.place != PlaquePlace.none && plaqued.add(group.id)) {
+        final to = units.lastIndexWhere((u) => u.first.item.isBook) + 1;
+        final before = from == 0 ? 0.0 : _unitsWidth(units.sublist(0, from), looks) + _gap;
+        final books = units.sublist(from, to);
+        plaques.add((x + before, _unitsWidth(books, looks), group, books.first.first.index));
       }
-      x += width + _gap;
+      x += _unitsWidth(units, looks) + _gap;
     }
     double room(PlaquePlace place) => plaques
         .where((p) => p.$3.place == place)
@@ -901,11 +911,11 @@ class ShelfArt extends StatelessWidget {
   };
 
   /// Вещь можно взять долгим нажатием; книга цикла берёт с собой весь цикл, его книги всегда
-  /// стоят рядом по номерам (Брэд, 28.12.2026).
+  /// стоят рядом по номерам (Брэд, 28.12.2026). Предмет внутри цикла едет один.
   Widget _grab(BuildContext context, ShelfThing t, Widget child) {
     if (onMove == null) return child;
     final looks = BookLooksScope.maybeOf(context);
-    final group = t.item.group;
+    final group = t.item.isBook ? t.item.group : null;
     return ShelfGrab(
       what: group == null ? {t.index} : _together(group),
       size: group != null
@@ -919,6 +929,7 @@ class ShelfArt extends StatelessWidget {
           ? _art(context, t)
           : _groupPicture(context, group, looks),
       lying: group == null && t.item.lying,
+      loose: !t.item.isBook,
       delay: _hold,
       child: child,
     );
