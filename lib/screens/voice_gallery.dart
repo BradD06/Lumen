@@ -114,80 +114,108 @@ class _VoiceGalleryState extends State<VoiceGallery> {
       listenable: widget.preview,
       builder: (context, _) {
         final preview = widget.preview;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 18,
-          children: [
-            if (n.voices.isNotEmpty)
-              () {
-                final voice = system
-                    ? null
-                    : n.voices.where((v) => v.id == n.voiceId).firstOrNull ?? n.voices.first;
-                return _NarratorCard(
-                  voice: voice,
-                  playing: voice != null && preview.playing == voice.id,
-                  loading: voice != null && preview.loading == voice.id,
-                  onListen: () => preview.toggle(voice!),
-                );
-              }(),
-            if (preview.error case final error?)
-              Text(
-                'Не прозвучал: ${error.detail.isNotEmpty ? error.detail : error.message}',
-                style: TextStyle(fontSize: 13, color: Graphite.textMuted),
-              ),
-            if (n.voices.isNotEmpty)
-              Segments<VoiceFilter>(
-                big: true,
-                values: [for (final f in VoiceFilter.values) (f, f.label)],
-                value: _filter,
-                onChanged: (f) => setState(() => _filter = f),
-              ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final voice in shown)
-                  VoiceRow(
-                    key: ValueKey('voice-${voice.id}'),
-                    print: VoicePrint.of('${voice.id}|${voice.name}'),
-                    title: voice.name,
-                    subtitle: voiceNote(voice),
-                    selected: !system && voice.id == n.voiceId,
-                    favorite: favorites.contains(voice.id),
-                    playing: preview.playing == voice.id,
-                    loading: preview.loading == voice.id,
-                    onTap: () => n.chooseVoice(voice),
-                    onListen: () => preview.toggle(voice),
-                    onFavorite: () => n.toggleFavorite(voice.id),
-                    onRemove: voice.removable && n.ownsVoices ? () => _remove(voice) : null,
-                  ),
-                if (shown.isEmpty && n.voices.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    child: Text(
-                      _filter == VoiceFilter.favorite
-                          ? 'Здесь будут голоса с сердечком.'
-                          : 'Здесь будут голоса, которые вы выбирали диктором.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 14, color: Graphite.textMuted),
-                    ),
-                  ),
-                if (_filter == VoiceFilter.all)
-                  VoiceRow(
-                    key: const ValueKey('voice-system'),
-                    print: VoicePrint.system,
-                    title: 'Системный голос',
-                    subtitle: 'Голос устройства, без сервера',
-                    selected: system,
-                    onTap: n.voices.isEmpty && !awaiting ? null : n.useSystemVoice,
-                  ),
-                if (_filter == VoiceFilter.all && n.ownsVoices) _CreateRow(onTap: _create),
-              ],
+        final wide = MediaQuery.sizeOf(context).width >= 900;
+        final narrator = [
+          if (n.voices.isNotEmpty)
+            () {
+              final voice = system
+                  ? null
+                  : n.voices.where((v) => v.id == n.voiceId).firstOrNull ?? n.voices.first;
+              return _NarratorCard(
+                voice: voice,
+                playing: voice != null && preview.playing == voice.id,
+                loading: voice != null && preview.loading == voice.id,
+                onListen: () => preview.toggle(voice!),
+              );
+            }(),
+          if (preview.error case final error?)
+            Text(
+              'Не прозвучал: ${error.detail.isNotEmpty ? error.detail : error.message}',
+              style: TextStyle(fontSize: 13, color: Graphite.textMuted),
             ),
+        ];
+        final list = [
+          if (n.voices.isNotEmpty)
+            Segments<VoiceFilter>(
+              big: true,
+              values: [for (final f in VoiceFilter.values) (f, f.label)],
+              value: _filter,
+              onChanged: (f) => setState(() => _filter = f),
+            ),
+          _VoiceRows(
+            children: [
+              for (final voice in shown)
+                VoiceRow(
+                  key: ValueKey('voice-${voice.id}'),
+                  print: VoicePrint.of('${voice.id}|${voice.name}'),
+                  title: voice.name,
+                  subtitle: voiceNote(voice),
+                  selected: !system && voice.id == n.voiceId,
+                  favorite: favorites.contains(voice.id),
+                  playing: preview.playing == voice.id,
+                  loading: preview.loading == voice.id,
+                  onTap: () => n.chooseVoice(voice),
+                  onListen: () => preview.toggle(voice),
+                  onFavorite: () => n.toggleFavorite(voice.id),
+                  onRemove: voice.removable && n.ownsVoices ? () => _remove(voice) : null,
+                ),
+              if (shown.isEmpty && n.voices.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: Text(
+                    _filter == VoiceFilter.favorite
+                        ? 'Здесь будут голоса с сердечком.'
+                        : 'Здесь будут голоса, которые вы выбирали диктором.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, color: Graphite.textMuted),
+                  ),
+                ),
+              if (_filter == VoiceFilter.all)
+                VoiceRow(
+                  key: const ValueKey('voice-system'),
+                  print: VoicePrint.system,
+                  title: 'Системный голос',
+                  subtitle: 'Голос устройства, без сервера',
+                  selected: system,
+                  onTap: n.voices.isEmpty && !awaiting ? null : n.useSystemVoice,
+                ),
+              if (_filter == VoiceFilter.all && n.ownsVoices) _CreateRow(onTap: _create),
+            ],
+          ),
+        ];
+        Widget column(List<Widget> children) =>
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 18, children: children);
+        if (!wide || narrator.isEmpty) return column([...narrator, ...list]);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 48,
+          children: [
+            SizedBox(width: 340, child: column(narrator)),
+            Expanded(child: column(list)),
           ],
         );
       },
     );
   }
+}
+
+/// Строки голосов: в широком окне в две колонки.
+class _VoiceRows extends StatelessWidget {
+  const _VoiceRows({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final columns = box.maxWidth >= 960 ? 2 : 1;
+      final width = (box.maxWidth - 32 * (columns - 1)) / columns;
+      return Wrap(
+        spacing: 32,
+        children: [for (final child in children) SizedBox(width: width - .01, child: child)],
+      );
+    },
+  );
 }
 
 /// Кто читает книги: его диск, имя и «Послушать».

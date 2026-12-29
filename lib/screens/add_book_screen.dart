@@ -102,48 +102,53 @@ class _AddBookScreenState extends State<AddBookScreen> {
     final page = TabPage(
       title: 'Добавить книгу',
       spacing: 20,
-      maxWidth: 520,
       children: [
         Text(
           'Lumen прочитает вслух любую вашу книгу.',
           style: TextStyle(fontSize: 16, height: 1.45, color: Graphite.textMuted),
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_added != null)
-              _AddedCard(
-                book: _added!,
-                onOpen: _openLibrary,
-                onMore: () => setState(() => _added = null),
-              )
-            else ...[
-              _DropZone(busy: _busy, dragging: _dragging, onTap: _pickFile),
-              const SizedBox(height: 12),
-              Text(
-                isDesktop
-                    ? 'EPUB, FB2, PDF или TXT. Файл можно перетащить в это окно.'
-                    : 'EPUB, FB2, PDF или TXT',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: Graphite.textMuted),
-              ),
+        PageColumns(
+          spacing: 14,
+          parts: [
+            [
+              if (_added != null)
+                _AddedCard(
+                  book: _added!,
+                  onOpen: _openLibrary,
+                  onMore: () => setState(() => _added = null),
+                )
+              else ...[
+                _DropZone(busy: _busy, dragging: _dragging, onTap: _pickFile),
+                Text(
+                  isDesktop
+                      ? 'EPUB, FB2, PDF или TXT. Файл можно перетащить в это окно.'
+                      : 'EPUB, FB2, PDF или TXT',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 14, color: Graphite.textMuted),
+                ),
+              ],
+              if (_error != null) _ErrorCard(text: _error!),
             ],
-            if (_error != null) ...[const SizedBox(height: 14), _ErrorCard(text: _error!)],
-            if (_added == null) ...[
-              const SizedBox(height: 8),
-              _WayRow(
-                icon: Icons24.paste,
-                title: 'Вставить текст',
-                text: 'Рассказ или статья из буфера',
-                onTap: _busy ? null : _pasteText,
-              ),
-              _WayRow(
-                icon: AppTab.catalog.iconPath,
-                title: 'Взять готовую в каталоге',
-                text: 'Уже озвучена, слушать можно сразу',
-                onTap: () => TabSwitcher.of(context)(AppTab.catalog),
-              ),
-            ],
+            if (_added == null)
+              [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _WayRow(
+                      icon: Icons24.paste,
+                      title: 'Вставить текст',
+                      text: 'Рассказ или статья из буфера',
+                      onTap: _busy ? null : _pasteText,
+                    ),
+                    _WayRow(
+                      icon: AppTab.catalog.iconPath,
+                      title: 'Взять готовую в каталоге',
+                      text: 'Уже озвучена, слушать можно сразу',
+                      onTap: () => TabSwitcher.of(context)(AppTab.catalog),
+                    ),
+                  ],
+                ),
+              ],
           ],
         ),
       ],

@@ -35,7 +35,6 @@ class _VoicesScreenState extends State<VoicesScreen> {
     final preview = _preview ??= VoicePreview(n);
     return TabPage(
       title: 'Голоса',
-      maxWidth: 640,
       children: [
         if (n.serverLink == null)
           // Голос Lumen подключается сам, ему нужен только интернет.

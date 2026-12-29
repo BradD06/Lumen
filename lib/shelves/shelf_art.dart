@@ -9,6 +9,7 @@ import '../library/book_cover.dart';
 import '../library/bookmark.dart';
 import '../library/book_look_art.dart';
 import '../library/widgets.dart';
+import '../screens/tab_page.dart' show pageSide;
 import '../theme/graphite.dart';
 import 'decor_art.dart';
 import 'figure.dart';
@@ -114,8 +115,7 @@ class ShelfArt extends StatelessWidget {
 
   /// Отступ полки от краёв окна (Брэд, 27.12.2026): телефон — 20, как у остального,
   /// широкое окно — 4 % ширины.
-  static double marginFor(BuildContext context) =>
-      math.max(20, MediaQuery.sizeOf(context).width * .04);
+  static double marginFor(BuildContext context) => pageSide(MediaQuery.sizeOf(context).width);
 
   double get _row => 150 * scale;
   double get _plank => 12 * scale;

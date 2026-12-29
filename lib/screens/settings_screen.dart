@@ -61,86 +61,95 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return TabPage(
       title: _ProfileHeader.untitled,
       showTitle: false,
-      maxWidth: 640,
       children: [
-        const _ProfileHeader(),
-        StreamBuilder<List<Book>>(
-          stream: _books,
-          builder: (context, snapshot) => Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: StatTile(value: '${snapshot.data?.length ?? 0}', label: 'книг'),
+        PageColumns(
+          parts: [
+            [
+              const _ProfileHeader(),
+              StreamBuilder<List<Book>>(
+                stream: _books,
+                builder: (context, snapshot) => Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(
+                      child: StatTile(value: '${snapshot.data?.length ?? 0}', label: 'книг'),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: StatTile(value: n.voiceName, label: 'голос диктора'),
+                    ),
+                  ],
+                ),
               ),
-              Expanded(
-                flex: 2,
-                child: StatTile(value: n.voiceName, label: 'голос диктора'),
-              ),
-            ],
-          ),
-        ),
-        GoalCard(store: _library!.store),
-        SettingsGroup(
-          rows: [
-            SettingsRow(
-              label: 'Календарь чтения',
-              value: 'дни и минуты',
-              onTap: () => showCalendar(context),
-            ),
-            SettingsRow(
-              label: 'Итоги',
-              value: 'месяц и год',
-              onTap: () => showRecap(context),
-              last: true,
-            ),
-          ],
-        ),
-        const _StyleGroup(),
-        // Сервер голоса только здесь, не во вкладке «Голоса» (Брэд, 21.12.2026).
-        if (account != null) AccountGroup(controller: account),
-        if (server) ServerCard(narration: n),
-        SettingsGroup(
-          title: 'Озвучка',
-          rows: [
-            SettingsRow(label: 'Голос диктора', value: n.voiceName, onTap: voices),
-            // Скорость по кругу, как кнопка скорости в плеере.
-            SettingsRow(
-              label: 'Скорость',
-              value: NarrationView.speedLabel(n.speed),
-              onTap: () {
-                const all = NarrationView.speeds;
-                final i = all.indexWhere((s) => s > n.speed + .001);
-                n.setSpeed(i < 0 ? all.first : all[i]);
-              },
-            ),
-            SettingsRow(
-              label: 'Музыка под голосом',
-              value: n.mix.musicOn ? n.track.title : 'выкл',
-              onTap: () => n.setMusic(!n.mix.musicOn),
-              last: server,
-            ),
-            if (!server)
-              SettingsRow(
-                label: 'Свой сервер голоса',
-                value: 'нет',
-                onTap: () => setState(() => _server = true),
-                last: true,
-              ),
-          ],
-        ),
-        if (sync != null)
-          SettingsGroup(
-            title: 'Устройства',
-            rows: [
-              SettingsRow(
-                label: 'Синхронизация',
-                value: syncSummary(sync),
-                onTap: () => showSyncSheet(context),
-                last: true,
+              GoalCard(store: _library!.store),
+              SettingsGroup(
+                rows: [
+                  SettingsRow(
+                    label: 'Календарь чтения',
+                    value: 'дни и минуты',
+                    onTap: () => showCalendar(context),
+                  ),
+                  SettingsRow(
+                    label: 'Итоги',
+                    value: 'месяц и год',
+                    onTap: () => showRecap(context),
+                    last: true,
+                  ),
+                ],
               ),
             ],
-          ),
-        const AboutGroup(),
+            [
+              const _StyleGroup(),
+              // Сервер голоса только здесь, не во вкладке «Голоса» (Брэд, 21.12.2026).
+              if (account != null) AccountGroup(controller: account),
+              if (server) ServerCard(narration: n),
+            ],
+            [
+              SettingsGroup(
+                title: 'Озвучка',
+                rows: [
+                  SettingsRow(label: 'Голос диктора', value: n.voiceName, onTap: voices),
+                  // Скорость по кругу, как кнопка скорости в плеере.
+                  SettingsRow(
+                    label: 'Скорость',
+                    value: NarrationView.speedLabel(n.speed),
+                    onTap: () {
+                      const all = NarrationView.speeds;
+                      final i = all.indexWhere((s) => s > n.speed + .001);
+                      n.setSpeed(i < 0 ? all.first : all[i]);
+                    },
+                  ),
+                  SettingsRow(
+                    label: 'Музыка под голосом',
+                    value: n.mix.musicOn ? n.track.title : 'выкл',
+                    onTap: () => n.setMusic(!n.mix.musicOn),
+                    last: server,
+                  ),
+                  if (!server)
+                    SettingsRow(
+                      label: 'Свой сервер голоса',
+                      value: 'нет',
+                      onTap: () => setState(() => _server = true),
+                      last: true,
+                    ),
+                ],
+              ),
+              if (sync != null)
+                SettingsGroup(
+                  title: 'Устройства',
+                  rows: [
+                    SettingsRow(
+                      label: 'Синхронизация',
+                      value: syncSummary(sync),
+                      onTap: () => showSyncSheet(context),
+                      last: true,
+                    ),
+                  ],
+                ),
+              const AboutGroup(),
+            ],
+          ],
+        ),
       ],
     );
   }

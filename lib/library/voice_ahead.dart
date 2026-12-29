@@ -196,128 +196,121 @@ class _VoiceAheadScreenState extends State<VoiceAheadScreen> {
     ];
     return Scaffold(
       backgroundColor: Graphite.background,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: Column(
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  media.padding.top + TabPage.windowBar + 12,
-                  20,
-                  12,
-                ),
-                child: Row(
-                  spacing: 10,
-                  children: [
-                    GlassIconButton(
-                      icon: Icons24.back,
-                      label: 'Назад',
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                    Expanded(
-                      child: Text(
-                        'Озвучить заранее',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: Graphite.textMuted,
-                        ),
+      body: Padding(
+        padding: EdgeInsets.symmetric(horizontal: pageSide(media.size.width) - 20),
+        child: Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, media.padding.top + TabPage.windowBar + 12, 20, 12),
+              child: Row(
+                spacing: 10,
+                children: [
+                  GlassIconButton(
+                    icon: Icons24.back,
+                    label: 'Назад',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  Expanded(
+                    child: Text(
+                      'Озвучить заранее',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: Graphite.textMuted,
                       ),
                     ),
-                    const SizedBox(width: 44),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 44),
+                ],
               ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                  children: [
-                    _Head(book: widget.book),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                children: [
+                  _Head(book: widget.book),
+                  const SizedBox(height: 18),
+                  if (open.isNotEmpty) ...[
+                    _Open(jobs: open, voicing: n.voicing),
                     const SizedBox(height: 18),
-                    if (open.isNotEmpty) ...[
-                      _Open(jobs: open, voicing: n.voicing),
-                      const SizedBox(height: 18),
-                    ],
-                    if (CloudVoiceCard.shows(n.cloudVoice, widget.book.id, unsaved)) ...[
-                      CloudVoiceCard(narration: n, book: widget.book, unsaved: unsaved),
-                      const SizedBox(height: 18),
-                    ],
-                    SettingsGroup(
-                      rows: [
-                        SettingsRow(
-                          label: 'Голос',
-                          value: n.voiceName,
-                          last: true,
-                          onTap: () => showVoicePicker(context, n),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(problem ?? _about(n, chosen), style: _muted),
-                    const SizedBox(height: 18),
-                    if (rows == null)
-                      const Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (rows.isEmpty)
-                      Text(
-                        problem == null ? 'Голос Lumen не читает на языке этой книги.' : '',
-                        style: _muted,
-                      )
-                    else ...[
-                      _ChaptersTitle(
-                        all: rows.where(_free).every((r) => _picked.contains(r.index)),
-                        onTap: rows.any(_free) ? _all : null,
-                      ),
-                      const SizedBox(height: 8),
-                      SettingsGroup(
-                        rows: [
-                          for (final (i, row) in rows.indexed)
-                            _ChapterRow(
-                              title: row.title,
-                              note: _ready(row)
-                                  ? 'на устройстве'
-                                  : _going.contains(row.index)
-                                  ? 'озвучивается'
-                                  : _inCloud(row)
-                                  ? 'в облаке'
-                                  : _length(row.seconds),
-                              ready: _ready(row),
-                              picked: _picked.contains(row.index),
-                              last: i == rows.length - 1,
-                              onTap: _free(row)
-                                  ? () => _toggle(row.index)
-                                  : _inCloud(row)
-                                  ? () => n.downloadVoiced(widget.book.id, chapter: row.index)
-                                  : null,
-                            ),
-                        ],
-                      ),
-                    ],
                   ],
-                ),
-              ),
-              if (rows != null && rows.any(_free))
-                Padding(
-                  padding: EdgeInsets.fromLTRB(20, 10, 20, media.padding.bottom + 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 10,
-                    children: [
-                      Text(_summary(chosen), textAlign: TextAlign.center, style: _muted),
-                      AccentButton(
-                        label: 'Озвучить',
-                        onPressed: chosen.isEmpty || problem != null ? null : _start,
+                  if (CloudVoiceCard.shows(n.cloudVoice, widget.book.id, unsaved)) ...[
+                    CloudVoiceCard(narration: n, book: widget.book, unsaved: unsaved),
+                    const SizedBox(height: 18),
+                  ],
+                  SettingsGroup(
+                    rows: [
+                      SettingsRow(
+                        label: 'Голос',
+                        value: n.voiceName,
+                        last: true,
+                        onTap: () => showVoicePicker(context, n),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  Text(problem ?? _about(n, chosen), style: _muted),
+                  const SizedBox(height: 18),
+                  if (rows == null)
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (rows.isEmpty)
+                    Text(
+                      problem == null ? 'Голос Lumen не читает на языке этой книги.' : '',
+                      style: _muted,
+                    )
+                  else ...[
+                    _ChaptersTitle(
+                      all: rows.where(_free).every((r) => _picked.contains(r.index)),
+                      onTap: rows.any(_free) ? _all : null,
+                    ),
+                    const SizedBox(height: 8),
+                    SettingsGroup(
+                      rows: [
+                        for (final (i, row) in rows.indexed)
+                          _ChapterRow(
+                            title: row.title,
+                            note: _ready(row)
+                                ? 'на устройстве'
+                                : _going.contains(row.index)
+                                ? 'озвучивается'
+                                : _inCloud(row)
+                                ? 'в облаке'
+                                : _length(row.seconds),
+                            ready: _ready(row),
+                            picked: _picked.contains(row.index),
+                            last: i == rows.length - 1,
+                            onTap: _free(row)
+                                ? () => _toggle(row.index)
+                                : _inCloud(row)
+                                ? () => n.downloadVoiced(widget.book.id, chapter: row.index)
+                                : null,
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (rows != null && rows.any(_free))
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, 10, 20, media.padding.bottom + 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 10,
+                  children: [
+                    Text(_summary(chosen), textAlign: TextAlign.center, style: _muted),
+                    AccentButton(
+                      label: 'Озвучить',
+                      onPressed: chosen.isEmpty || problem != null ? null : _start,
+                    ),
+                  ],
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

@@ -127,25 +127,23 @@ class _BookStatsScreenState extends State<BookStatsScreen> {
                     Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: header),
                     const SizedBox(height: 18),
                     Expanded(
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1000),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 32,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(left: 20),
-                                child: SizedBox(
-                                  width: 240,
-                                  child: _Head(book: widget.book, big: true),
-                                ),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: pageSide(c.maxWidth) - 20),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 32,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(left: 20),
+                              child: SizedBox(
+                                width: 240,
+                                child: _Head(book: widget.book, big: true),
                               ),
-                              Expanded(
-                                child: ListView(padding: pad.copyWith(left: 0), children: [body]),
-                              ),
-                            ],
-                          ),
+                            ),
+                            Expanded(
+                              child: ListView(padding: pad.copyWith(left: 0), children: [body]),
+                            ),
+                          ],
                         ),
                       ),
                     ),
