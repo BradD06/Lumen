@@ -115,8 +115,8 @@ class _RecapScreenState extends State<RecapScreen> {
       mainAxisSize: MainAxisSize.min,
       spacing: 8,
       children: [
-        _Arrow(icon: Icons24.back, label: 'Раньше', onPressed: _go(-1)),
-        _Arrow(icon: Icons24.forward, label: 'Позже', onPressed: _go(1)),
+        StepArrow(icon: Icons24.back, label: 'Раньше', onPressed: _go(-1)),
+        StepArrow(icon: Icons24.forward, label: 'Позже', onPressed: _go(1)),
       ],
     );
     final title = Text(
@@ -255,8 +255,9 @@ extension _Around<T> on List<T> {
   T? elementAtOrNullSafe(int i) => i < 0 || i >= length ? null : this[i];
 }
 
-class _Arrow extends StatelessWidget {
-  const _Arrow({required this.icon, required this.label, this.onPressed});
+/// Стрелка к соседнему месяцу или году; дальше пусто — бледная.
+class StepArrow extends StatelessWidget {
+  const StepArrow({super.key, required this.icon, required this.label, this.onPressed});
 
   final String icon;
   final String label;

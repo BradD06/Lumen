@@ -174,6 +174,21 @@ final class RecapSource {
     );
   }
 
+  /// Книги одного дня: с которой провели больше времени, та первая; меньше минуты — не в счёт.
+  List<(String id, BookDay time)> booksOn(DateTime day) {
+    final key = ReadingDays.key(day);
+    return [
+      for (final MapEntry(key: id, value: times) in books.entries)
+        if (times[key] case final time? when time.total >= ReadingDays.minimum) (id, time),
+    ]..sort((a, b) => b.$2.total.compareTo(a.$2.total));
+  }
+
+  /// Книги, у которых «Дочитано» — этот день.
+  List<String> finishedOn(DateTime day) => [
+    for (final MapEntry(key: id, value: date) in finished.entries)
+      if (date.day != null && date.asDate == DateTime(day.year, day.month, day.day)) id,
+  ];
+
   /// Первый день, с которого считаются минуты; `null` — минут ещё нет.
   DateTime? get since {
     final keys = [

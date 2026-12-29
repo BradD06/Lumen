@@ -963,6 +963,22 @@ final class ReadingDays {
   /// Сколько всего дней читали (открывает предметы для полок).
   int get total => seconds.values.where((s) => s >= minimum).length;
 
+  /// Самая длинная серия дней подряд за всё время.
+  int get longestStreak {
+    final days = [
+      for (final MapEntry(:key, :value) in seconds.entries)
+        if (value >= minimum) DateTime.parse(key),
+    ]..sort();
+    var best = 0, run = 0;
+    DateTime? next;
+    for (final d in days) {
+      run = d == next ? run + 1 : 1;
+      if (run > best) best = run;
+      next = DateTime(d.year, d.month, d.day + 1);
+    }
+    return best;
+  }
+
   /// Дней подряд до сегодня; сегодня ещё не читали — серия не прервана, считаем со вчера.
   int streak(DateTime today) {
     var day = DateTime(today.year, today.month, today.day);
