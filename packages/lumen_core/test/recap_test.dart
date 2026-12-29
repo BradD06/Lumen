@@ -62,4 +62,18 @@ void main() {
     expect(source.month(2027, 2).streakFrom, isNull);
     expect(source.year(2025).bestMonth, isNull);
   });
+
+  test('День: книги по времени и дочитанные в этот день', () {
+    final day = source.booksOn(DateTime(2026, 12, 30));
+    expect([for (final (id, time) in day) (id, time.total)], [('a', 2400), ('b', 1200)]);
+    expect(source.booksOn(DateTime(2026, 12, 14)), isEmpty);
+    expect(source.finishedOn(DateTime(2026, 12, 31)), ['a']);
+    // У «c» известен только месяц.
+    expect(source.finishedOn(DateTime(2026, 3)), isEmpty);
+  });
+
+  test('Рекорд дней подряд идёт через границу месяца и года', () {
+    expect(source.days.longestStreak, 3);
+    expect(ReadingDays.empty.longestStreak, 0);
+  });
 }

@@ -10,6 +10,7 @@ import '../profile/avatar.dart';
 import '../profile/avatar_sheet.dart';
 import '../reader/narration_controls.dart' show NarrationView;
 import '../reading/reader_controls.dart' show Segments;
+import '../recap/calendar_screen.dart';
 import '../recap/recap_screen.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
@@ -81,6 +82,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         GoalCard(store: _library!.store),
         SettingsGroup(
           rows: [
+            SettingsRow(
+              label: 'Календарь чтения',
+              value: 'дни и минуты',
+              onTap: () => showCalendar(context),
+            ),
             SettingsRow(
               label: 'Итоги',
               value: 'месяц и год',
