@@ -13,6 +13,7 @@ import '../screens/tab_page.dart' show pageSide;
 import '../theme/graphite.dart';
 import 'decor_art.dart';
 import 'figure.dart';
+import 'gap_art.dart';
 import 'hang_art.dart';
 import 'plank_art.dart';
 import 'plaque_art.dart';
@@ -47,9 +48,13 @@ class ShelfArt extends StatelessWidget {
     this.onRemove,
     this.onTurn,
     this.onMove,
-    this.onDropDecor,
+    this.onDropItem,
     this.onGroup,
     this.onFigure,
+    this.onGap,
+    this.selectedGap,
+    this.onGapMove,
+    this.onGapDrop,
     this.lifted,
     this.onHang,
     this.selectedHang,
@@ -76,14 +81,21 @@ class ShelfArt extends StatelessWidget {
   /// Переставить вещи `what` (одну или весь цикл) перед вещью `to` (`to` = длина — в конец).
   final void Function(Set<int> what, int to)? onMove;
 
-  /// Предмет из шторки бросили перед вещью `at`.
-  final void Function(Decor decor, int at)? onDropDecor;
+  /// Новую вещь из шторки бросили перед вещью `at`.
+  final void Function(ShelfItem item, int at)? onDropItem;
 
   /// Нажали на табличку группы.
   final ValueChanged<ShelfGroup>? onGroup;
 
   /// Нажали на свою фигурку (в [editing]): размер, другая картинка.
   final ValueChanged<int>? onFigure;
+
+  /// Нажали на пустое место (в [editing]). У выбранного, [selectedGap], ручка на правом
+  /// краю: [onGapMove] — ширина, пока палец едет, [onGapDrop] — отпустили.
+  final ValueChanged<int>? onGap;
+  final int? selectedGap;
+  final ValueChanged<double>? onGapMove;
+  final ValueChanged<double>? onGapDrop;
 
   /// Книга, которая сейчас снята с полки (открыта её сцена).
   final String? lifted;
@@ -117,6 +129,16 @@ class ShelfArt extends StatelessWidget {
   /// широкое окно — 4 % ширины.
   static double marginFor(BuildContext context) => pageSide(MediaQuery.sizeOf(context).width);
 
+  /// Самое широкое пустое место в этом окне: во всю доску (в высотах ряда).
+  static double gapLimit(BuildContext context) {
+    final scale = sizeFor(context);
+    return (MediaQuery.sizeOf(context).width - 2 * marginFor(context) - 28 * scale - _frameWidth) /
+        (150 * scale);
+  }
+
+  /// Рамка «Украсить» по бокам вещи.
+  static const _frameWidth = 9.0;
+
   double get _row => 150 * scale;
   double get _plank => 12 * scale;
 
@@ -147,6 +169,7 @@ class ShelfArt extends StatelessWidget {
       return decorArt(item.decor!).$1 * scale * _decorScale + 2 * _decorAir;
     }
     if (item.figure case final f?) return f.widthFor(_row * f.height);
+    if (item.gap case final g?) return g * _row;
     final bookId = item.bookId!;
     if (item.front) {
       return _row * frontHeight(looks?.of(bookId) ?? BookLook.none) / 1.5 + 2 * _frontAir;
@@ -155,7 +178,8 @@ class ShelfArt extends StatelessWidget {
   }
 
   /// Ширина вещи в ряду, как её раскладывает [Row] (в украшении — с рамкой).
-  double _slotOf(ShelfThing t, BookLooks? looks) => _widthOf(t, looks) + (editing ? 9 : 0);
+  double _slotOf(ShelfThing t, BookLooks? looks) =>
+      _widthOf(t, looks) + (editing ? _frameWidth : 0);
 
   /// Таблички одной полки одинаковой высоты: общий размер — средний по группам.
   ShelfGroup _even(ShelfGroup g) => shelf.groups.isEmpty
@@ -216,12 +240,23 @@ class ShelfArt extends StatelessWidget {
       units.fold(0.0, (sum, u) => sum + _unitWidth(u, looks)) +
       _gap * math.max(0, units.length - 1);
 
+  /// Пустое место с широкого экрана на узком — не шире доски.
+  ShelfThing _fit(ShelfThing t, double inner) {
+    final widest = (inner - (editing ? _frameWidth : 0)) / _row;
+    return (t.item.gap ?? 0) > widest
+        ? ShelfThing(
+            index: t.index,
+            item: ShelfItem.gap(widest, group: t.item.group),
+          )
+        : t;
+  }
+
   List<List<ShelfThing>> _rows(double width, BookLooks? looks) {
     final inner = width - 28 * scale;
     final rows = <List<ShelfThing>>[];
     var row = <ShelfThing>[];
     var used = 0.0;
-    for (final unit in _units(things, looks)) {
+    for (final unit in _units([for (final t in things) _fit(t, inner)], looks)) {
       final w = _unitWidth(unit, looks) + _gap;
       if (row.isNotEmpty && used + w > inner) {
         rows.add(row);
@@ -236,7 +271,7 @@ class ShelfArt extends StatelessWidget {
   }
 
   /// Места, куда можно поставить вещь, по рядам: [tops] — верх книг каждого ряда. Внутрь
-  /// цикла поставить нельзя: его книги всегда рядом.
+  /// цикла встают только предметы и пустые места, не чужие книги.
   List<List<ShelfSlot>> _slotsOf(
     List<List<ShelfThing>> rows,
     List<_RowLayout> layouts,
@@ -251,13 +286,17 @@ class ShelfArt extends StatelessWidget {
     for (final (i, row) in rows.indexed) {
       final top = tops[i];
       final slots = <ShelfSlot>[];
-      void standing(int at, double x) => slots.add(
-        ShelfSlot(at: at, mark: Rect.fromLTWH(x - thick / 2, top + _row * .06, thick, _row * .92)),
+      void standing(int at, double x, {required bool inside}) => slots.add(
+        ShelfSlot(
+          at: at,
+          inside: inside,
+          mark: Rect.fromLTWH(x - thick / 2, top + _row * .06, thick, _row * .92),
+        ),
       );
       var x = layouts[i].left;
       for (final unit in _units(row, looks)) {
         final width = _unitWidth(unit, looks);
-        if (split(before, unit.first)) standing(unit.first.index, x - _gap / 2);
+        standing(unit.first.index, x - _gap / 2, inside: !split(before, unit.first));
         if (unit.first.item.lying && unit.first.item.group == null) {
           final high = unit.fold(0.0, (sum, t) => sum + _thickOf(t, looks));
           final length = width - _frontAir - _stackAir;
@@ -278,9 +317,11 @@ class ShelfArt extends StatelessWidget {
         x += width + _gap;
       }
       final next = i + 1 < rows.length ? rows[i + 1].firstOrNull : null;
-      if (split(before, next)) {
-        standing(row.isEmpty ? shelf.items.length : row.last.index + 1, x - _gap / 2);
-      }
+      standing(
+        row.isEmpty ? shelf.items.length : row.last.index + 1,
+        x - _gap / 2,
+        inside: !split(before, next),
+      );
       out.add(slots);
     }
     return out;
@@ -372,6 +413,8 @@ class ShelfArt extends StatelessWidget {
               _hang(hang, rect, inner, (m) => _moved(hang, rect, m, planks, inner)),
           for (final (hang, rect) in placed)
             if (hang.id == selectedHang && _canDrag) ..._handles(hang, rect, inner),
+          for (final (i, l) in layouts.indexed)
+            ?_gapHandle(rows[i], l, rowTops[i] + l.top, width, looks),
           // Таблички поверх сосулек, гирлянд и снега: их всегда должно быть видно
           // (Брэд, 16.12.2026).
           for (final (i, l) in layouts.indexed) ..._plaquesOf(l, width, rowTops[i], looks),
@@ -383,7 +426,7 @@ class ShelfArt extends StatelessWidget {
           for (final (i, l) in layouts.indexed) rowTops[i] + l.top,
         ], looks),
         onDrop: (drag, at) =>
-            drag.decor != null ? onDropDecor?.call(drag.decor!, at) : onMove!(drag.what, at),
+            drag.item != null ? onDropItem?.call(drag.item!, at) : onMove!(drag.what, at),
         child: art,
       );
     },
@@ -420,7 +463,7 @@ class ShelfArt extends StatelessWidget {
         onIncrease: _canDrag ? () => onHangDrop!(step(.05)) : null,
         onDecrease: _canDrag ? () => onHangDrop!(step(-.05)) : null,
         child: _canDrag
-            ? HangGrip(
+            ? HangGrip<ShelfHang>(
                 key: ValueKey('hang-${hang.id}'),
                 free: selected,
                 begin: () => moved,
@@ -472,7 +515,7 @@ class ShelfArt extends StatelessWidget {
       child: Semantics(
         container: true,
         label: label,
-        child: HangGrip(
+        child: HangGrip<ShelfHang>(
           key: ValueKey('handle-${hang.id}-$label'),
           free: true,
           begin: () => moved,
@@ -501,6 +544,51 @@ class ShelfArt extends StatelessWidget {
         return hang.copyWith(length: ((length * thread + m.dy) / thread).clamp(.05, 1.0));
       }),
     ];
+  }
+
+  /// Ручка на правом краю выбранного пустого места, если оно в ряду [row]. Растянуть можно до
+  /// края доски, чтобы место не уехало из-под пальца на следующую.
+  Widget? _gapHandle(
+    List<ShelfThing> row,
+    _RowLayout layout,
+    double top,
+    double rowWidth,
+    BookLooks? looks,
+  ) {
+    if (!editing || selectedGap == null || onGapMove == null || onGapDrop == null) return null;
+    var x = layout.left;
+    for (final unit in _units(row, looks)) {
+      final width = _unitWidth(unit, looks);
+      final t = unit.first;
+      if (t.index != selectedGap || t.item.gap == null) {
+        x += width + _gap;
+        continue;
+      }
+      final start = _widthOf(t, looks);
+      final least = ShelfItem.gapMin * _row;
+      final most = math.max(start, rowWidth - 14 * scale - x - _frameWidth);
+      return Positioned(
+        // Ручка та же, даже если место переехало на другую доску: палец её не теряет.
+        key: const ValueKey('gap-handle'),
+        left: x + width - 18,
+        top: top + _row * .5 - 18,
+        width: 36,
+        height: 36,
+        child: Semantics(
+          container: true,
+          label: 'Ширина пустого места',
+          child: HangGrip<double>(
+            free: true,
+            begin: () =>
+                (m) => (start + m.dx).clamp(least, math.max(least, most)) / _row,
+            onMove: onGapMove!,
+            onDrop: onGapDrop!,
+            child: const Center(child: _HandleDot()),
+          ),
+        ),
+      );
+    }
+    return null;
   }
 
   /// Куски ряда: подряд стоящие вещи одной группы (или без группы).
@@ -538,11 +626,15 @@ class ShelfArt extends StatelessWidget {
     final left = full ? math.max(edge, (rowWidth - used) / 2) : edge;
     var x = left;
     for (final (group, units) in runs) {
-      final width = _unitsWidth(units, looks);
-      if (group != null && group.place != PlaquePlace.none && plaqued.add(group.id)) {
-        plaques.add((x, width, group, units.first.first.index));
+      // Табличка — под книгами: предмет или пустое место с края доски её не сдвигает.
+      final from = units.indexWhere((u) => u.first.item.isBook);
+      if (from >= 0 && group != null && group.place != PlaquePlace.none && plaqued.add(group.id)) {
+        final to = units.lastIndexWhere((u) => u.first.item.isBook) + 1;
+        final before = from == 0 ? 0.0 : _unitsWidth(units.sublist(0, from), looks) + _gap;
+        final books = units.sublist(from, to);
+        plaques.add((x + before, _unitsWidth(books, looks), group, books.first.first.index));
       }
-      x += width + _gap;
+      x += _unitsWidth(units, looks) + _gap;
     }
     double room(PlaquePlace place) => plaques
         .where((p) => p.$3.place == place)
@@ -799,6 +891,11 @@ class ShelfArt extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: _decorAir),
       child: DecorPicture(decor: decor, scale: scale * _decorScale, standing: true),
     ),
+    // Прозрачное, но его можно взять пальцем.
+    ShelfItem(gap: final double g) => ColoredBox(
+      color: const Color(0x00000000),
+      child: SizedBox(width: g * _row, height: _row * gapHeight),
+    ),
     ShelfItem(figure: final Figure f) => FigureArt(figure: f, height: _row * f.height),
     ShelfItem(front: true) when t.book != null => Padding(
       padding: EdgeInsets.symmetric(horizontal: _frontAir),
@@ -814,11 +911,11 @@ class ShelfArt extends StatelessWidget {
   };
 
   /// Вещь можно взять долгим нажатием; книга цикла берёт с собой весь цикл, его книги всегда
-  /// стоят рядом по номерам (Брэд, 28.12.2026).
+  /// стоят рядом по номерам (Брэд, 28.12.2026). Предмет внутри цикла едет один.
   Widget _grab(BuildContext context, ShelfThing t, Widget child) {
     if (onMove == null) return child;
     final looks = BookLooksScope.maybeOf(context);
-    final group = t.item.group;
+    final group = t.item.isBook ? t.item.group : null;
     return ShelfGrab(
       what: group == null ? {t.index} : _together(group),
       size: group != null
@@ -826,8 +923,13 @@ class ShelfArt extends StatelessWidget {
           : t.item.lying
           ? Size(_lengthOf(t, looks), _thickOf(t, looks))
           : Size(_widthOf(t, looks), _heightOf(t, looks)),
-      picture: (context) => group == null ? _art(context, t) : _groupPicture(context, group, looks),
+      picture: (context) => t.item.gap != null
+          ? GapFrame(width: _widthOf(t, looks), height: _heightOf(t, looks))
+          : group == null
+          ? _art(context, t)
+          : _groupPicture(context, group, looks),
       lying: group == null && t.item.lying,
+      loose: !t.item.isBook,
       delay: _hold,
       child: child,
     );
@@ -836,6 +938,7 @@ class ShelfArt extends StatelessWidget {
   double _heightOf(ShelfThing t, BookLooks? looks) => switch (t.item) {
     ShelfItem(decor: final Decor d) => decorArt(d).$2 * scale * _decorScale,
     ShelfItem(figure: final Figure f) => _row * f.height,
+    ShelfItem(gap: final double _) => _row * gapHeight,
     ShelfItem(front: true, bookId: final String id) =>
       _row * frontHeight(looks?.of(id) ?? BookLook.none),
     ShelfItem(bookId: final String id) => _row * spineOf(id, looks?.of(id) ?? BookLook.none).$2,
@@ -868,6 +971,28 @@ class ShelfArt extends StatelessWidget {
                 duration: const Duration(milliseconds: 120),
                 child: art,
               ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (t.item.gap != null) {
+      // Без крестика: на узком месте он закрыл бы его целиком. Убирают в настройке.
+      final looks = BookLooksScope.maybeOf(context);
+      return _grab(
+        context,
+        t,
+        Semantics(
+          container: true,
+          button: true,
+          label: 'Пустое место: настроить',
+          excludeSemantics: true,
+          child: GestureDetector(
+            onTap: onGap == null ? null : () => onGap!(t.index),
+            child: GapFrame(
+              width: _slotOf(t, looks),
+              height: _heightOf(t, looks),
+              selected: t.index == selectedGap,
             ),
           ),
         ),
@@ -961,10 +1086,10 @@ class _HandleDot extends StatelessWidget {
   );
 }
 
-/// Тащить украшение пальцем. [free] — выбранное: едет сразу в любую сторону (страница
+/// Тащить пальцем украшение (или край пустого места): [T] — то, что меняют. [free] — выбранное: едет сразу в любую сторону (страница
 /// под ним не прокручивается, можно перетащить на другую доску); невыбранное едет
 /// только вдоль полки, а вверх-вниз палец прокручивает страницу.
-class HangGrip extends StatefulWidget {
+class HangGrip<T extends Object> extends StatefulWidget {
   const HangGrip({
     super.key,
     required this.free,
@@ -978,20 +1103,20 @@ class HangGrip extends StatefulWidget {
   final bool free;
 
   /// В начале касания: как сдвиг пальца превращается в украшение.
-  final ShelfHang Function(Offset moved) Function() begin;
-  final ValueChanged<ShelfHang> onMove;
-  final ValueChanged<ShelfHang> onDrop;
+  final T Function(Offset moved) Function() begin;
+  final ValueChanged<T> onMove;
+  final ValueChanged<T> onDrop;
   final VoidCallback? onTap;
   final Widget child;
 
   @override
-  State<HangGrip> createState() => _HangGripState();
+  State<HangGrip<T>> createState() => _HangGripState<T>();
 }
 
-class _HangGripState extends State<HangGrip> {
-  ShelfHang Function(Offset)? _moved;
+class _HangGripState<T extends Object> extends State<HangGrip<T>> {
+  T Function(Offset)? _moved;
   var _offset = Offset.zero;
-  ShelfHang? _last;
+  T? _last;
 
   void _start() {
     _moved = widget.begin();
@@ -1052,7 +1177,7 @@ class _HangGripState extends State<HangGrip> {
 final class _GripDrag implements Drag {
   _GripDrag(this._grip);
 
-  final _HangGripState _grip;
+  final _HangGripState<Object> _grip;
 
   @override
   void update(DragUpdateDetails details) => _grip._move(details.delta);

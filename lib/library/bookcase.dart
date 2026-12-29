@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,11 +57,8 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
   }
 
   /// Книгу или цикл переставили зажатием, без «Украсить» (Брэд, 28.12.2026).
-  void _move(ShelvesData data, Set<int> what, int to) {
-    final moved = data.moved(data.shelf, what, to);
-    if (listEquals(moved.items, data.shelf.items)) return;
-    LibraryScope.of(context).store.saveShelf(moved.withoutGroups());
-  }
+  void _move(ShelvesData data, Set<int> what, int to) =>
+      data.move(LibraryScope.of(context).store, data.shelf, what, to);
 
   /// Табличка цикла: название, номера и книги всего цикла (Брэд, 29.12.2026).
   void _cycle(ShelfGroup group) => showGroupSheet(context, BookGroupKind.series, name: group.name);

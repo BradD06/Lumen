@@ -306,6 +306,7 @@ void main() {
         items: [
           const ShelfItem.book('b1', group: 'g'),
           const ShelfItem.decor(Decor.lamp, group: 'g'),
+          const ShelfItem.gap(1.25),
           ShelfItem.figure(Figure(picture: pic, aspect: .6, size: .8)),
           ShelfItem.figure(
             Figure(
@@ -330,6 +331,7 @@ void main() {
     expect(shelf.items, [
       const ShelfItem.book('b1', group: 'g'),
       const ShelfItem.decor(Decor.lamp, group: 'g'),
+      const ShelfItem.gap(1.25),
       ShelfItem.figure(Figure(picture: pic, aspect: .6, size: .8)),
       ShelfItem.figure(
         Figure(

@@ -99,6 +99,62 @@ void main() {
     ]);
   });
 
+  testWidgets('мир: найти поиском, открыть из библиотеки, создать', (tester) async {
+    final store = await library(tester);
+    await store.saveWorld(
+      const BookWorld(
+        id: 'w',
+        title: 'Арракис',
+        parts: [WorldPart.book('b3'), WorldPart.series('Дюна')],
+      ),
+    );
+    await tester.pumpWidget(LumenApp(store: store));
+    await openBooks(tester);
+    // Кнопка мира под видами библиотеки; книги — по списку мира.
+    await tester.tap(find.text('Арракис · 3'));
+    await tester.pumpAndSettle();
+    double left(String label) => tester.getTopLeft(find.bySemanticsLabel(label)).dx;
+    expect(left('Вечер, Чехов'), lessThan(left('Пески, Герберт')));
+    await tester.tap(find.byTooltip('Изменить мир'));
+    await tester.pumpAndSettle();
+    await tester.enterText(titleField, 'Мир песков');
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+    expect(find.text('Мир песков'), findsOneWidget);
+    await tester.tap(find.text('‹ Библиотека'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Поиск'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'песков');
+    await tester.pumpAndSettle();
+    expect(find.text('Мир песков · 3'), findsOneWidget);
+    expect(find.bySemanticsLabel('Вечер, Чехов'), findsOneWidget);
+    await tester.tap(find.text('‹ Библиотека'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Миры'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Миры'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Новый мир'));
+    await tester.pumpAndSettle();
+    await tester.enterText(titleField, 'Другой');
+    await tester.tap(find.text('Добавить цикл или книгу'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Вечер').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Изменить мир'), findsOneWidget);
+    expect((await store.watchWorlds().first).last.parts, const [WorldPart.book('b3')]);
+  });
+
   testWidgets('подборка: создать, открыть с библиотеки, удалить', (tester) async {
     final store = await library(tester);
     await tester.pumpWidget(LumenApp(store: store));

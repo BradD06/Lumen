@@ -301,4 +301,17 @@ void main() {
     expect(shelf.movedAll({1, 3}, 2).bookIds, ['a', 'b', 'd', 'c', 'e']);
     expect(shelf.movedAll({2}, 2).bookIds, shelf.bookIds);
   });
+
+  test('пустое место: ширину меняют, уже книги не сделать', () {
+    const shelf = Shelf(
+      id: 's',
+      name: 'Полка',
+      items: [ShelfItem.book('a'), ShelfItem.gap(.4), ShelfItem.book('b')],
+    );
+    expect(shelf.withGap(1, 2).items[1], const ShelfItem.gap(2));
+    expect(shelf.withGap(1, 0).items[1].gap, ShelfItem.gapMin);
+    expect(shelf.withGap(0, 2).items, shelf.items);
+    expect(shelf.withGap(3, 2).items, shelf.items);
+    expect(shelf.items[1].inGroup('g').inGroup(null), shelf.items[1]);
+  });
 }

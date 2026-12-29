@@ -186,6 +186,8 @@ final class SqliteBookStore implements BookStore {
     '''),
     // v12: книга лежит на боку.
     (db) => db.execute('ALTER TABLE shelf_item ADD COLUMN lying INTEGER NOT NULL DEFAULT 0'),
+    // v13: пустое место на полке, ширина в высотах ряда.
+    (db) => db.execute('ALTER TABLE shelf_item ADD COLUMN gap REAL'),
   ];
 
   static void _migrate(Database db) {
@@ -535,7 +537,7 @@ final class SqliteBookStore implements BookStore {
   List<Shelf> _shelves() {
     final items = <String, List<ShelfItem>>{};
     for (final row in _db.select(
-      'SELECT shelf_id, book_id, decor, front, lying, group_id, figure FROM shelf_item '
+      'SELECT shelf_id, book_id, decor, front, lying, group_id, figure, gap FROM shelf_item '
       'ORDER BY shelf_id, idx',
     )) {
       final book = row['book_id'] as String?;
@@ -548,6 +550,8 @@ final class SqliteBookStore implements BookStore {
           ? ShelfItem.book(book, front: row['front'] == 1, lying: row['lying'] == 1, group: group)
           : figure != null
           ? ShelfItem.figure(figure, group: group)
+          : row['gap'] is num
+          ? ShelfItem.gap((row['gap'] as num).toDouble(), group: group)
           : (decor == null ? null : ShelfItem.decor(decor, group: group));
       if (item != null) (items[row['shelf_id'] as String] ??= []).add(item);
     }
@@ -613,8 +617,8 @@ final class SqliteBookStore implements BookStore {
       );
       _db.execute('DELETE FROM shelf_item WHERE shelf_id = ?', [shelf.id]);
       final insert = _db.prepare(
-        'INSERT INTO shelf_item (shelf_id, idx, book_id, decor, front, lying, group_id, figure) '
-        'SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM book WHERE id = ?)',
+        'INSERT INTO shelf_item (shelf_id, idx, book_id, decor, front, lying, group_id, figure, '
+        'gap) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM book WHERE id = ?)',
       );
       try {
         for (final (i, item) in shelf.items.indexed) {
@@ -627,6 +631,7 @@ final class SqliteBookStore implements BookStore {
             item.lying ? 1 : 0,
             item.group,
             item.figure == null ? null : jsonEncode(item.figure!.toJson()),
+            item.gap,
             item.bookId,
             item.bookId,
           ]);

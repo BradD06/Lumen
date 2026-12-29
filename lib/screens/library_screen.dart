@@ -45,15 +45,16 @@ final librarySearchRequests = ValueNotifier<int>(0);
 final libraryAtRoot = ValueNotifier<bool>(true);
 
 /// Что показывает библиотека: свои книги, поиск, авторы, книги автора, дочитанные; подборки,
-/// жанры или циклы списком ([groups]) и книги одной группы ([group]).
+/// жанры, циклы или миры списком ([groups]) и книги одной группы ([group]).
 enum _Section { root, search, authors, author, finished, groups, group }
 
-/// Открытый раздел; [name] — автор или название группы, [kind] — вид группы.
+/// Открытый раздел; [name] — автор, название группы или id мира, [kind] — вид группы.
 typedef _Place = ({_Section section, String? name, BookGroupKind? kind});
 
 extension on BookGroupKind {
   String get title => switch (this) {
     BookGroupKind.series => 'Циклы',
+    BookGroupKind.world => 'Миры',
     BookGroupKind.genre => 'Жанры и теги',
     BookGroupKind.collection => 'Подборки',
   };
@@ -125,7 +126,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     libraryAtRoot.value = false;
   }
 
-  void _openGroup(BookGroup group) => _open(_Section.group, name: group.name, kind: group.kind);
+  void _openGroup(BookGroup group) =>
+      _open(_Section.group, name: group.id ?? group.name, kind: group.kind);
 
   void _back() {
     if (_path.isEmpty) return;
@@ -143,7 +145,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   /// Изменить открытую группу у всех её книг; переименовали — страница идёт за названием.
   Future<void> _editGroup(BookGroup group) async {
-    final done = await showGroupSheet(context, group.kind, name: group.name);
+    final done = await showGroupSheet(context, group.kind, name: group.id ?? group.name);
     if (done == null || !mounted) return;
     final (name,) = done;
     if (name == null) return _back();
@@ -248,7 +250,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final sorted = [...books]
       ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     final groups = {for (final k in BookGroupKind.values) k: groupsOf(context, k, books)};
-    final chips = [...groups[BookGroupKind.collection]!, ...groups[BookGroupKind.genre]!];
+    final chips = [
+      ...groups[BookGroupKind.collection]!,
+      ...groups[BookGroupKind.world]!.where((g) => g.books.isNotEmpty),
+      ...groups[BookGroupKind.genre]!,
+    ];
     return TabPage(
       key: const PageStorageKey('library'),
       title: 'Библиотека',
@@ -289,6 +295,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 BookGroupKind.collection,
                 BookGroupKind.genre,
                 BookGroupKind.series,
+                BookGroupKind.world,
               ])
                 (
                   GroupChips.iconOf(kind),
@@ -369,11 +376,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ],
         );
       case _Section.search:
-        final infos = BookInfosScope.maybeOf(context)?.all ?? const {};
+        final infos = BookInfosScope.maybeOf(context);
         final query = _search.text;
         final found = [
           for (final b in books)
-            if (bookMatches(b, infos[b.id], query)) b,
+            if (bookMatches(b, infos?.of(b.id), query, worlds: infos?.worlds ?? const [])) b,
         ];
         final groups = [
           for (final k in BookGroupKind.values)
@@ -389,7 +396,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             SearchPill(
               controller: _search,
               focus: _searchFocus,
-              hint: 'Название, автор, цикл, жанр',
+              hint: 'Название, автор, цикл, мир, жанр',
             ),
             if (groups.isNotEmpty)
               GroupChips(groups: groups.take(8).toList(), onTap: _openGroup, wrap: true),
@@ -417,6 +424,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             icon: plusIcon,
             label: switch (kind) {
               BookGroupKind.series => 'Новый цикл',
+              BookGroupKind.world => 'Новый мир',
               BookGroupKind.genre => 'Новый жанр',
               BookGroupKind.collection => 'Новая подборка',
             },
@@ -428,12 +436,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 iconPath: GroupChips.iconOf(kind),
                 title: switch (kind) {
                   BookGroupKind.series => 'Циклов пока нет',
+                  BookGroupKind.world => 'Миров пока нет',
                   BookGroupKind.genre => 'Жанров пока нет',
                   BookGroupKind.collection => 'Подборок пока нет',
                 },
                 text: switch (kind) {
                   BookGroupKind.series =>
                     'Соберите книги одного цикла: на полке они встанут рядом, по номерам.',
+                  BookGroupKind.world => 'Соедините циклы и книги об одном мире: на полке они встанут рядом, в вашем порядке.',
                   BookGroupKind.genre => 'Придумайте свой жанр и отметьте его книги.',
                   BookGroupKind.collection =>
                     'Соберите книги по любому поводу: на отпуск, для детей, перечитать.',
@@ -457,8 +467,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         );
       case _Section.group:
         final group = groupsOf(context, kind!, books).firstWhere(
-          (g) => labelKey(g.name) == labelKey(name!),
-          orElse: () => BookGroup(kind, name!, const []),
+          (g) => g.key == (g.id == null ? labelKey(name!) : name),
+          orElse: () => BookGroup(kind, kind == BookGroupKind.world ? 'Мир' : name!, const []),
         );
         final byId = {for (final b in books) b.id: b};
         return TabPage(
@@ -470,6 +480,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             icon: editIcon,
             label: switch (kind) {
               BookGroupKind.series => 'Изменить весь цикл',
+              BookGroupKind.world => 'Изменить мир',
               BookGroupKind.genre => 'Изменить жанр',
               BookGroupKind.collection => 'Изменить подборку',
             },

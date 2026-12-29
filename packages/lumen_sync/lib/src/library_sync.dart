@@ -477,6 +477,8 @@ final class LibrarySync {
           }
         else if (i.figure != null)
           {'figure': i.figure!.toJson(), 'group': ?i.group}
+        else if (i.gap != null)
+          {'gap': i.gap, 'group': ?i.group}
         else
           {'decor': i.decor!.name, 'group': ?i.group},
     ],
@@ -508,6 +510,8 @@ final class LibrarySync {
             )
           else if (Figure.fromJson(i['figure']) case final figure?)
             ShelfItem.figure(figure, group: i['group'] as String?)
+          else if (i['gap'] case final num gap)
+            ShelfItem.gap(gap.toDouble(), group: i['group'] as String?)
           else if (Decor.byName(i['decor'] as String?) case final decor?)
             ShelfItem.decor(decor, group: i['group'] as String?),
       ],
