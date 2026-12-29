@@ -238,14 +238,25 @@ final class FlutterSystemSpeech implements SystemSpeech, VoiceVolume {
   }
 }
 
+/// Звук по кругу с громкостью; настоящий — [LoopPlayer].
+abstract interface class LoopSound {
+  /// Играть `source` по кругу (ассет приложения или файл).
+  Future<void> play(String source, {bool asset = true});
+  Future<void> pause();
+  Future<void> setVolume(double volume);
+}
+
 /// Зацикленный звук: фоновая музыка или тишина, которая держит приложение живым в фоне,
 /// пока голос сервера готовит фразу (iPhone и Android иначе усыпляют приложение).
-final class LoopPlayer {
+final class LoopPlayer implements LoopSound {
   LoopPlayer();
 
   final _player = AudioPlayer();
   String? _source;
   double _volume = -1;
+
+  /// Должно ли играть: пока файл открывался, звук могли уже выключить.
+  var _wanted = false;
 
   Future<void> _load(String source, {required bool asset}) async {
     if (_source == source) return;
@@ -258,21 +269,25 @@ final class LoopPlayer {
     await _player.setLoopMode(LoopMode.one);
   }
 
-  /// Играть `source` по кругу (ассет приложения или файл).
+  @override
   Future<void> play(String source, {bool asset = true}) async {
+    _wanted = true;
     try {
       await _load(source, asset: asset);
       if (_volume < 0) await setVolume(0);
-      if (!_player.playing) unawaited(_player.play());
+      if (_wanted && !_player.playing) unawaited(_player.play());
     } catch (error) {
       debugPrint('Звук по кругу не играет: $error');
     }
   }
 
+  @override
   Future<void> pause() async {
+    _wanted = false;
     if (_player.playing) await _player.pause();
   }
 
+  @override
   Future<void> setVolume(double volume) async {
     if ((volume - _volume).abs() < 0.005) return;
     _volume = volume;

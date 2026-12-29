@@ -1,6 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../narration/music.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 
@@ -59,7 +60,7 @@ class NarrationView {
   static const speeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
   /// Дорожки фоновой музыки (`MusicTrack`).
-  static const musicTracks = ['Тихий вечер', 'Дождь за окном'];
+  static final musicTracks = [for (final t in MusicTrack.values) t.title];
 
   /// «1,25×» — с запятой, как в макете.
   static String speedLabel(double speed) {

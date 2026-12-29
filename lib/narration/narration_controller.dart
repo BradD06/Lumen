@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
@@ -54,6 +55,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       musicVolume: _prefs.getDouble(_musicVolumeKey) ?? 0.3,
     );
     _track = MusicTrack.byId(_prefs.getString(_trackKey));
+    _readingMusicOn = _prefs.getBool(_readingMusicKey) ?? false;
     _voiceVolume = _prefs.getDouble(_voiceVolumeKey) ?? 1;
     for (final output in _voiceOutputs) {
       unawaited(output.setVolume(_voiceVolume));
@@ -435,6 +437,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   static const _musicKey = 'narration.music';
   static const _musicVolumeKey = 'narration.musicVolume';
   static const _trackKey = 'narration.musicTrack';
+  static const _readingMusicKey = 'reader.music';
   static const _voiceVolumeKey = 'narration.voiceVolume';
   static const _systemKey = 'narration.systemVoice';
   static const _favoritesKey = 'voices.favorites';
@@ -475,8 +478,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   /// Обычные настройки приложения: читалка хранит в них свой вид.
   Prefs get prefs => _prefs;
-  final LoopPlayer? music;
-  final LoopPlayer? silence;
+  final LoopSound? music;
+  final LoopSound? silence;
 
   /// Папка кеша фраз; `null` — голос сервера без кеша на диске не включается.
   final Future<Directory>? cacheFolder;
@@ -1393,6 +1396,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       musicOn: _prefs.getBool(_musicKey) ?? false,
       musicVolume: _prefs.getDouble(_musicVolumeKey) ?? 0.3,
     );
+    _readingMusicOn = _prefs.getBool(_readingMusicKey) ?? false;
     _updateMusic();
     setVoiceVolume(_prefs.getDouble(_voiceVolumeKey) ?? 1);
   }
@@ -1435,18 +1439,49 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void setTrack(MusicTrack track) {
     _track = track;
     _prefs.setString(_trackKey, track.id);
-    if (_mix.musicOn && state.playing) unawaited(music?.play(track.asset));
+    if (_musicWanted) unawaited(music?.play(track.asset));
     notifyListeners();
   }
+
+  // Музыка при чтении глазами: включается отдельно от музыки под голосом, мелодия
+  // и громкость у них общие.
+  late bool _readingMusicOn;
+  var _reading = false;
+  bool get readingMusicOn => _readingMusicOn;
+
+  void setReadingMusic(bool on) {
+    _musicStep = _quickStep;
+    _readingMusicOn = on;
+    _prefs.setBool(_readingMusicKey, on);
+    _updateMusic();
+    notifyListeners();
+  }
+
+  /// Страницы книги открыты и на виду. Музыка чтения звучит, только пока это так;
+  /// [slowly] — время чтения вышло: она стихает долго, как от таймера сна.
+  void setReading(bool on, {bool slowly = false}) {
+    if (_reading == on) return;
+    _reading = on;
+    _musicStep = _quickStep;
+    if (!on && slowly) _fadeMusicOut();
+    _updateMusic();
+  }
+
+  bool get _readingMusic => _readingMusicOn && _reading && !state.playing;
+
+  /// Нужна ли сейчас музыка: под голосом или под чтение глазами.
+  bool get _musicWanted => _mix.musicOn && state.playing || _readingMusic;
 
   /// На сколько громкость музыки меняется за шаг (40 мс).
   static const _quickStep = 0.03;
   var _musicStep = _quickStep;
 
   /// Таймер сна остановил книгу в конце главы: музыка стихает так же долго, как голос.
-  void _fadeMusicOut() => _musicStep = _musicLevel * 40 / _sleepFade.duration.inMilliseconds;
+  void _fadeMusicOut() =>
+      _musicStep = math.max(.001, _musicLevel * 40 / _sleepFade.duration.inMilliseconds);
 
-  /// Музыка играет, пока играет книга; под голосом тише. Громкость меняется плавно.
+  /// Музыка играет, пока играет книга или открыты страницы; под голосом тише. Громкость
+  /// меняется плавно.
   /// Приглушение держится всю озвучку, а не по фразам: иначе в паузе между фразами музыка
   /// на миг поднималась и снова опускалась, и на стыках слышался шум. Громче она становится,
   /// только пока голос ждёт сервер.
@@ -1456,9 +1491,15 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     if (state.playing) _musicStep = _quickStep;
     double goal() => _mix.musicOn && state.playing
         ? _mix.musicLevel(speaking: state.waiting == null) * _sleepFade.level
+        : _readingMusic
+        ? _mix.musicVolume.clamp(0.0, 1.0)
         : 0;
-    if (_mix.musicOn && state.playing) unawaited(player.play(_track.asset));
-    if ((goal() - _musicLevel).abs() < 0.001) return;
+    if (_musicWanted) unawaited(player.play(_track.asset));
+    if ((goal() - _musicLevel).abs() < 0.001) {
+      // Громкость уже ноль (ползунок в начале), затихать нечему: просто остановить.
+      if (!_musicWanted && _fader == null) unawaited(player.pause());
+      return;
+    }
     _fader ??= Timer.periodic(const Duration(milliseconds: 40), (timer) {
       final target = goal();
       _musicLevel += (target - _musicLevel).clamp(-_musicStep, _musicStep);
