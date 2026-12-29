@@ -55,7 +55,7 @@ void main() {
     final store = MemoryBookStore();
     await store.save(const Book(id: 'a', title: 'Мёртвые души', author: 'Гоголь'));
     await tester.pumpWidget(LumenApp(store: store));
-    await tester.pumpAndSettle();
+    await openBooks(tester);
     await tester.tap(find.byTooltip('Поиск'));
     await tester.pumpAndSettle();
 

@@ -480,10 +480,20 @@ class _TagsSheetState extends State<_TagsSheet> {
     if (!_picked.remove(tag)) _picked.add(tag);
   });
 
-  void _create() {
+  /// Создать из поля свой жанр или, с [asTag], тег `# …`. Такой уже есть — выбрать его.
+  void _create({bool asTag = true}) {
     var tag = _field.text.trim();
     if (tag.isEmpty) return;
-    if (!genres.contains(tag) && !tag.startsWith('#')) tag = '# $tag';
+    final known = [
+      ...genres,
+      ...widget.used,
+      ..._picked,
+    ].where((t) => labelKey(t) == labelKey(tag));
+    if (known.isNotEmpty) {
+      tag = known.first;
+    } else if (asTag && !tag.startsWith('#')) {
+      tag = '# $tag';
+    }
     setState(() {
       if (!_picked.contains(tag)) _picked.add(tag);
       _field.clear();
@@ -494,10 +504,12 @@ class _TagsSheetState extends State<_TagsSheet> {
   Widget build(BuildContext context) {
     final query = _field.text.trim().toLowerCase();
     bool fits(String t) => query.isEmpty || t.toLowerCase().contains(query);
-    final own = {
-      ...widget.used.where((t) => !genres.contains(t)),
-      ..._picked.where((t) => !genres.contains(t)),
-    }.toList();
+    final own = {...widget.used, ..._picked}.where((t) => !genres.contains(t));
+    // Тег начинается с «#», остальное своё — жанры (Брэд, 29.12.2026).
+    final myGenres = own.where((t) => !t.startsWith('#'));
+    final myTags = own.where((t) => t.startsWith('#'));
+    final typed = _field.text.trim();
+    bool isNew(String t) => ![...genres, ...own].any((x) => labelKey(x) == labelKey(t));
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       child: Column(
@@ -523,7 +535,7 @@ class _TagsSheetState extends State<_TagsSheet> {
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
-                      hintText: 'Найти или создать тег',
+                      hintText: 'Найти или создать',
                       hintStyle: TextStyle(color: Graphite.textFaint),
                     ),
                   ),
@@ -540,11 +552,19 @@ class _TagsSheetState extends State<_TagsSheet> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final g in genres.where(fits))
+                    for (final g in [...genres, ...myGenres].where(fits))
                       ChoiceChipButton(
                         label: g,
                         selected: _picked.contains(g),
                         onTap: () => _toggle(g),
+                      ),
+                    if (query.isNotEmpty && !typed.startsWith('#') && isNew(typed))
+                      ChoiceChipButton(
+                        label: 'Создать жанр «$typed»',
+                        icon: plusIcon,
+                        selected: false,
+                        dashed: true,
+                        onTap: () => _create(asTag: false),
                       ),
                   ],
                 ),
@@ -554,15 +574,15 @@ class _TagsSheetState extends State<_TagsSheet> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final t in own.where(fits))
+                    for (final t in myTags.where(fits))
                       ChoiceChipButton(
                         label: t,
                         selected: _picked.contains(t),
                         onTap: () => _toggle(t),
                       ),
-                    if (query.isNotEmpty)
+                    if (query.isNotEmpty && isNew(typed.startsWith('#') ? typed : '# $typed'))
                       ChoiceChipButton(
-                        label: 'Создать «${_field.text.trim()}»',
+                        label: 'Создать тег «$typed»',
                         icon: plusIcon,
                         selected: false,
                         dashed: true,
@@ -572,7 +592,7 @@ class _TagsSheetState extends State<_TagsSheet> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Свой тег — напишите его в поле и нажмите «Создать». '
+                  'Своего жанра или тега нет в списке — напишите его в поле и нажмите «Создать». '
                   'По жанрам и тегам можно искать в библиотеке.',
                   style: TextStyle(fontSize: 12, height: 1.4, color: Graphite.textFaint),
                 ),
