@@ -244,6 +244,13 @@ class CloudVoice extends ChangeNotifier {
       .catchError((Object e) => debugPrint('Озвучка в облаке: список не записался: $e'));
   Future<void> _saving = Future.value();
 
+  /// Круг закончен и список записан: тесты ждут этого, прежде чем стереть папку.
+  @visibleForTesting
+  Future<void> settled() async {
+    await _running;
+    await _saving;
+  }
+
   // ——— Просьбы ———
 
   /// Главы попросили озвучить заранее: каждая уйдёт в облако, когда озвучится целиком.

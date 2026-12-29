@@ -39,6 +39,23 @@ Future<(String?,)?> showWorldSheet(
   ),
 );
 
+/// Спросить и удалить мир: книги, циклы и их места на полке остаются. `true` — удалили.
+Future<bool> removeWorld(
+  BuildContext context,
+  BookStore store, {
+  required String id,
+  required String title,
+}) async {
+  final ok = await confirm(
+    context,
+    title: 'Удалить мир «$title»?',
+    text: 'Книги и циклы останутся в библиотеке, но больше не будут связаны.',
+    action: 'Удалить',
+  );
+  if (ok) await store.deleteWorld(id);
+  return ok;
+}
+
 class _WorldSheet extends StatefulWidget {
   const _WorldSheet({
     required this.store,
@@ -180,7 +197,9 @@ class _WorldSheetState extends State<_WorldSheet> {
   }
 
   Future<void> _delete() async {
-    if (widget.world != null) await widget.store.deleteWorld(widget.world!.id);
+    if (widget.world case final world?) {
+      if (!await removeWorld(context, widget.store, id: world.id, title: world.title)) return;
+    }
     if (mounted) Navigator.of(context).pop((null,));
   }
 
@@ -273,7 +292,7 @@ class _WorldSheetState extends State<_WorldSheet> {
           children: [
             if (widget.world != null)
               Expanded(
-                child: QuietButton(label: 'Убрать', onPressed: _delete),
+                child: QuietButton(label: 'Удалить', onPressed: _delete),
               ),
             Expanded(
               child: AccentButton(label: 'Готово', onPressed: _save),
