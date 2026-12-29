@@ -187,11 +187,14 @@ void main() {
         wall: ShelfWall.warm,
         onHome: true,
         items: [
-          ShelfItem.book('b1', front: true),
+          ShelfItem.book('b1', front: true, cell: 2),
           ShelfItem.decor(Decor.lamp),
           ShelfItem.book('b2', lying: true),
           ShelfItem.book('нет такой'),
         ],
+        plan: BookcasePlan([
+          CaseRow(0, [CaseWall(2, .4)], height: 1.2),
+        ]),
       ),
     );
     await store.saveShelf(
@@ -206,8 +209,14 @@ void main() {
     expect(first.wood, ShelfWood.oak);
     expect(first.wall, ShelfWall.warm);
     expect(first.onHome, isTrue);
+    expect(
+      first.plan,
+      const BookcasePlan([
+        CaseRow(0, [CaseWall(2, .4)], height: 1.2),
+      ]),
+    );
     expect(first.items, const [
-      ShelfItem.book('b1', front: true),
+      ShelfItem.book('b1', front: true, cell: 2),
       ShelfItem.decor(Decor.lamp),
       ShelfItem.book('b2', lying: true),
     ]);

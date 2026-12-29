@@ -35,6 +35,15 @@ class _DecorateScreenState extends State<DecorateScreen> {
   /// Украшение, которое сейчас тащат пальцем (сохраняется, когда отпустили).
   ShelfHang? _moving;
 
+  /// Стеллаж, пока тянут стенку или доску, и где показать линейку.
+  Shelf? _draft;
+  double? _guide;
+  CaseTools? _tools;
+
+  /// Полка, как она сохранена, и что было до правок: для «Отменить».
+  Shelf? _saved;
+  final _undo = <(Shelf, BookWorld?)>[];
+
   /// Пустое место, которое сейчас настраивают (номер вещи), и его ширина, пока её тянут.
   int? _gap;
   double? _gapWidth;
@@ -59,6 +68,45 @@ class _DecorateScreenState extends State<DecorateScreen> {
   Future<void> _save(Shelf shelf) =>
       LibraryScope.of(context).store.saveShelf(shelf.withoutGroups());
 
+  /// Сохранить правку, которую можно отменить.
+  Future<void> _change(Shelf shelf) {
+    _remember();
+    return _save(shelf);
+  }
+
+  void _remember() {
+    if (_saved case final saved?) setState(() => _undo.add((saved, null)));
+    if (_undo.length > 50) _undo.removeAt(0);
+  }
+
+  /// Вернуть вещи, стенки и доски, какими они были до последней правки.
+  Future<void> _back(Shelf now) async {
+    final (was, world) = _undo.removeLast();
+    setState(() => _gap = null);
+    final store = LibraryScope.of(context).store;
+    if (world != null) await store.saveWorld(world);
+    if (!mounted) return;
+    await _save(now.copyWith(items: was.items, plan: was.plan, clearPlan: was.plan == null));
+  }
+
+  Future<void> _dropPlan(Shelf shelf) async {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _draft = shelf;
+      _guide = null;
+      _gap = null;
+    });
+    await _change(shelf);
+    if (mounted) setState(() => _draft = null);
+  }
+
+  Future<void> _move(ShelvesData data, Shelf shelf, Set<int> what, int to, [int? cell]) async {
+    setState(() => _gap = null);
+    final before = _saved;
+    final world = await data.move(LibraryScope.of(context).store, shelf, what, to, cell: cell);
+    if (mounted && before != null) setState(() => _undo.add((before, world)));
+  }
+
   /// Поставить новую вещь; у пустого места сразу открывается его ширина.
   Future<void> _add(Shelf shelf, ShelfItem item, [int? at]) async {
     HapticFeedback.selectionClick();
@@ -67,7 +115,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
       _hang = null;
       _gap = item.gap == null ? null : index;
     });
-    await _save(shelf.copyWith(items: [...shelf.items]..insert(index, item)));
+    await _change(shelf.copyWith(items: [...shelf.items]..insert(index, item)));
     // Пустое место в конце длинной полки иначе не найти.
     if (item.gap == null || at != null) return;
     await WidgetsBinding.instance.endOfFrame;
@@ -103,7 +151,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
     if (figure == null) return;
     final next = await showFigureSheet(context, figure, LibraryScope.of(context).store);
     if (next == null || next == figure || !mounted) return;
-    items[index] = ShelfItem.figure(next, group: items[index].group);
+    items[index] = ShelfItem.figure(next, group: items[index].group, cell: items[index].cell);
     await _save(shelf.copyWith(items: items));
   }
 
@@ -111,7 +159,8 @@ class _DecorateScreenState extends State<DecorateScreen> {
   /// сразу открывается его настройка.
   void _addHang(Shelf shelf, HangKind kind) {
     HapticFeedback.selectionClick();
-    final hang = ShelfHang.create(newBookId(), kind, row: shelf.crown ? -1 : 0);
+    final top = shelf.crown || ShelfArt.caseFor(context);
+    final hang = ShelfHang.create(newBookId(), kind, row: top ? -1 : 0);
     setState(() {
       _hang = hang.id;
       _gap = null;
@@ -137,7 +186,10 @@ class _DecorateScreenState extends State<DecorateScreen> {
   Widget build(BuildContext context) => ShelvesBuilder(
     builder: (context, data) {
       final saved = data.shelf;
-      var shelf = _moving == null ? saved : saved.withHang(_moving!);
+      _saved = saved;
+      final bookcase = ShelfArt.caseFor(context);
+      var shelf = _draft ?? saved;
+      if (_moving != null) shelf = shelf.withHang(_moving!);
       if (_gap != null && _gapWidth != null) shelf = shelf.withGap(_gap!, _gapWidth!);
       final gap = _gap != null && _gap! < shelf.items.length ? shelf.items[_gap!].gap : null;
       final things = data.thingsOf(shelf);
@@ -169,7 +221,8 @@ class _DecorateScreenState extends State<DecorateScreen> {
                         ),
                       ),
                       Text(
-                        '$count ${books(count)} · ${shelf.wood.title}',
+                        '$count ${books(count)} · ${shelf.wood.title}'
+                        '${bookcase ? ' · тяните стенки и доски, крестик убирает стенку' : ''}',
                         style: TextStyle(fontSize: 14, color: Graphite.textMuted),
                       ),
                     ],
@@ -180,20 +233,26 @@ class _DecorateScreenState extends State<DecorateScreen> {
                   padding: EdgeInsets.symmetric(horizontal: ShelfArt.marginFor(context)),
                   child: ShelfArt(
                     scale: ShelfArt.sizeFor(context),
+                    bookcase: bookcase,
                     shelf: shelf,
                     things: things,
                     finished: data.finished,
                     editing: true,
                     onRemove: (i) {
                       setState(() => _gap = null);
-                      _save(shelf.without(i));
+                      _change(shelf.without(i));
                     },
-                    onTurn: (i) => _save(shelf.posed(i, shelf.items[i].pose.next)),
-                    onMove: (what, to) {
-                      setState(() => _gap = null);
-                      data.move(LibraryScope.of(context).store, shelf, what, to);
-                    },
-                    onDropItem: (item, at) => _add(shelf, item, at),
+                    onTurn: (i) => _change(shelf.posed(i, shelf.items[i].pose.next)),
+                    onMove: (what, to) => _move(data, shelf, what, to),
+                    onPlace: (s, what, to, cell) => _move(data, s, what, to, cell),
+                    onDropItem: _add,
+                    onPlan: (s, guide) => setState(() {
+                      _draft = s;
+                      _guide = guide;
+                    }),
+                    onPlanDrop: _dropPlan,
+                    guide: _guide,
+                    onTools: bookcase ? (t) => _tools = t : null,
                     onFigure: (i) => _editFigure(shelf, i),
                     onGap: (i) {
                       HapticFeedback.selectionClick();
@@ -222,9 +281,19 @@ class _DecorateScreenState extends State<DecorateScreen> {
               right: 16,
               child: SizedBox(
                 height: 44,
-                child: AccentButton(
-                  label: 'Готово',
-                  onPressed: () => Navigator.of(context).maybePop(),
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    if (bookcase)
+                      QuietButton(
+                        label: 'Отменить',
+                        onPressed: _undo.isEmpty ? null : () => _back(saved),
+                      ),
+                    AccentButton(
+                      label: 'Готово',
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -240,6 +309,8 @@ class _DecorateScreenState extends State<DecorateScreen> {
                 onAdd: (item) => _add(shelf, item),
                 onFigure: () => _addFigure(shelf),
                 onShelf: _save,
+                tools: bookcase ? () => _tools : null,
+                onPlan: _dropPlan,
                 onHang: (k) => _addHang(shelf, k),
                 hang: shelf.hangs.where((h) => h.id == _hang).firstOrNull,
                 boards: _boards,
@@ -281,7 +352,13 @@ class _DecorSheet extends StatelessWidget {
     required this.onGap,
     required this.onGapRemove,
     required this.onGapDone,
+    required this.tools,
+    required this.onPlan,
   });
+
+  /// Кнопки стеллажа; `null` — окно узкое, стеллажа нет.
+  final CaseTools? Function()? tools;
+  final ValueChanged<Shelf> onPlan;
 
   /// Ширина пустого места, которое настраивают.
   final double? gap;
@@ -328,7 +405,7 @@ class _DecorSheet extends StatelessWidget {
                 : hang != null
                 ? HangPanel(
                     hang: hang!,
-                    shelf: shelf,
+                    shelf: tools == null ? shelf : shelf.copyWith(crown: true),
                     boards: boards,
                     onChanged: (h) => onShelf(shelf.withHang(h)),
                     onTop: () => onShelf(shelf.withoutHang(hang!.id).withHang(hang!)),
@@ -343,7 +420,11 @@ class _DecorSheet extends StatelessWidget {
                     spacing: 14,
                     children: [
                       Segments<int>(
-                        values: const [(0, 'Предметы'), (3, 'На край'), (2, 'Полка')],
+                        values: [
+                          (0, 'Предметы'),
+                          (3, 'На край'),
+                          (2, tools == null ? 'Полка' : 'Стеллаж'),
+                        ],
                         value: tab,
                         onChanged: onTab,
                       ),
@@ -427,6 +508,30 @@ class _DecorSheet extends StatelessWidget {
   Widget _look() => ListView(
     padding: EdgeInsets.zero,
     children: [
+      if (tools case final tools?) ...[
+        Row(
+          spacing: 10,
+          children: [
+            for (final (label, next) in [
+              ('Добавить стенку', () => tools()?.addWall()),
+              ('Добавить ряд', () => tools()?.addRow()),
+              ('Ровные клетки', () => tools()?.even()),
+            ])
+              Expanded(
+                child: SizedBox(
+                  height: 40,
+                  child: QuietButton(
+                    label: label,
+                    onPressed: () {
+                      if (next() case final shelf?) onPlan(shelf);
+                    },
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+      ],
       Text('Дерево', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
       const SizedBox(height: 8),
       Segments<ShelfWood>(
@@ -440,11 +545,13 @@ class _DecorSheet extends StatelessWidget {
         value: shelf.lit,
         onChanged: (v) => onShelf(shelf.copyWith(lit: v)),
       ),
-      SwitchRow(
-        label: 'Верхняя полка для украшений',
-        value: shelf.crown,
-        onChanged: (v) => onShelf(shelf.copyWith(crown: v)),
-      ),
+      // У стеллажа верхняя доска есть всегда.
+      if (tools == null)
+        SwitchRow(
+          label: 'Верхняя полка для украшений',
+          value: shelf.crown,
+          onChanged: (v) => onShelf(shelf.copyWith(crown: v)),
+        ),
     ],
   );
 }

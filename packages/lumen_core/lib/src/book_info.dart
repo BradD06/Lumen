@@ -5,6 +5,7 @@ library;
 
 import 'dart:convert';
 
+import 'bookcase.dart';
 import 'shelf.dart';
 
 /// Статус книги. `null` в [BookInfo.status] — приложение ставит его само.
@@ -676,14 +677,16 @@ extension WorldsOnShelf on Shelf {
   /// цикл или книга меняются местами с соседями, и так же меняется список мира; за его пределы
   /// уезжает весь мир. В чужой мир книге не встать: место — с его ближнего края. Предмет, фигурка
   /// и пустое место встают куда угодно, а стоящие внутри мира ездят вместе с ним. Возвращает
-  /// полку без групп и мир, если его порядок изменился.
+  /// полку без групп и мир, если его порядок изменился. [cell] — ячейка
+  /// стеллажа, куда они встают.
   (Shelf, BookWorld?) rearranged(
     Set<int> what,
     int to,
     List<BookWorld> worlds,
     Map<String, BookInfo> infos,
-    Map<String, String> titles,
-  ) {
+    Map<String, String> titles, {
+    int? cell,
+  }) {
     BookWorld? worldOf(ShelfItem item) => item.bookId == null
         ? null
         : worlds.where((w) => w.includes(item.bookId!, infos[item.bookId])).firstOrNull;
@@ -714,7 +717,8 @@ extension WorldsOnShelf on Shelf {
       }
     }
     final now = [for (final w in worlds) w.id == changed?.id ? changed! : w];
-    final shelf = (inside ? this : movedAll(all, at))
+    final placed = cell == null ? this : inCell(all, cell);
+    final shelf = (inside ? placed : placed.movedAll(all, at))
         .withoutGroups()
         .withWorlds(now, infos, titles)
         .withoutGroups()
