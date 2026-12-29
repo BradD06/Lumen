@@ -236,7 +236,10 @@ void _controllers() {
       cacheFolder: Future.value(folder),
       cloudVoiceFile: Future.value(File('${dir.path}/$name.gz')),
     )..attachStore(store);
-    addTearDown(n.dispose);
+    addTearDown(() async {
+      n.dispose();
+      await n.cloudVoice.settled();
+    });
     return (n, player, PhraseCache(folder));
   }
 
