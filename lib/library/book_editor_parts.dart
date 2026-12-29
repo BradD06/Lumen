@@ -38,6 +38,8 @@ class EditField extends StatelessWidget {
     this.lines = 1,
     this.number = false,
     this.center = false,
+    this.trailing,
+    this.onSubmitted,
   });
 
   final String label;
@@ -47,6 +49,10 @@ class EditField extends StatelessWidget {
   final bool number;
   final bool center;
 
+  /// Кнопка внутри поля справа.
+  final Widget? trailing;
+  final ValueChanged<String>? onSubmitted;
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -55,24 +61,34 @@ class EditField extends StatelessWidget {
       Glass(
         radius: 14,
         shadow: false,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: TextField(
-          controller: controller,
-          minLines: lines,
-          maxLines: lines == 1 ? 1 : lines + 6,
-          textAlign: center ? TextAlign.center : TextAlign.start,
-          keyboardType: number
-              ? const TextInputType.numberWithOptions(decimal: true)
-              : (lines > 1 ? TextInputType.multiline : TextInputType.text),
-          textCapitalization: number ? TextCapitalization.none : TextCapitalization.sentences,
-          style: TextStyle(fontSize: 16, color: Graphite.text, height: 1.35),
-          cursorColor: Graphite.text,
-          decoration: InputDecoration(
-            isCollapsed: true,
-            border: InputBorder.none,
-            hintText: hint,
-            hintStyle: TextStyle(color: Graphite.textFaint),
-          ),
+        padding: trailing == null
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
+            : const EdgeInsets.fromLTRB(16, 3, 4, 3),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: controller,
+                onSubmitted: onSubmitted,
+                minLines: lines,
+                maxLines: lines == 1 ? 1 : lines + 6,
+                textAlign: center ? TextAlign.center : TextAlign.start,
+                keyboardType: number
+                    ? const TextInputType.numberWithOptions(decimal: true)
+                    : (lines > 1 ? TextInputType.multiline : TextInputType.text),
+                textCapitalization: number ? TextCapitalization.none : TextCapitalization.sentences,
+                style: TextStyle(fontSize: 16, color: Graphite.text, height: 1.35),
+                cursorColor: Graphite.text,
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: hint,
+                  hintStyle: TextStyle(color: Graphite.textFaint),
+                ),
+              ),
+            ),
+            ?trailing,
+          ],
         ),
       ),
     ],

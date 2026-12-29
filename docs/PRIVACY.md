@@ -1,6 +1,6 @@
 # Политика конфиденциальности Lumen
 
-Действует с 28 декабря 2026 года.
+Действует с 29 декабря 2026 года.
 
 Lumen — приложение, которое озвучивает книги пользователя. В Lumen нет рекламы и аналитики, данные о вас не продаются. На сервере Lumen хранится только то, что нужно для аккаунта, лимита часов и подписки.
 
@@ -9,6 +9,10 @@ Lumen — приложение, которое озвучивает книги �
 Книги, которые вы добавили, место чтения, полки, настройки и минуты чтения хранятся на вашем устройстве. Ключ сервера голоса хранится только в защищённом хранилище системы (Связка ключей, Keystore, Диспетчер учётных данных).
 
 Если вы поставили виджет «Продолжить слушать», название и обложка текущей книги видны на рабочем столе или экране блокировки. Картинку с цитатой или итогами приложение никуда не отправляет само: её сохраняете или отправляете вы.
+
+## Поиск книги по ISBN
+
+Когда вы нажимаете «Заполнить по номеру» или сканируете штрихкод, приложение отправляет номер книги, а затем найденные по нему название и автора в открытые базы [Фантлаб](https://fantlab.ru) и [Open Library](https://openlibrary.org) и скачивает оттуда сведения и обложку. Запрос идёт прямо с устройства, поэтому базы видят ваш IP-адрес; имя, почта и другие данные не передаются. Камера нужна только для штрихкода: изображение обрабатывается на устройстве, не сохраняется и никуда не отправляется.
 
 ## Озвучка
 
@@ -39,11 +43,12 @@ Lumen — приложение, которое озвучивает книги �
 
 # Lumen Privacy Policy (English)
 
-Effective December 28, 2026.
+Effective December 29, 2026.
 
 Lumen narrates the user's own books. Lumen has no ads and no analytics and does not sell personal data. The Lumen server keeps only what the account, the listening limit and the subscription need.
 
 - **On the device:** your books, reading position, shelves, settings and reading time. The voice server key is kept only in the system's secure storage. If you add the "Continue listening" widget, the current book's title and cover are visible on your home or lock screen. Quote and recap pictures leave the device only when you share them.
+- **Book lookup by ISBN:** when you tap "Fill in by number" or scan a barcode, the app sends the book number, and then the title and author found for it, to the open databases [Fantlab](https://fantlab.ru) and [Open Library](https://openlibrary.org) and downloads the book details and cover. The request goes directly from your device, so these sites see your IP address; no name, email or other data is sent. The camera is used only to read the barcode: images are processed on the device, are not saved and are not sent anywhere.
 - **Narration:** to narrate a book, the app sends its text and title to the Lumen voice server (or to your own server if you set one) and receives audio back. Requests pass through Cloudflare and audio is generated on a GPU rented from RunPod (USA); narrated phrases and names found in the text may be cached there. Your name, email and device name are not sent to the Lumen voice server. If you connect to someone else's voice server with its key, its owner can see your Google name and email, your device name and the text being narrated at that moment.
 - **Lumen account:** the app creates an anonymous account on first launch. The server (Cloudflare) stores a random account number, seconds narrated this month, the subscription or gift period, the App Store or Google Play purchase identifier and redeemed gift keys. If you sign in with Google, the server also stores your name and email address, so that the owner of Lumen can find the account to help you, lift the limit or close access for breaking the [terms](TERMS.md). They are not shared with others. The login token, installation number, Google account ID and your IP address are stored only as keyed fingerprints; IP fingerprints are erased after a day. Payments are handled by the store.
 - **Deleting the account:** Profile → Subscription → Delete Lumen account (in Russian: «Профиль» → «Подписка» → «Удалить аккаунт Lumen»). Data, including your name and email, is erased at once; only the installation fingerprint and the seconds used remain until the end of the month. If access was closed, the fingerprints of the installation and the Google account also remain, so that the block cannot be bypassed.
