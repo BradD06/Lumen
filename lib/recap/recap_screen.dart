@@ -135,56 +135,53 @@ class _RecapScreenState extends State<RecapScreen> {
         builder: (context, box) {
           if (box.maxWidth >= 900) {
             return ListView(
-              padding: EdgeInsets.fromLTRB(48, top + 8, 48, 48),
+              padding: EdgeInsets.fromLTRB(
+                pageSide(box.maxWidth),
+                top + 8,
+                pageSide(box.maxWidth),
+                48,
+              ),
               children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1180),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      spacing: 16,
                       children: [
-                        Row(
-                          spacing: 16,
-                          children: [
-                            back,
-                            Expanded(child: title),
-                            SizedBox(width: 230, child: segments),
-                            arrows,
-                            AccentButton(label: 'Поделиться', onPressed: picture),
-                          ],
+                        back,
+                        Expanded(child: title),
+                        SizedBox(width: 230, child: segments),
+                        arrows,
+                        AccentButton(label: 'Поделиться', onPressed: picture),
+                      ],
+                    ),
+                    const SizedBox(height: 32),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 52,
+                      children: [
+                        Expanded(
+                          flex: 10,
+                          child: _Art(recap: recap, data: data, today: _today),
                         ),
-                        const SizedBox(height: 32),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 52,
-                          children: [
-                            Expanded(
-                              flex: 10,
-                              child: _Art(recap: recap, data: data, today: _today),
-                            ),
-                            Expanded(
-                              flex: 9,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Text(
-                                    RecapData.summary(recap),
-                                    style: const TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  _Figures(recap: recap, data: data),
-                                  _Books(recap: recap, data: data, onDate: _dateOf),
-                                ],
+                        Expanded(
+                          flex: 9,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                RecapData.summary(recap),
+                                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 16),
+                              _Figures(recap: recap, data: data),
+                              _Books(recap: recap, data: data, onDate: _dateOf),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
               ],
             );

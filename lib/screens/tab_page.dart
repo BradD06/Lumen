@@ -11,8 +11,12 @@ import '../shell/mini_player.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 
+/// Поле страницы слева и справа: телефон — 20, широкое окно — 4 % ширины, как у полки. Брэд,
+/// 29.12.2026: на широком экране всё во всю ширину, а не узкой колонкой по центру.
+double pageSide(double width) => math.max(20, width * .04);
+
 /// Общая раскладка раздела: заголовок сверху (под кружком профиля в углу),
-/// колонка до [maxWidth] по центру, снизу место под остров.
+/// содержимое во всю ширину окна с небольшими полями ([pageSide]), снизу место под остров.
 class TabPage extends StatelessWidget {
   const TabPage({
     super.key,
@@ -22,7 +26,6 @@ class TabPage extends StatelessWidget {
     this.trailing,
     this.spacing = 22,
     this.showTitle = true,
-    this.maxWidth = 1200,
     required this.children,
   });
 
@@ -41,8 +44,6 @@ class TabPage extends StatelessWidget {
   /// `false` — раздел без заголовка (профиль).
   final bool showTitle;
 
-  /// Ширина колонки на большом окне.
-  final double maxWidth;
   final List<Widget> children;
 
   /// На Mac кнопки окна лежат поверх приложения (прозрачный заголовок).
@@ -53,7 +54,7 @@ class TabPage extends StatelessWidget {
     final top = MediaQuery.paddingOf(context).top + windowBar;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final side = math.max(20.0, (constraints.maxWidth - maxWidth) / 2);
+        final side = pageSide(constraints.maxWidth);
         Widget inset(Widget child) => child is FullWidth
             ? child
             : Padding(
@@ -127,8 +128,54 @@ class TabPage extends StatelessWidget {
   }
 }
 
-/// Блок раздела шире колонки, без её полей: отступ от краёв окна у него свой (полки
-/// в библиотеке, Брэд, 27.12.2026).
+/// Содержимое раздела колонками рядом, когда окно широкое; [parts] — его куски сверху вниз.
+/// Колонок не больше, чем кусков: окно от 1300 pt — до трёх, от 900 — две, уже — одна.
+class PageColumns extends StatefulWidget {
+  const PageColumns({super.key, required this.parts, this.spacing = 22, this.gap = 40});
+
+  final List<List<Widget>> parts;
+  final double spacing;
+  final double gap;
+
+  @override
+  State<PageColumns> createState() => _PageColumnsState();
+}
+
+class _PageColumnsState extends State<PageColumns> {
+  /// Кусок переезжает в другую колонку вместе с тем, что в нём открыто и введено: окно
+  /// меняет ширину, а карточки не создаются заново.
+  final _keys = <GlobalKey>[];
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = widget.parts;
+    while (_keys.length < parts.length) {
+      _keys.add(GlobalKey());
+    }
+    final width = MediaQuery.sizeOf(context).width;
+    final count = math.min(parts.length, width >= 1300 ? 3 : (width >= 900 ? 2 : 1));
+    Widget column(Iterable<Widget> children) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: widget.spacing,
+      children: [...children],
+    );
+    final blocks = [
+      for (final (i, part) in parts.indexed) KeyedSubtree(key: _keys[i], child: column(part)),
+    ];
+    if (count <= 1) return column(blocks);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: widget.gap,
+      children: [
+        for (var i = 0; i < count; i++)
+          Expanded(child: column(i < count - 1 ? [blocks[i]] : blocks.skip(i))),
+      ],
+    );
+  }
+}
+
+/// Блок раздела без его полей: отступ от краёв окна у него свой (полки в библиотеке, Брэд,
+/// 27.12.2026).
 class FullWidth extends StatelessWidget {
   const FullWidth({super.key, required this.child});
 

@@ -186,6 +186,13 @@ final class SqliteBookStore implements BookStore {
     '''),
     // v12: книга лежит на боку.
     (db) => db.execute('ALTER TABLE shelf_item ADD COLUMN lying INTEGER NOT NULL DEFAULT 0'),
+    // v13: пустое место на полке, ширина в высотах ряда.
+    (db) => db.execute('ALTER TABLE shelf_item ADD COLUMN gap REAL'),
+    // v14: стеллаж на широком экране — ряды и стенки (JSON) и ячейка каждой вещи.
+    (db) => db.execute('''
+      ALTER TABLE shelf ADD COLUMN plan TEXT;
+      ALTER TABLE shelf_item ADD COLUMN cell INTEGER;
+    '''),
   ];
 
   static void _migrate(Database db) {
@@ -535,8 +542,8 @@ final class SqliteBookStore implements BookStore {
   List<Shelf> _shelves() {
     final items = <String, List<ShelfItem>>{};
     for (final row in _db.select(
-      'SELECT shelf_id, book_id, decor, front, lying, group_id, figure FROM shelf_item '
-      'ORDER BY shelf_id, idx',
+      'SELECT shelf_id, book_id, decor, front, lying, group_id, figure, gap, cell '
+      'FROM shelf_item ORDER BY shelf_id, idx',
     )) {
       final book = row['book_id'] as String?;
       final decor = Decor.byName(row['decor'] as String?);
@@ -544,11 +551,20 @@ final class SqliteBookStore implements BookStore {
       final figure = row['figure'] is String
           ? Figure.fromJson(jsonDecode(row['figure'] as String))
           : null;
+      final cell = row['cell'] as int?;
       final item = book != null
-          ? ShelfItem.book(book, front: row['front'] == 1, lying: row['lying'] == 1, group: group)
+          ? ShelfItem.book(
+              book,
+              front: row['front'] == 1,
+              lying: row['lying'] == 1,
+              group: group,
+              cell: cell,
+            )
           : figure != null
-          ? ShelfItem.figure(figure, group: group)
-          : (decor == null ? null : ShelfItem.decor(decor, group: group));
+          ? ShelfItem.figure(figure, group: group, cell: cell)
+          : row['gap'] is num
+          ? ShelfItem.gap((row['gap'] as num).toDouble(), group: group, cell: cell)
+          : (decor == null ? null : ShelfItem.decor(decor, group: group, cell: cell));
       if (item != null) (items[row['shelf_id'] as String] ??= []).add(item);
     }
     return [
@@ -574,6 +590,9 @@ final class SqliteBookStore implements BookStore {
               for (final h in jsonDecode(json) as List) ?ShelfHang.fromJson(h),
           ],
           crown: row['crown'] != 0,
+          plan: row['plan'] is String
+              ? BookcasePlan.fromJson(jsonDecode(row['plan'] as String))
+              : null,
         ).hungGarlands(),
     ];
   }
@@ -590,12 +609,12 @@ final class SqliteBookStore implements BookStore {
     try {
       _db.execute(
         '''INSERT INTO shelf (id, name, wood, wall, lit, on_home, rule, position, created_at, groups,
-             hangs, crown)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             hangs, crown, plan)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET name = excluded.name, wood = excluded.wood,
              wall = excluded.wall, lit = excluded.lit, on_home = excluded.on_home,
              rule = excluded.rule, position = excluded.position, groups = excluded.groups,
-             hangs = excluded.hangs, crown = excluded.crown''',
+             hangs = excluded.hangs, crown = excluded.crown, plan = excluded.plan''',
         [
           shelf.id,
           shelf.name,
@@ -609,12 +628,14 @@ final class SqliteBookStore implements BookStore {
           shelf.groups.isEmpty ? null : jsonEncode([for (final g in shelf.groups) g.toJson()]),
           shelf.hangs.isEmpty ? null : jsonEncode([for (final h in shelf.hangs) h.toJson()]),
           shelf.crown ? 1 : 0,
+          shelf.plan == null ? null : jsonEncode(shelf.plan!.toJson()),
         ],
       );
       _db.execute('DELETE FROM shelf_item WHERE shelf_id = ?', [shelf.id]);
       final insert = _db.prepare(
-        'INSERT INTO shelf_item (shelf_id, idx, book_id, decor, front, lying, group_id, figure) '
-        'SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM book WHERE id = ?)',
+        'INSERT INTO shelf_item (shelf_id, idx, book_id, decor, front, lying, group_id, figure, '
+        'gap, cell) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? '
+        'WHERE ? IS NULL OR EXISTS (SELECT 1 FROM book WHERE id = ?)',
       );
       try {
         for (final (i, item) in shelf.items.indexed) {
@@ -627,6 +648,8 @@ final class SqliteBookStore implements BookStore {
             item.lying ? 1 : 0,
             item.group,
             item.figure == null ? null : jsonEncode(item.figure!.toJson()),
+            item.gap,
+            item.cell,
             item.bookId,
             item.bookId,
           ]);

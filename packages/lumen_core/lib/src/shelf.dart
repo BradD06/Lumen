@@ -2,7 +2,10 @@
 /// полка — корешки, обложки и предметы между книгами. Полку можно украсить.
 library;
 
+import 'dart:math' as math;
+
 import 'book.dart';
+import 'bookcase.dart';
 
 /// Дерево полки.
 enum ShelfWood {
@@ -416,26 +419,50 @@ enum BookPose {
   BookPose get next => values[(index + 1) % values.length];
 }
 
-/// Что стоит на полке: книга (корешком или обложкой), предмет или своя фигурка.
+/// Что стоит на полке: книга (корешком или обложкой), предмет, своя фигурка или пустое место.
 final class ShelfItem {
-  const ShelfItem.book(String this.bookId, {this.front = false, this.lying = false, this.group})
-    : assert(!front || !lying),
-      decor = null,
-      figure = null;
-  const ShelfItem.decor(Decor this.decor, {this.group})
+  const ShelfItem.book(
+    String this.bookId, {
+    this.front = false,
+    this.lying = false,
+    this.group,
+    this.cell,
+  }) : assert(!front || !lying),
+       decor = null,
+       figure = null,
+       gap = null;
+  const ShelfItem.decor(Decor this.decor, {this.group, this.cell})
     : bookId = null,
       front = false,
       lying = false,
-      figure = null;
-  const ShelfItem.figure(Figure this.figure, {this.group})
+      figure = null,
+      gap = null;
+  const ShelfItem.figure(Figure this.figure, {this.group, this.cell})
     : bookId = null,
       decor = null,
       front = false,
-      lying = false;
+      lying = false,
+      gap = null;
+
+  /// Пустое место (Брэд, 29.12.2026): невидимая «книга» шириной [gap].
+  const ShelfItem.gap(double this.gap, {this.group, this.cell})
+    : bookId = null,
+      decor = null,
+      front = false,
+      lying = false,
+      figure = null;
+
+  /// Самое узкое пустое место и новое, шириной примерно в две книги.
+  static const gapMin = .08;
+  static const gapNew = .35;
 
   final String? bookId;
   final Decor? decor;
   final Figure? figure;
+
+  /// Ширина пустого места в высотах ряда: на телефоне и компьютере оно одинаковое рядом
+  /// с книгами. Шире доски не рисуется.
+  final double? gap;
 
   /// Книга стоит обложкой к читателю, а не корешком.
   final bool front;
@@ -445,6 +472,9 @@ final class ShelfItem {
 
   /// Группа ([ShelfGroup.id]), в которой стоит вещь; `null` — без группы.
   final String? group;
+
+  /// Ячейка стеллажа на широком экране ([BookcasePlan]); `null` — там же, где вещь перед ней.
+  final int? cell;
 
   bool get isBook => bookId != null;
 
@@ -459,14 +489,22 @@ final class ShelfItem {
     front: pose == BookPose.front,
     lying: pose == BookPose.lying,
     group: group,
+    cell: cell,
   );
 
   /// Та же вещь в группе [id] (`null` — вне группы).
-  ShelfItem inGroup(String? id) => isBook
-      ? ShelfItem.book(bookId!, front: front, lying: lying, group: id)
+  ShelfItem inGroup(String? id) => _with(id, cell);
+
+  /// Та же вещь в ячейке стеллажа [id].
+  ShelfItem inCell(int? id) => _with(group, id);
+
+  ShelfItem _with(String? group, int? cell) => isBook
+      ? ShelfItem.book(bookId!, front: front, lying: lying, group: group, cell: cell)
       : figure != null
-      ? ShelfItem.figure(figure!, group: id)
-      : ShelfItem.decor(decor!, group: id);
+      ? ShelfItem.figure(figure!, group: group, cell: cell)
+      : gap != null
+      ? ShelfItem.gap(gap!, group: group, cell: cell)
+      : ShelfItem.decor(decor!, group: group, cell: cell);
 
   @override
   bool operator ==(Object other) =>
@@ -474,18 +512,22 @@ final class ShelfItem {
       other.bookId == bookId &&
       other.decor == decor &&
       other.figure == figure &&
+      other.gap == gap &&
       other.front == front &&
       other.lying == lying &&
-      other.group == group;
+      other.group == group &&
+      other.cell == cell;
 
   @override
-  int get hashCode => Object.hash(bookId, decor, figure, front, lying, group);
+  int get hashCode => Object.hash(bookId, decor, figure, gap, front, lying, group, cell);
 
   @override
   String toString() => isBook
       ? 'book($bookId${front ? ', front' : ''}${lying ? ', lying' : ''})'
       : figure != null
       ? 'figure(${figure!.picture})'
+      : gap != null
+      ? 'gap($gap)'
       : 'decor(${decor!.name})';
 }
 
@@ -605,6 +647,7 @@ final class Shelf {
     this.groups = const [],
     this.hangs = const [],
     this.crown = true,
+    this.plan,
   });
 
   /// Общая полка библиотеки: на ней все книги (Брэд, 27.12.2026). У всех устройств один id,
@@ -674,6 +717,9 @@ final class Shelf {
 
   /// Над первым рядом — ещё одна доска без книг, только для украшений.
   final bool crown;
+
+  /// Стеллаж на широком экране: ряды и стенки; `null` — ровные клетки по ширине окна.
+  final BookcasePlan? plan;
 
   /// Повесить [hang] (или поменять, если такое уже висит); новое — поверх всех.
   Shelf withHang(ShelfHang hang) => copyWith(
@@ -866,6 +912,22 @@ final class Shelf {
     return copyWith(items: [...before, ...run, ...after]);
   }
 
+  /// Сделать пустое место [index] шириной [gap]; там уже не оно — ничего не менять.
+  Shelf withGap(int index, double gap) => index >= items.length || items[index].gap == null
+      ? this
+      : copyWith(
+          items: [
+            for (final (i, item) in items.indexed)
+              i == index
+                  ? ShelfItem.gap(
+                      math.max(ShelfItem.gapMin, gap),
+                      group: item.group,
+                      cell: item.cell,
+                    )
+                  : item,
+          ],
+        );
+
   /// Убрать вещь с места [index].
   Shelf without(int index) => _withGroups([...items]..removeAt(index), groups);
 
@@ -904,6 +966,8 @@ final class Shelf {
     List<ShelfGroup>? groups,
     List<ShelfHang>? hangs,
     bool? crown,
+    BookcasePlan? plan,
+    bool clearPlan = false,
   }) => Shelf(
     id: id,
     name: name ?? this.name,
@@ -918,6 +982,7 @@ final class Shelf {
     groups: groups ?? this.groups,
     hangs: hangs ?? this.hangs,
     crown: crown ?? this.crown,
+    plan: clearPlan ? null : (plan ?? this.plan),
   );
 
   /// Что видно на полке: у полки по правилу книги берутся из [ruleBooks] (новые в конце),

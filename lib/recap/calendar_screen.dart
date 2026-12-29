@@ -154,13 +154,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
       body: LayoutBuilder(
         builder: (context, box) {
           final wide = box.maxWidth >= 900;
-          final side = wide ? 48.0 : 20.0;
+          final side = wide ? pageSide(box.maxWidth) : 20.0;
           return ListView(
             padding: EdgeInsets.fromLTRB(side, top, side, media.padding.bottom + 40),
             children: [
               Center(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: wide ? 1080 : 560),
+                  constraints: BoxConstraints(maxWidth: wide ? double.infinity : 560),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

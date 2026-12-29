@@ -5,6 +5,8 @@ import 'package:lumen/reading/reader_controls.dart';
 import 'package:lumen/library/book_look_art.dart' show BookSpine;
 import 'package:image/image.dart' as img;
 import 'package:lumen/shelves/figure.dart';
+import 'package:lumen/library/widgets.dart' show ThickSlider;
+import 'package:lumen/shelves/gap_art.dart';
 import 'package:lumen/shelves/hang_art.dart';
 import 'package:lumen/shelves/plaque_art.dart';
 import 'package:lumen/shelves/shelf_art.dart';
@@ -279,6 +281,68 @@ void main() {
     await holdAndMove(tester, tester.getCenter(find.byType(Plaque).first), end);
     await tester.pumpAndSettle(const Duration(seconds: 1));
     expect((await common(store)).bookIds, ['b5', 'b1', 'b2', 'b3', 'b4']);
+  });
+
+  testWidgets('пустое место: ставят из «Украсить», ширину меняют ручкой и ползунком', (
+    tester,
+  ) async {
+    final store = await cycleBetween(tester);
+    double left(String id) => tester.getRect(spineOfBook(id)).left;
+    await tester.tap(find.bySemanticsLabel('Украсить полку'));
+    await tester.pumpAndSettle();
+    // Перетащили внутрь цикла «Море», между b2 и b3: там и осталось.
+    final between = tester.getRect(spineOfBook('b2')).centerRight;
+    await holdAndMove(tester, tester.getCenter(find.bySemanticsLabel('Пустое место')), between);
+    expect((await common(store)).items, const [
+      ShelfItem.book('b1'),
+      ShelfItem.book('b2'),
+      ShelfItem.gap(ShelfItem.gapNew),
+      ShelfItem.book('b3'),
+      ShelfItem.book('b4'),
+    ]);
+    expect(find.byType(GapPanel), findsOneWidget);
+
+    // Ручка тянет правый край.
+    final before = left('b3');
+    await tester.drag(find.byKey(const ValueKey('gap-handle')), const Offset(40, 0));
+    await tester.pumpAndSettle();
+    expect(left('b3'), closeTo(before + 40, 1));
+    final wide = (await common(store)).items[2].gap!;
+    expect(wide, greaterThan(ShelfItem.gapNew));
+    // Ползунок — во всю доску: ничего не вылезает.
+    await tester.tapAt(tester.getRect(find.byType(ThickSlider)).centerRight - const Offset(1, 0));
+    await tester.pumpAndSettle();
+    expect((await common(store)).items[2].gap, greaterThan(wide));
+    expect(tester.takeException(), isNull);
+    await tester.tapAt(tester.getRect(find.byType(ThickSlider)).centerLeft + const Offset(80, 0));
+    await tester.pumpAndSettle();
+
+    // В библиотеке его не видно, но книги раздвинуты, а табличка одна.
+    await tester.tap(find.text('Готово').first);
+    await tester.pumpAndSettle();
+    if (find.byType(GapFrame).evaluate().isNotEmpty) {
+      await tester.tap(find.text('Готово').first);
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(GapFrame), findsNothing);
+    expect(left('b3') - tester.getRect(spineOfBook('b2')).right, greaterThan(12));
+    expect(find.byType(Plaque), findsOneWidget);
+    // Пустое место можно зажать и переставить прямо здесь, одно, без цикла.
+    final gap = Offset(left('b3') - 8, tester.getRect(spineOfBook('b3')).center.dy);
+    await holdAndMove(tester, gap, tester.getRect(spineOfBook('b1')).centerLeft);
+    final moved = (await common(store)).items;
+    expect(moved.first.gap, isNotNull);
+    expect((await common(store)).bookIds, ['b1', 'b2', 'b3', 'b4']);
+
+    // Убирают в настройке.
+    await tester.tap(find.bySemanticsLabel('Украсить полку'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Пустое место: настроить'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Убрать'));
+    await tester.pumpAndSettle();
+    expect((await common(store)).items.every((i) => i.isBook), isTrue);
+    expect(find.byType(GapPanel), findsNothing);
   });
 
   testWidgets('книга ложится на бок из меню, лежащие рядом — стопкой', (tester) async {

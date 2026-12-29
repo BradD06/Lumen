@@ -5,6 +5,7 @@ library;
 
 import 'dart:convert';
 
+import 'bookcase.dart';
 import 'shelf.dart';
 
 /// Статус книги. `null` в [BookInfo.status] — приложение ставит его само.
@@ -571,6 +572,76 @@ final class BookWorld {
   int get hashCode => Object.hash(id, jsonEncode(toJson()));
 }
 
+/// Чей каждый из [items]: у книги — [of], у вещи между двумя книгами одного хозяина — он же.
+List<String?> _runsOf(List<ShelfItem> items, String? Function(ShelfItem book) of) {
+  final out = [for (final i in items) i.isBook ? of(i) : null];
+  int? before;
+  for (final (i, item) in items.indexed) {
+    if (!item.isBook) continue;
+    if (before != null && out[before] == out[i]) out.fillRange(before + 1, i, out[i]);
+    before = i;
+  }
+  return out;
+}
+
+/// [items], где книги [order] собраны подряд в этом порядке, в группе [group], на месте первой
+/// из них. Вещи (предметы, фигурки, пустые места) между двумя этими книгами остаются внутри:
+/// между книгами одной части ([partOf]: цикл мира) — после той же по счёту книги части, между
+/// частями — на той же по счёту границе. Остальные вещи и книги стоят, как стояли.
+List<ShelfItem> _gathered(
+  List<ShelfItem> items,
+  List<String> order, {
+  required String group,
+  required String Function(String bookId) partOf,
+}) {
+  final run = order.toSet();
+  final runs = _runsOf(items, (i) => run.contains(i.bookId) ? group : null);
+  final books = <String, ShelfItem>{};
+  final inPart = <(String, int), List<ShelfItem>>{};
+  final onBorder = <int, List<ShelfItem>>{};
+  final seen = <String, int>{};
+  final rest = <ShelfItem>[];
+  int? at;
+  String? part;
+  var borders = 0;
+  for (final (i, item) in items.indexed) {
+    if (runs[i] == null) {
+      rest.add(item);
+    } else if (item.bookId case final id?) {
+      at ??= rest.length;
+      books[id] = item;
+      final next = partOf(id);
+      if (part != null && next != part) borders++;
+      part = next;
+      seen[next] = (seen[next] ?? 0) + 1;
+    } else {
+      final next = items.skip(i).firstWhere((n) => n.isBook).bookId!;
+      final place = partOf(next) == part
+          ? inPart[(part!, seen[part]!)] ??= []
+          : onBorder[borders] ??= [];
+      place.add(item.inGroup(group));
+    }
+  }
+  final line = <ShelfItem>[];
+  final placed = <String, int>{};
+  var border = 0;
+  for (final (i, id) in order.indexed) {
+    line.add(books[id]!.inGroup(group));
+    final now = partOf(id);
+    final n = placed[now] = (placed[now] ?? 0) + 1;
+    line.addAll(inPart.remove((now, n)) ?? const []);
+    if (i + 1 < order.length && partOf(order[i + 1]) != now) {
+      line.addAll(onBorder.remove(border++) ?? const []);
+    }
+  }
+  // Границ стало меньше: лишнее — сразу за книгами.
+  final left = [
+    for (final l in onBorder.values)
+      for (final i in l) i.inGroup(null),
+  ];
+  return rest..insertAll(at ?? rest.length, [...line, ...left]);
+}
+
 /// Миры на полке: книги одного мира, которые стоят на полке, собраны подряд в группу
 /// `world:<id>` по порядку мира, под табличкой с его названием. Книга мира уходит из своей
 /// обычной группы; группа мира, в которой осталось меньше двух книг, распускается.
@@ -591,7 +662,7 @@ extension WorldsOnShelf on Shelf {
       ];
       if (order.length < 2) continue;
       alive.add(world.groupId);
-      shelf = shelf._worldRun(world, order);
+      shelf = shelf._worldRun(world, order, infos);
     }
     // Мир удалили или в нём меньше двух книг на этой полке — табличка уходит.
     for (final g in [...shelf.groups]) {
@@ -604,28 +675,36 @@ extension WorldsOnShelf on Shelf {
 
   /// Вещи [what] переставили на полке перед вещью [to] (Брэд, 29.12.2026). Внутри своего мира
   /// цикл или книга меняются местами с соседями, и так же меняется список мира; за его пределы
-  /// уезжает весь мир. В чужой мир не встать: место — с его ближнего края. Возвращает полку без
-  /// групп и мир, если его порядок изменился.
+  /// уезжает весь мир. В чужой мир книге не встать: место — с его ближнего края. Предмет, фигурка
+  /// и пустое место встают куда угодно, а стоящие внутри мира ездят вместе с ним. Возвращает
+  /// полку без групп и мир, если его порядок изменился. [cell] — ячейка
+  /// стеллажа, куда они встают.
   (Shelf, BookWorld?) rearranged(
     Set<int> what,
     int to,
     List<BookWorld> worlds,
     Map<String, BookInfo> infos,
-    Map<String, String> titles,
-  ) {
+    Map<String, String> titles, {
+    int? cell,
+  }) {
     BookWorld? worldOf(ShelfItem item) => item.bookId == null
         ? null
         : worlds.where((w) => w.includes(item.bookId!, infos[item.bookId])).firstOrNull;
-    final of = [for (final i in items) worldOf(i)?.id];
+    final of = _runsOf(items, (i) => worldOf(i)?.id);
     final mine = {for (final i in what) ?of[i]};
     var all = what;
     var at = to;
     BookWorld? changed;
+    var inside = false;
     final home = mine.length == 1 ? mine.single : null;
-    if (home != null && to >= of.indexOf(home) && to <= of.lastIndexOf(home) + 1) {
+    if (what.every((i) => !items[i].isBook)) {
+      // Не книга: порядок мира не меняется, место любое.
+    } else if (home != null && to >= of.indexOf(home) && to <= of.lastIndexOf(home) + 1) {
       final world = worlds.firstWhere((w) => w.id == home);
       final next = world.inOrderOf(movedAll(what, to).bookIds, infos, titles);
       if (next != world) changed = next;
+      // Книги расставит сам мир по новому списку, а вещи между его циклами остаются между ними.
+      inside = true;
     } else {
       all = {
         ...what,
@@ -638,7 +717,8 @@ extension WorldsOnShelf on Shelf {
       }
     }
     final now = [for (final w in worlds) w.id == changed?.id ? changed! : w];
-    final shelf = movedAll(all, at)
+    final placed = cell == null ? this : inCell(all, cell);
+    final shelf = (inside ? placed : placed.movedAll(all, at))
         .withoutGroups()
         .withWorlds(now, infos, titles)
         .withoutGroups()
@@ -647,25 +727,18 @@ extension WorldsOnShelf on Shelf {
     return (shelf, changed);
   }
 
-  Shelf _worldRun(BookWorld world, List<String> order) {
+  Shelf _worldRun(BookWorld world, List<String> order, Map<String, BookInfo> infos) {
     final id = world.groupId;
     final inWorld = order.toSet();
-    final byBook = {
-      for (final i in items)
-        if (i.bookId != null && inWorld.contains(i.bookId)) i.bookId!: i,
-    };
-    final rest = <ShelfItem>[];
-    int? at;
-    for (final item in items) {
-      if (item.bookId != null && inWorld.contains(item.bookId)) {
-        at ??= rest.length;
-      } else if (item.group == id) {
-        rest.add(item.inGroup(null));
-      } else {
-        rest.add(item);
-      }
-    }
-    rest.insertAll(at ?? rest.length, [for (final b in order) byBook[b]!.inGroup(id)]);
+    final rest = _gathered(
+      [for (final i in items) i.group == id && !inWorld.contains(i.bookId) ? i.inGroup(null) : i],
+      order,
+      group: id,
+      partOf: (b) {
+        final series = _seriesKey(infos[b]?.series ?? '');
+        return series.isEmpty ? 'book:$b' : 'series:$series';
+      },
+    );
     final old = groupById(id);
     final group = old == null
         ? ShelfGroup(id: id, name: world.title, style: PlaqueStyle.glow)
@@ -687,9 +760,10 @@ extension WorldsOnShelf on Shelf {
 }
 
 /// Циклы на общей полке (Брэд, 28.12.2026): книги одного цикла всегда стоят рядом, по номеру
-/// в цикле, под табличкой с его названием. Встают туда, где стоит первая из них; предмет между
-/// ними отходит за цикл. Табличка есть, когда на полке хотя бы две книги цикла. Группы циклов
-/// не хранятся: их каждый раз собирают из сведений о книгах (`Shelf.withoutGroups` перед записью).
+/// в цикле, под табличкой с его названием. Встают туда, где стоит первая из них; предметы и пустые
+/// места между двумя его книгами остаются внутри (Брэд, 29.12.2026). Табличка есть, когда на полке
+/// хотя бы две книги цикла. Группы циклов не хранятся: их каждый раз собирают из сведений о книгах
+/// (`Shelf.withoutGroups` перед записью).
 extension CyclesOnShelf on Shelf {
   static const groupPrefix = 'cycle:';
 
@@ -701,24 +775,10 @@ extension CyclesOnShelf on Shelf {
     }
     cycles.removeWhere((_, books) => books.length < 2);
     if (cycles.isEmpty) return this;
-    final cycleOf = {
-      for (final MapEntry(:key, value: books) in cycles.entries)
-        for (final id in books) id: key,
-    };
-    final itemOf = {
-      for (final i in items)
-        if (cycleOf.containsKey(i.bookId)) i.bookId!: i,
-    };
-    final placed = <String>{};
-    final out = <ShelfItem>[];
-    for (final item in items) {
-      final key = cycleOf[item.bookId];
-      if (key == null) {
-        out.add(item);
-      } else if (placed.add(key)) {
-        cycles[key]!.sort(_byNumber(infos, titles));
-        out.addAll([for (final id in cycles[key]!) itemOf[id]!.inGroup(groupPrefix + key)]);
-      }
+    var out = items;
+    for (final MapEntry(:key, value: books) in cycles.entries) {
+      books.sort(_byNumber(infos, titles));
+      out = _gathered(out, books, group: groupPrefix + key, partOf: (_) => '');
     }
     return copyWith(
       items: out,

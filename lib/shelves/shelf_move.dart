@@ -6,20 +6,28 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/bookmark.dart';
 import '../theme/graphite.dart';
-import 'decor_art.dart';
 
 /// Что тащат по полке (Брэд, 28.12.2026: зажать книгу или табличку цикла и переставить):
-/// вещи с мест [what] вместе или новый предмет [decor] из шторки «Украсить».
+/// вещи с мест [what] вместе или новая вещь [item] из шторки «Украсить».
 @immutable
 final class ShelfDrag {
-  const ShelfDrag({this.what = const {}, this.decor, this.lying = false, required this.grip});
+  const ShelfDrag({
+    this.what = const {},
+    this.item,
+    this.lying = false,
+    this.loose = false,
+    required this.grip,
+  });
 
   /// Номера вещей в `Shelf.items`.
   final Set<int> what;
-  final Decor? decor;
+  final ShelfItem? item;
 
   /// Тащат одну лежащую книгу: её можно вложить в стопку.
   final bool lying;
+
+  /// Тащат не книгу: предмет, фигурку или пустое место можно поставить и внутрь цикла.
+  final bool loose;
 
   /// Где палец на картинке, которая едет под ним.
   final Offset grip;
@@ -28,7 +36,14 @@ final class ShelfDrag {
 /// Место, куда можно поставить вещь: перед вещью [at], черта — [mark] (в координатах полки).
 @immutable
 final class ShelfSlot {
-  const ShelfSlot({required this.at, required this.mark, this.stack});
+  const ShelfSlot({
+    required this.at,
+    required this.mark,
+    this.stack,
+    this.inside = false,
+    this.cell,
+    this.area,
+  });
 
   final int at;
   final Rect mark;
@@ -36,19 +51,30 @@ final class ShelfSlot {
   /// Место между книгами стопки: прямоугольник стопки. Только для лежащих книг.
   final Rect? stack;
 
+  /// Место между книгами одного цикла. Только для вещей, не для книг.
+  final bool inside;
+
+  /// Ячейка стеллажа, куда встанет вещь, и её прямоугольник (светится под пальцем).
+  final int? cell;
+  final Rect? area;
+
   /// Ближайшее к пальцу [p] место из [rows] (места каждого ряда); `null` — мест нет.
-  static ShelfSlot? nearest(List<List<ShelfSlot>> rows, Offset p, {required bool lying}) {
+  static ShelfSlot? nearest(List<List<ShelfSlot>> rows, Offset p, ShelfDrag drag) {
     double far(ShelfSlot s) => (s.mark.center.dy - p.dy).abs();
     List<ShelfSlot>? row;
     var best = double.infinity;
-    for (final r in rows) {
+    for (final all in rows) {
+      final r = [
+        for (final s in all)
+          if (drag.loose || !s.inside) s,
+      ];
       final standing = r.where((s) => s.stack == null).firstOrNull;
       if (standing == null || far(standing) >= best) continue;
       best = far(standing);
       row = r;
     }
     if (row == null) return null;
-    if (lying) {
+    if (drag.lying) {
       final inside = [
         for (final s in row)
           if (s.stack case final Rect box
@@ -65,10 +91,11 @@ final class ShelfSlot {
 /// Полка, по которой тащат вещи: показывает чертой, куда встанет вещь, прокручивает страницу,
 /// когда палец у края экрана, и сообщает место в [onDrop].
 class ShelfDragLayer extends StatefulWidget {
-  const ShelfDragLayer({super.key, required this.rows, required this.onDrop, required this.child});
+  const ShelfDragLayer({super.key, required this.find, required this.onDrop, required this.child});
 
-  final List<List<ShelfSlot>> rows;
-  final void Function(ShelfDrag drag, int at) onDrop;
+  /// Место для вещи под пальцем; `null` — ставить некуда.
+  final ShelfSlot? Function(Offset p, ShelfDrag drag) find;
+  final void Function(ShelfDrag drag, ShelfSlot slot) onDrop;
   final Widget child;
 
   @override
@@ -116,7 +143,7 @@ class _ShelfDragLayerState extends State<ShelfDragLayer> {
     // Отпустили сбоку от полки: [DragTarget] этого не видит.
     if (drag == null || slot == null) return;
     _clear();
-    widget.onDrop(drag, slot.at);
+    widget.onDrop(drag, slot);
   }
 
   /// Палец сбоку от полки, на полях экрана: вещь встаёт с ближнего края.
@@ -131,9 +158,7 @@ class _ShelfDragLayerState extends State<ShelfDragLayer> {
     if (!mounted || finger == null) return;
     final box = context.findRenderObject()! as RenderBox;
     final drag = _over ?? (_beside(box, finger) ? _drag.value : null);
-    final slot = drag == null
-        ? null
-        : ShelfSlot.nearest(widget.rows, box.globalToLocal(finger), lying: drag.lying);
+    final slot = drag == null ? null : widget.find(box.globalToLocal(finger), drag);
     if (slot?.mark == _slot?.mark) return;
     if (_slot != null && slot != null) HapticFeedback.selectionClick();
     setState(() => _slot = slot);
@@ -157,12 +182,21 @@ class _ShelfDragLayerState extends State<ShelfDragLayer> {
       onAcceptWithDetails: (d) {
         final slot = _slot;
         _clear();
-        if (slot != null) widget.onDrop(d.data, slot.at);
+        if (slot != null) widget.onDrop(d.data, slot);
       },
       builder: (context, _, _) => Stack(
         clipBehavior: Clip.none,
         children: [
           widget.child,
+          if (_slot?.area case final area?)
+            Positioned.fromRect(
+              rect: area,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(border: Border.all(color: Graphite.accent, width: 2)),
+                ),
+              ),
+            ),
           if (_slot case final slot?)
             Positioned.fromRect(
               rect: slot.mark,
@@ -204,6 +238,7 @@ class ShelfGrab extends StatelessWidget {
     required this.child,
     this.fade = true,
     this.lying = false,
+    this.loose = false,
     this.delay = const Duration(milliseconds: 300),
   });
 
@@ -213,6 +248,7 @@ class ShelfGrab extends StatelessWidget {
   final WidgetBuilder picture;
   final bool fade;
   final bool lying;
+  final bool loose;
   final Duration delay;
   final Widget child;
 
@@ -228,6 +264,7 @@ class ShelfGrab extends StatelessWidget {
     final drag = ShelfDrag(
       what: what,
       lying: lying,
+      loose: loose,
       grip: Offset(small.width / 2, lying ? small.height + 16 : small.height * .8),
     );
     final progress = context.getInheritedWidgetOfExactType<CoverProgress>()?.done;
@@ -273,25 +310,29 @@ class ShelfGrab extends StatelessWidget {
   }
 }
 
-/// Новый предмет из шторки «Украсить»: тянуть на полку.
-class DecorDraggable extends StatelessWidget {
-  const DecorDraggable({super.key, required this.decor, required this.child});
+/// Новая вещь из шторки «Украсить»: тянуть на полку. Под пальцем едет [picture] размером [size].
+class ShelfItemDraggable extends StatelessWidget {
+  const ShelfItemDraggable({
+    super.key,
+    required this.item,
+    required this.size,
+    required this.picture,
+    required this.child,
+  });
 
-  final Decor decor;
+  final ShelfItem item;
+  final Size size;
+  final Widget picture;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final (w, h, _) = decorArt(decor);
-    final grip = Offset(w / 2, h * .8);
+    final grip = Offset(size.width / 2, size.height * .8);
     return LongPressDraggable<ShelfDrag>(
-      data: ShelfDrag(decor: decor, grip: grip),
+      data: ShelfDrag(item: item, loose: true, grip: grip),
       delay: const Duration(milliseconds: 150),
       dragAnchorStrategy: (_, _, _) => grip,
-      feedback: Material(
-        type: MaterialType.transparency,
-        child: DecorPicture(decor: decor),
-      ),
+      feedback: Material(type: MaterialType.transparency, child: picture),
       child: child,
     );
   }

@@ -259,9 +259,11 @@ void main() {
         groups: const [group],
         items: [
           const ShelfItem.book('b1', group: 'g', lying: true),
+          const ShelfItem.gap(2, cell: 1),
           ShelfItem.figure(figure),
         ],
         hangs: [hang],
+        plan: BookcasePlan.even(columns: 3, rows: 1),
       ),
     );
     await mac.sync();
@@ -275,6 +277,8 @@ void main() {
     final shelf = (await phone.store.watchShelves().first).single;
     expect(shelf.groups, [group]);
     expect(shelf.items.first, const ShelfItem.book('b1', group: 'g', lying: true));
+    expect(shelf.items[1], const ShelfItem.gap(2, cell: 1));
+    expect(shelf.plan, BookcasePlan.even(columns: 3, rows: 1));
     expect(shelf.items.last, ShelfItem.figure(figure));
     expect(await phone.store.readPicture(figurePic), [5, 5, 5]);
     expect(await phone.store.readPicture(framePic), [4, 4]);

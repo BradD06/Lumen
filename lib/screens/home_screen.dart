@@ -211,41 +211,36 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) _scrolled();
     });
     _tint(shown?.book);
-    final side = wide ? 40.0 : 20.0;
+    final side = pageSide(media.size.width);
     return ListView(
       key: const PageStorageKey('home'),
       controller: _scroll,
       padding: EdgeInsets.only(top: shown == null ? top + 76 : 0),
       children: [
         if (shown != null) _Hero(started: shown, wide: wide, height: _coverHeight, store: _store!),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1280),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: side),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (shown == null)
-                    EmptyCard(
-                      iconPath: Icons24.books,
-                      title: 'Здесь будет ваша книга',
-                      text:
-                          'Добавьте книгу, и Lumen прочитает её вслух. С главной можно будет '
-                          'продолжить с того же места.',
-                      action: 'Добавить книгу',
-                      onAction: () => TabSwitcher.of(context)(AppTab.add),
-                    ),
-                  const RecapReadyCard(),
-                  if (rows.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    _StartedRows(rows: rows.take(wide ? 4 : 2).toList(), store: _store!),
-                  ],
-                  const SizedBox(height: 28),
-                  _Offers(wide: wide, own: shown != null),
-                ],
-              ),
-            ),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: side),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (shown == null)
+                EmptyCard(
+                  iconPath: Icons24.books,
+                  title: 'Здесь будет ваша книга',
+                  text:
+                      'Добавьте книгу, и Lumen прочитает её вслух. С главной можно будет '
+                      'продолжить с того же места.',
+                  action: 'Добавить книгу',
+                  onAction: () => TabSwitcher.of(context)(AppTab.add),
+                ),
+              const RecapReadyCard(),
+              if (rows.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                _StartedRows(rows: rows.take(wide ? 4 : 2).toList(), store: _store!),
+              ],
+              const SizedBox(height: 28),
+              _Offers(wide: wide, own: shown != null),
+            ],
           ),
         ),
         const BottomRoom(),
@@ -522,7 +517,7 @@ class _StartedRows extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 700 ? 2 : 1;
+      final columns = constraints.maxWidth >= 1400 ? 4 : (constraints.maxWidth >= 700 ? 2 : 1);
       final width = (constraints.maxWidth - 40 * (columns - 1)) / columns;
       return Wrap(
         spacing: 40,

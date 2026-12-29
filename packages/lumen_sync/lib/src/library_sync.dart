@@ -474,15 +474,19 @@ final class LibrarySync {
             if (i.front) 'front': true,
             if (i.lying) 'lying': true,
             'group': ?i.group,
+            'cell': ?i.cell,
           }
         else if (i.figure != null)
-          {'figure': i.figure!.toJson(), 'group': ?i.group}
+          {'figure': i.figure!.toJson(), 'group': ?i.group, 'cell': ?i.cell}
+        else if (i.gap != null)
+          {'gap': i.gap, 'group': ?i.group, 'cell': ?i.cell}
         else
-          {'decor': i.decor!.name, 'group': ?i.group},
+          {'decor': i.decor!.name, 'group': ?i.group, 'cell': ?i.cell},
     ],
     if (s.groups.isNotEmpty) 'groups': [for (final g in s.groups) g.toJson()],
     if (s.hangs.isNotEmpty) 'hangs': [for (final h in s.hangs) h.toJson()],
     if (!s.crown) 'crown': false,
+    'plan': ?s.plan?.toJson(),
   };
 
   static Shelf shelfFromJson(String id, Map<dynamic, dynamic> json) {
@@ -505,11 +509,26 @@ final class LibrarySync {
               front: i['front'] == true,
               lying: i['lying'] == true && i['front'] != true,
               group: i['group'] as String?,
+              cell: (i['cell'] as num?)?.toInt(),
             )
           else if (Figure.fromJson(i['figure']) case final figure?)
-            ShelfItem.figure(figure, group: i['group'] as String?)
+            ShelfItem.figure(
+              figure,
+              group: i['group'] as String?,
+              cell: (i['cell'] as num?)?.toInt(),
+            )
+          else if (i['gap'] case final num gap)
+            ShelfItem.gap(
+              gap.toDouble(),
+              group: i['group'] as String?,
+              cell: (i['cell'] as num?)?.toInt(),
+            )
           else if (Decor.byName(i['decor'] as String?) case final decor?)
-            ShelfItem.decor(decor, group: i['group'] as String?),
+            ShelfItem.decor(
+              decor,
+              group: i['group'] as String?,
+              cell: (i['cell'] as num?)?.toInt(),
+            ),
       ],
       groups: [
         for (final g in (json['groups'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
@@ -517,6 +536,7 @@ final class LibrarySync {
       ],
       hangs: [for (final h in json['hangs'] as List? ?? const []) ?ShelfHang.fromJson(h)],
       crown: json['crown'] as bool? ?? true,
+      plan: BookcasePlan.fromJson(json['plan']),
     ).hungGarlands();
   }
 }

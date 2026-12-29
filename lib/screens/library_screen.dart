@@ -581,9 +581,11 @@ class _BookGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Телефон — 2 колонки, планшет — 4, компьютер — 8 (макет «Экран»).
+        // Телефон — 2 колонки, планшет — 4, компьютер — 8 (макет «Экран»), шире — больше.
         final width = constraints.maxWidth;
-        final columns = width >= 960 ? 8 : (width >= 700 ? 6 : (width >= 500 ? 4 : 2));
+        final columns = width >= 960
+            ? math.max(8, width ~/ 170)
+            : (width >= 700 ? 6 : (width >= 500 ? 4 : 2));
         const gap = 14.0;
         return GridView.builder(
           shrinkWrap: true,

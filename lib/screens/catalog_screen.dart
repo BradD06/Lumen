@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:lumen_voice/lumen_voice.dart' show Catalog, CatalogEntry;
 import 'package:material_ui/material_ui.dart';
 
@@ -346,7 +348,7 @@ class _WeekCard extends StatelessWidget {
   }
 }
 
-/// Книги жанра или поиска сеткой: на телефоне две в ряд, на компьютере шесть.
+/// Книги жанра или поиска сеткой: на телефоне две в ряд, на компьютере от шести.
 class _Found extends StatelessWidget {
   const _Found({required this.books});
 
@@ -369,7 +371,7 @@ class _Found extends StatelessWidget {
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             final columns = width >= 960
-                ? 6
+                ? math.max(6, width ~/ 200)
                 : width >= 700
                 ? 4
                 : width >= 500
