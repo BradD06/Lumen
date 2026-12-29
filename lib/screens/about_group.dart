@@ -42,8 +42,8 @@ class AboutGroup extends StatelessWidget {
   );
 }
 
-/// Лицензии шрифтов (OFL): пакеты Flutter добавляет сам, шрифты из `assets/fonts` — нет.
-void registerFontLicenses() => LicenseRegistry.addLicense(() async* {
+/// Лицензии шрифтов (OFL) и музыки: пакеты Flutter добавляет сам, файлы из `assets` — нет.
+void registerAssetLicenses() => LicenseRegistry.addLicense(() async* {
   for (final (font, file) in const [
     ('Wix Madefor Display', 'OFL-WixMadeforDisplay.txt'),
     ('Geologica', 'OFL-Geologica.txt'),
@@ -52,4 +52,7 @@ void registerFontLicenses() => LicenseRegistry.addLicense(() async* {
   ]) {
     yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('assets/fonts/$file'));
   }
+  yield LicenseEntryWithLineBreaks([
+    'Фоновая музыка',
+  ], await rootBundle.loadString('assets/music/LICENSES.txt'));
 });

@@ -57,6 +57,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     'narration.musicVolume',
     'narration.musicTrack',
     'narration.voiceVolume',
+    'reader.music',
     'voices.favorites',
     'voices.recents',
     'reader.page.theme',

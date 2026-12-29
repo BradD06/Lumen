@@ -38,7 +38,8 @@ Lumen is being built stage by stage (see [Roadmap](#roadmap)). The full, checked
 - **Text like song lyrics.** A pinned header with a small cover, chapter and book. The paragraph being read is white, the ones already read fade out; the current sentence sits on a soft grey plate and the spoken word on a sand one. The text follows the voice, and tapping any word reads from there. It uses the reader's font, theme, column and margins.
 - **Mini-player** above the bottom island on every screen while a book plays: cover, book and chapter, pause and next phrase, a thin progress line. Tap it to go back to the book.
 - One narrator for the whole book: the first phrase starts fast, then the voice reads whole paragraphs for natural intonation, with audiobook-style pauses between them. Phrases are cached on the device and the next ones are prepared in advance.
-- Separate volume for the narrator and the background music (two calm tracks of our own), speed 0.75–3×, sleep timer (5–60 min or end of chapter).
+- Separate volume for the narrator and the background music (eight calm tracks), speed 0.75–3×, sleep timer (5–60 min or end of chapter).
+- Reading with your eyes: a reading timer (10–60 min) with the same calm music, which fades out when the time is up.
 - Keeps playing in the background and on the lock screen, with cover and controls there and on headphones.
 - When the server can't be reached, Lumen says plainly which it is (server not responding, no internet, wrong key), keeps waiting for about a minute, then reads with the device's own voice until the server is back.
 

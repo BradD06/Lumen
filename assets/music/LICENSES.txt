@@ -1,0 +1,19 @@
+Фоновая музыка Lumen
+
+Все записи можно использовать в платном приложении. Чужие записи отданы авторами в общественное достояние (CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/): разрешение и упоминание автора не обязательны, мы упоминаем их из уважения. Записи обработаны: срезан низ, выровнена громкость, часть укорочена или склеена.
+
+Тихий вечер (evening.mp3), Дождь за окном (rain.mp3): нарисованы программой Lumen (tool/make_music.py), чужих прав нет.
+
+Ария Баха (aria.mp3): И. С. Бах, «Гольдберг-вариации», Ария. Играет Kimiko Ishizaka, альбом The Open Goldberg Variations (2012). CC0 1.0: указано в самом файле. https://freemusicarchive.org/music/Kimiko_Ishizaka/The_Open_Goldberg_Variations/
+
+Арфа (harp.mp3): Kevin MacLeod, «Connecting Rainbows» (в файле: dedicated to the Public Domain, October 2015) и «Painting Room» (2016). CC0 1.0 по каталогу FreePD.com.
+
+Две гитары (guitar.mp3): Komiku, «Champ de tournesol» и «La Citadelle», альбом It's time for adventure ! (2016). CC0 1.0: страница альбома и каталог FreePD.com. https://freemusicarchive.org/music/Komiku/Its_time_for_adventure_/
+
+Калимба (kalimba.mp3): Kevin MacLeod, «Kalimba Relaxation Music» (2019), первые три минуты. CC0 1.0 по каталогу FreePD.com.
+
+Тёплое солнце (sun.mp3): Kevin MacLeod, «Wisdom in the Sun» (в файле: Dedicated to the Public Domain, Feb 28, 2014). CC0 1.0 по каталогу FreePD.com.
+
+Лоу-фай (lofi.mp3): Kevin MacLeod, «Study and Relax» (2019). CC0 1.0 по каталогу FreePD.com.
+
+FreePD.com закрылся в декабре 2025 года. Копия его каталога с лицензией каждой записи (файл pieces.csv, поле license) и самих записей: https://huggingface.co/datasets/Youmiel/FreePD-Data. Проверено 29.12.2026.

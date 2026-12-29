@@ -17,7 +17,7 @@ import 'widget/widget_bridge.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  registerFontLicenses();
+  registerAssetLicenses();
   final library = await openLibrary();
   final narration = await openNarration();
   final sync = await openSync(library, narration);

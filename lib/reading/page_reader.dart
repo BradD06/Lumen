@@ -22,6 +22,7 @@ import '../theme/graphite.dart';
 import 'pages.dart';
 import 'reader_controls.dart';
 import 'reader_look.dart';
+import 'reading_timer.dart';
 
 /// Просто читать (Брэд, 14.12.2026, как в Berry): на экране только текст страницами,
 /// внизу едва заметно глава и номер страницы. Края экрана листают, касание посередине
@@ -81,6 +82,14 @@ class _PageReaderState extends State<PageReader> {
   var _lastTurn = DateTime.now();
   Timer? _saveTimer;
 
+  /// Таймер чтения; музыка звучит, пока страницы на виду.
+  late final _timer = ReadingTimer(onDone: _timeUp)..addListener(_timerChanged);
+  late final AppLifecycleListener _life;
+  var _seen = true;
+
+  /// Время чтения вышло: музыка молчит, пока таймер не включат снова или не откроют карточку.
+  var _quiet = false;
+
   final _search = TextEditingController();
   final _focus = FocusNode();
 
@@ -104,6 +113,8 @@ class _PageReaderState extends State<PageReader> {
     _store = LibraryScope.of(context).store;
     _narration = NarrationScope.read(context);
     _look = ReaderLook.of(_narration.prefs)..addListener(_onLook);
+    _life = AppLifecycleListener(onHide: () => _onSight(false), onShow: () => _onSight(true));
+    _narration.setReading(true);
     _keep = _places.places[_chapter];
     if (_keep == null) {
       final f = _places.of(_chapter);
@@ -118,6 +129,9 @@ class _PageReaderState extends State<PageReader> {
   void dispose() {
     _countTime();
     _save();
+    _life.dispose();
+    _timer.dispose();
+    _narration.setReading(false);
     _look.removeListener(_onLook);
     _controller?.dispose();
     _progress.dispose();
@@ -131,6 +145,30 @@ class _PageReaderState extends State<PageReader> {
     // Шрифт или ширина поменялись: страница та же по смыслу, номер — новый.
     _keep = _pages.elementAtOrNull(_page)?.place;
     setState(() {});
+  }
+
+  /// Приложение свернули или вернули: таймер и музыка ждут.
+  void _onSight(bool seen) {
+    _seen = seen;
+    _timer.away = !seen;
+    _narration.setReading(_seen && !_quiet);
+  }
+
+  void _timerChanged() {
+    if (_timer.left != null) _soundAgain();
+  }
+
+  void _soundAgain() {
+    _quiet = false;
+    _narration.setReading(_seen);
+  }
+
+  void _timeUp() {
+    _countTime();
+    _quiet = true;
+    // Открытые настройки не спорят с «Время вышло».
+    if (_card != null) setState(() => _card = null);
+    _narration.setReading(false, slowly: true);
   }
 
   void _countTime() {
@@ -561,6 +599,7 @@ class _PageReaderState extends State<PageReader> {
   void _openCard(ReaderCard card) => setState(() {
     _card = _card == card ? null : card;
     if (_card == ReaderCard.search) _focus.requestFocus();
+    if (_card == ReaderCard.timer && !_timer.isUp) _soundAgain();
   });
 
   List<Widget> _chrome(BuildContext context, MediaQueryData media) {
@@ -610,12 +649,13 @@ class _PageReaderState extends State<PageReader> {
         bottom: panelBottom,
         child: fade(
           Center(
-            child: ValueListenableBuilder(
-              valueListenable: _progress,
-              builder: (context, progress, _) => ReaderSettingsPanel(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([_progress, _timer]),
+              builder: (context, _) => ReaderSettingsPanel(
                 open: _card,
                 onCard: _openCard,
-                progress: progress,
+                progress: _progress.value,
+                timerLeft: _timer.leftText,
                 place: _placeText,
                 onSeek: _seek,
               ),
@@ -630,6 +670,19 @@ class _PageReaderState extends State<PageReader> {
           bottom: panelBottom + ReaderSettingsPanel.height + 8,
           child: Center(child: _cardOf(_card!, media)),
         ),
+      // Поверх панели: ответить надо, даже если настройки открыты.
+      Positioned(
+        left: 12,
+        right: 12,
+        bottom: panelBottom + (_bar ? ReaderSettingsPanel.height + 8 : 0),
+        child: Center(
+          child: ListenableBuilder(
+            listenable: _timer,
+            builder: (context, _) =>
+                _timer.isUp ? TimeUpCard(timer: _timer) : const SizedBox.shrink(),
+          ),
+        ),
+      ),
     ];
   }
 
@@ -638,6 +691,17 @@ class _PageReaderState extends State<PageReader> {
     ReaderCard.theme => ReaderCardPanel(child: ThemeCard(look: _look)),
     ReaderCard.width => ReaderCardPanel(child: WidthCard(look: _look)),
     ReaderCard.chapters => ReaderCardPanel(child: _chaptersList(media)),
+    ReaderCard.timer => ReaderCardPanel(
+      child: ConstrainedBox(
+        // Телефон боком: карточка прокручивается, а не вылезает за экран.
+        constraints: BoxConstraints(
+          maxHeight: math.max(120, media.size.height - media.padding.vertical - 270),
+        ),
+        child: SingleChildScrollView(
+          child: TimerCard(timer: _timer, narration: _narration),
+        ),
+      ),
+    ),
     ReaderCard.search => _searchCard(media),
   };
 

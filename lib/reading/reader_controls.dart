@@ -11,6 +11,7 @@ abstract final class ReaderIcons {
   static const chapters = 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01';
   static const theme = 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5M12 12h7M12 16h5';
   static const width = 'M4 6v12M20 6v12M8 12h8M10 9l-2 3 2 3M14 9l2 3-2 3';
+  static const timer = 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2M9.5 2h5';
   static const search = 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4';
   static const listen =
       'M4 15v-3a8 8 0 0 1 16 0v3M3 14h5v7H5a2 2 0 0 1-2-2zM21 14h-5v7h3a2 2 0 0 0 2-2z';
@@ -20,7 +21,7 @@ abstract final class ReaderIcons {
 
 /// Что открыто над панелью читалки. «Шрифт», «Тема», «Поля» — те же карточки,
 /// что во вкладке «Текст» шторки плеера.
-enum ReaderCard { chapters, type, theme, width, search }
+enum ReaderCard { chapters, type, theme, width, timer, search }
 
 /// Панель внизу при чтении страницами: на месте панели плеера, но без плеера —
 /// полоса страниц главы и кнопки настроек читалки. Открытая — в цвет акцента.
@@ -32,6 +33,7 @@ class ReaderSettingsPanel extends StatelessWidget {
     required this.progress,
     required this.place,
     required this.onSeek,
+    this.timerLeft,
   });
 
   final ReaderCard? open;
@@ -44,6 +46,9 @@ class ReaderSettingsPanel extends StatelessWidget {
   final String place;
   final ValueChanged<double> onSeek;
 
+  /// «12 мин» вместо подписи «Таймер», пока он идёт.
+  final String? timerLeft;
+
   /// Высота панели без отступа снизу.
   static const height = 132.0;
 
@@ -52,6 +57,7 @@ class ReaderSettingsPanel extends StatelessWidget {
     (ReaderCard.type, 'Шрифт', null),
     (ReaderCard.theme, 'Тема', ReaderIcons.theme),
     (ReaderCard.width, 'Поля', ReaderIcons.width),
+    (ReaderCard.timer, 'Таймер', ReaderIcons.timer),
   ];
 
   @override
@@ -80,7 +86,7 @@ class ReaderSettingsPanel extends StatelessWidget {
             for (final (card, label, icon) in _cards)
               Expanded(
                 child: PanelTab(
-                  label: label,
+                  label: card == ReaderCard.timer ? timerLeft ?? label : label,
                   icon: icon,
                   selected: open == card,
                   onPressed: () => onCard(card),
