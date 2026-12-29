@@ -468,7 +468,10 @@ final class WorldPart {
   int get hashCode => Object.hash(series, bookId);
 }
 
-String _seriesKey(String s) => s.trim().toLowerCase();
+/// Подпись для сравнения: без лишних пробелов, больших букв и «ё».
+String labelKey(String s) => s.trim().toLowerCase().replaceAll('ё', 'е');
+
+String _seriesKey(String s) => labelKey(s);
 
 /// Порядок книг в цикле: по номеру, без номера — в конце, по названию.
 Comparator<String> _byNumber(Map<String, BookInfo> infos, Map<String, String> titles) => (a, b) {
@@ -513,6 +516,30 @@ final class BookWorld {
       out.addAll(books..sort(_byNumber(infos, titles)));
     }
     return out;
+  }
+
+  /// Мир, где части идут в том порядке, в каком их книги стоят в [shelf] (номера книг на
+  /// полке по порядку). Части, книг которых на полке нет, остаются на своих местах.
+  BookWorld inOrderOf(List<String> shelf, Map<String, BookInfo> infos, Map<String, String> titles) {
+    final place = {for (final (i, id) in shelf.indexed) id: i};
+    final taken = <String>{};
+    final slots = <int>[];
+    final here = <(int, WorldPart)>[];
+    for (final (i, part) in parts.indexed) {
+      final places = [
+        for (final id in copyWith(parts: [part]).order(infos, titles))
+          if (taken.add(id)) ?place[id],
+      ]..sort();
+      if (places.isEmpty) continue;
+      slots.add(i);
+      here.add((places.first, part));
+    }
+    here.sort((a, b) => a.$1.compareTo(b.$1));
+    final next = [...parts];
+    for (final (k, slot) in slots.indexed) {
+      next[slot] = here[k].$2;
+    }
+    return copyWith(parts: next);
   }
 
   /// Содержит ли мир книгу [bookId] (сама или через свой цикл).
@@ -573,6 +600,51 @@ extension WorldsOnShelf on Shelf {
       }
     }
     return shelf;
+  }
+
+  /// Вещи [what] переставили на полке перед вещью [to] (Брэд, 29.12.2026). Внутри своего мира
+  /// цикл или книга меняются местами с соседями, и так же меняется список мира; за его пределы
+  /// уезжает весь мир. В чужой мир не встать: место — с его ближнего края. Возвращает полку без
+  /// групп и мир, если его порядок изменился.
+  (Shelf, BookWorld?) rearranged(
+    Set<int> what,
+    int to,
+    List<BookWorld> worlds,
+    Map<String, BookInfo> infos,
+    Map<String, String> titles,
+  ) {
+    BookWorld? worldOf(ShelfItem item) => item.bookId == null
+        ? null
+        : worlds.where((w) => w.includes(item.bookId!, infos[item.bookId])).firstOrNull;
+    final of = [for (final i in items) worldOf(i)?.id];
+    final mine = {for (final i in what) ?of[i]};
+    var all = what;
+    var at = to;
+    BookWorld? changed;
+    final home = mine.length == 1 ? mine.single : null;
+    if (home != null && to >= of.indexOf(home) && to <= of.lastIndexOf(home) + 1) {
+      final world = worlds.firstWhere((w) => w.id == home);
+      final next = world.inOrderOf(movedAll(what, to).bookIds, infos, titles);
+      if (next != world) changed = next;
+    } else {
+      all = {
+        ...what,
+        for (final (i, id) in of.indexed)
+          if (mine.contains(id)) i,
+      };
+      for (final id in {...of.nonNulls}.difference(mine)) {
+        final (from, end) = (of.indexOf(id), of.lastIndexOf(id) + 1);
+        if (at > from && at < end) at = at - from < end - at ? from : end;
+      }
+    }
+    final now = [for (final w in worlds) w.id == changed?.id ? changed! : w];
+    final shelf = movedAll(all, at)
+        .withoutGroups()
+        .withWorlds(now, infos, titles)
+        .withoutGroups()
+        .withCycles(infos, titles)
+        .withoutGroups();
+    return (shelf, changed);
   }
 
   Shelf _worldRun(BookWorld world, List<String> order) {

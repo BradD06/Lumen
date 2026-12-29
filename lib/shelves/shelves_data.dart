@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 
 import 'package:lumen_core/lumen_core.dart';
+import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_infos.dart';
@@ -21,18 +22,19 @@ final class ShelvesData {
   final Set<String> finished;
   final BookInfos? infos;
 
-  /// [shelf], где вещи [what] переехали и встали перед вещью [to]. Книги «Одного мира» стоят
-  /// рядом, поэтому за книгой переезжает весь её мир.
-  Shelf moved(Shelf shelf, Set<int> what, int to) {
-    final worlds = {
-      for (final i in what)
-        if (shelf.items[i].bookId case final id?) ?infos?.worldOf(id)?.id,
-    };
-    return shelf.movedAll({
-      ...what,
-      for (final (i, item) in shelf.items.indexed)
-        if (item.bookId case final id? when worlds.contains(infos?.worldOf(id)?.id)) i,
-    }, to);
+  /// Переставить вещи [what] на полке [shelf] перед вещью [to] и сохранить: внутри «Одного
+  /// мира» меняется и порядок в его списке, за его пределы уезжает весь мир.
+  Future<void> move(BookStore store, Shelf shelf, Set<int> what, int to) async {
+    final (moved, world) = shelf.rearranged(
+      what,
+      to,
+      infos?.worlds ?? const [],
+      infos?.all ?? const {},
+      {for (final b in books.values) b.id: b.title},
+    );
+    // Сначала мир: полка сверяется с его списком.
+    if (world != null) await store.saveWorld(world);
+    if (!listEquals(moved.items, shelf.withoutGroups().items)) await store.saveShelf(moved);
   }
 
   /// Что стоит на полке [shelf], с книгами. Книги, которой на устройстве нет, не видно.

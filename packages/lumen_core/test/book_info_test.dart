@@ -158,4 +158,48 @@ void main() {
       expect(arrange(once).items, once.items);
     });
   });
+
+  group('перестановка на полке с мирами', () {
+    const titles = {'a1': '1', 'a2': '2', 'b1': '3', 'b2': '4', 'c': '5', 'x': '6', 'y': '7'};
+    const infos = {
+      'a1': BookInfo(series: 'Звёзды', seriesNumber: 1),
+      'a2': BookInfo(series: 'Звёзды', seriesNumber: 2),
+      'b1': BookInfo(series: 'Б', seriesNumber: 1),
+      'b2': BookInfo(series: 'Б', seriesNumber: 2),
+    };
+    const a = WorldPart.series('Звезды'), b = WorldPart.series('Б'), c = WorldPart.book('c');
+    const gone = WorldPart.series('Нет на полке');
+    const world = BookWorld(id: 'w', title: 'Мир', parts: [a, gone, b, c]);
+    final shelf = Shelf(
+      id: 's',
+      name: 'Полка',
+      items: [
+        for (final id in ['x', 'a1', 'a2', 'b1', 'b2', 'c', 'y']) ShelfItem.book(id),
+      ],
+    );
+    (String, BookWorld?) move(Set<int> what, int to) {
+      final (s, w) = shelf.rearranged(what, to, const [world], infos, titles);
+      return (s.bookIds.join(' '), w);
+    }
+
+    test('внутри мира меняется и его список', () {
+      final (order, changed) = move({3, 4}, 1);
+      expect(order, 'x b1 b2 a1 a2 c y');
+      expect(changed!.parts, [b, gone, a, c]);
+      // К концу мира.
+      expect(move({1, 2}, 6).$1, 'x b1 b2 c a1 a2 y');
+    });
+
+    test('на своё место — ничего не меняется', () {
+      expect(move({1, 2}, 1), ('x a1 a2 b1 b2 c y', null));
+      expect(move({1, 2}, 3), ('x a1 a2 b1 b2 c y', null));
+    });
+
+    test('за пределы мира уезжает весь мир, чужая книга внутрь мира не встаёт', () {
+      expect(move({3, 4}, 7), ('x y a1 a2 b1 b2 c', null));
+      expect(move({3, 4}, 0), ('a1 a2 b1 b2 c x y', null));
+      expect(move({6}, 3), ('x y a1 a2 b1 b2 c', null));
+      expect(move({0}, 5), ('a1 a2 b1 b2 c x y', null));
+    });
+  });
 }

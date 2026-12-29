@@ -220,6 +220,67 @@ void main() {
     expect(find.text('Читать'), findsOneWidget);
   });
 
+  /// Циклы «Море» (b1, b2) и «Горы» (b3, b4), потом одиночная b5.
+  Future<MemoryBookStore> twoCycles(WidgetTester tester, List<BookWorld> worlds) async {
+    final store = await phone(tester);
+    for (final (id, title) in [('b2', 'Прилив'), ('b3', 'Пик'), ('b4', 'Склон'), ('b5', 'Одна')]) {
+      await store.save(
+        parsePlainText('Глава 1\n\nТекст.', title: title).toBook(id, addedAt: DateTime(2026)),
+      );
+    }
+    for (final (id, series, n) in [
+      ('b1', 'Море', 1.0),
+      ('b2', 'Море', 2.0),
+      ('b3', 'Горы', 1.0),
+      ('b4', 'Горы', 2.0),
+    ]) {
+      await store.saveInfo(id, BookInfo(series: series, seriesNumber: n));
+    }
+    for (final w in worlds) {
+      await store.saveWorld(w);
+    }
+    await store.saveShelf(
+      Shelf(
+        id: Shelf.commonId,
+        name: 'Библиотека',
+        items: [for (var i = 1; i <= 5; i++) ShelfItem.book('b$i')],
+      ),
+    );
+    await tester.pumpWidget(LumenApp(store: store));
+    await openLibrary(tester);
+    return store;
+  }
+
+  testWidgets('цикл за табличку встаёт сбоку от другого цикла', (tester) async {
+    final store = await twoCycles(tester, const []);
+    final to = tester.getRect(spineOfBook('b1')).centerLeft;
+    await holdAndMove(tester, tester.getCenter(find.byType(Plaque).last), to);
+    expect((await common(store)).bookIds, ['b3', 'b4', 'b1', 'b2', 'b5']);
+  });
+
+  testWidgets('циклы одного мира стоят как в его списке, перестановка на полке меняет список', (
+    tester,
+  ) async {
+    const sea = WorldPart.series('Море'), hills = WorldPart.series('Горы');
+    final store = await twoCycles(tester, const [
+      BookWorld(id: 'w', title: 'Мир', parts: [hills, sea]),
+    ]);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect((await common(store)).bookIds, ['b3', 'b4', 'b1', 'b2', 'b5']);
+
+    final to = tester.getRect(spineOfBook('b3')).centerLeft;
+    await holdAndMove(tester, tester.getCenter(find.byType(Plaque).last), to);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect((await common(store)).bookIds, ['b1', 'b2', 'b3', 'b4', 'b5']);
+    expect((await store.watchWorlds().first).single.parts, [sea, hills]);
+
+    // За пределы мира уезжает весь мир.
+    final end = tester.getRect(spineOfBook('b5')).centerRight + const Offset(20, 0);
+    await holdAndMove(tester, tester.getCenter(find.byType(Plaque).first), end);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect((await common(store)).bookIds, ['b5', 'b1', 'b2', 'b3', 'b4']);
+  });
+
   testWidgets('книга ложится на бок из меню, лежащие рядом — стопкой', (tester) async {
     final store = await cycleBetween(tester);
     final before = tester.getSize(spineOfBook('b4'));
