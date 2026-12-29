@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Key, Opacity, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/app.dart';
+import 'package:lumen/library/book_cover.dart';
+import 'package:lumen/screens/book_screen.dart';
 import 'package:lumen/shell/island.dart';
 import 'package:lumen/shell/tabs.dart';
 import 'package:lumen/theme/graphite.dart';
@@ -132,6 +134,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(Graphite.background, Palette.dark.background);
   });
+
+  for (final (what, size) in [('Mac', Size(1708, 960)), ('телефон', Size(390, 844))]) {
+    testWidgets('обложка на главной видна целиком и открывает книгу: $what', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = MemoryBookStore();
+      await store.save(
+        Book(
+          id: 'b1',
+          title: 'World of Warcraft. Трилогия Войны Древних',
+          author: 'Ричард Кнаак',
+          chapters: [
+            Chapter.fromParagraphs(
+              id: 'b1/0',
+              index: 0,
+              title: 'Глава 1',
+              paragraphs: ['Ночь была тиха.'],
+            ),
+          ],
+        ),
+      );
+      await store.saveProgress('b1', 0, .3);
+      await tester.pumpWidget(LumenApp(store: store));
+      await tester.pumpAndSettle();
+
+      final hero = tester.getRect(find.byKey(const Key('home-hero')));
+      expect(hero.height, lessThan(size.height / 2));
+      // Размытый фон — первая обложка баннера, сама книга — вторая.
+      final cover = tester.getRect(find.byType(BookCover).at(1));
+      expect(cover.width / cover.height, closeTo(2 / 3, .01));
+      expect(hero.contains(cover.topLeft) && hero.contains(cover.bottomRight), isTrue);
+
+      await tester.tapAt(cover.center);
+      await tester.pumpAndSettle();
+      expect(find.byType(BookScreen), findsOneWidget);
+    });
+  }
 
   testWidgets('«Продолжить» — книга, которую слушали последней, а не последняя добавленная', (
     tester,

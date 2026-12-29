@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
@@ -13,7 +14,6 @@ import '../library/book_cover.dart';
 import '../library/book_infos.dart';
 import '../library/book_look_art.dart';
 import '../library/cover_tint.dart';
-import '../library/bookmark.dart';
 import '../library/cover_stage.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
@@ -25,12 +25,11 @@ import '../shell/app_navigator.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import '../theme/app_style.dart';
-import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'catalog_screen.dart';
 import 'tab_page.dart';
 
-/// Вверху главной видна большая обложка: стекло под часами не нужно.
+/// Вверху главной видна книга на своей обложке: стекло под часами не нужно.
 final homeUnderCover = ValueNotifier<bool>(false);
 
 /// Начатая книга и сколько в ней осталось.
@@ -206,7 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final media = MediaQuery.of(context);
     final wide = media.size.width >= 760;
     final top = media.padding.top + TabPage.windowBar;
-    _coverHeight = shown == null ? 0 : (wide ? 420 : 335) + top;
+    _coverHeight = shown == null ? 0 : (wide ? 400 : 312) + top;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scrolled();
     });
@@ -297,7 +296,9 @@ void listenTo(NarrationController n, StartedBook started, BookStore store) {
   }());
 }
 
-/// Книга, которую слушают сейчас: обложка во весь баннер, рядом подпись и «слушать».
+/// Книга, которую слушают сейчас: обложка целиком на своём же размытом фоне, рядом название и
+/// «слушать» (Брэд, 29.12.2026: растянутую на всё окно обложку на Mac было не узнать). Высота
+/// меньше половины экрана телефона, чтобы сразу были видны другие книги (Брэд, 25.12.2026).
 class _Hero extends StatelessWidget {
   const _Hero({
     required this.started,
@@ -311,161 +312,198 @@ class _Hero extends StatelessWidget {
   final double height;
   final BookStore store;
 
+  double get _radius => wide ? 14 : 11;
+
   @override
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
     final book = started.book;
     final current = n.book?.id == book.id && n.text != null;
     final playing = current && n.state.playing;
-    final over = started.fresh && !current
-        ? 'Начать слушать'
-        : playing
-        ? 'Сейчас играет'
-        : 'Продолжить слушать';
-    return ValueListenableBuilder(
+    final fresh = started.fresh && !current;
+    final empty = book.chapters.every((c) => c.text.isEmpty);
+    final over = playing ? 'Сейчас играет' : 'Продолжить слушать';
+    final play = _PlayCircle(
+      playing: playing,
+      label: playing ? 'Пауза' : 'Слушать «${book.title}»',
+      onPressed: () => _listen(context, started, store),
+    );
+    // Ход озвучки меняет только закладку и «осталось».
+    Widget live(Widget Function(StartedBook now) builder) => ValueListenableBuilder(
       valueListenable: n.live,
-      builder: (context, live, cover) {
-        final now = current
+      builder: (context, live, _) => builder(
+        current
             ? StartedBook(
                 book,
                 ReadingProgress.empty.withChapter(n.chapterIndex, n.text!.progressAt(live.offset)),
               )
-            : started;
-        final left = started.book.chapters.every((c) => c.text.isEmpty)
-            ? null
-            : leftLabel(now.left);
-        final play = _PlayCircle(
-          playing: playing,
-          label: playing ? 'Пауза' : 'Слушать «${book.title}»',
-          onPressed: () => _listen(context, started, store),
-        );
-        return _Banner(
-          height: height,
-          wide: wide,
-          cover: cover!,
-          title: book.title,
-          text: started.fresh && !current
-              ? book.author ?? 'Начать слушать'
-              : left == null
-              ? over
-              : _capital(left),
-          done: started.fresh && !current ? 0 : now.done,
-          play: play,
-          open: (child) => Semantics(
-            button: true,
-            label: 'Открыть книгу «${book.title}»',
-            excludeSemantics: true,
-            child: GestureDetector(
-              key: const Key('home-hero'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => openBook(book),
-              child: child,
-            ),
-          ),
-        );
-      },
-      child: BookCover(book: book, radius: 0, titleSize: 44, sharp: true, done: 0),
-    );
-  }
-}
-
-/// Обложка во всю ширину. Название и «слушать» — на стеклянной плашке внизу, над ней торчит
-/// закладка: чем правее, тем дальше место в книге. Высота меньше половины экрана телефона, чтобы сразу
-/// были видны другие книги (Брэд, 25.12.2026).
-class _Banner extends StatelessWidget {
-  const _Banner({
-    required this.height,
-    required this.wide,
-    required this.cover,
-    required this.title,
-    required this.text,
-    required this.done,
-    required this.play,
-    required this.open,
-  });
-
-  final double height;
-  final bool wide;
-  final Widget cover;
-  final String title;
-  final String text;
-  final double done;
-  final Widget play;
-  final Widget Function(Widget child) open;
-
-  @override
-  Widget build(BuildContext context) {
-    final plate = Bookmarked(
-      done: done,
-      radius: 30,
-      tab: 26,
-      child: Glass(
-        radius: 30,
-        fill: Graphite.panelFill,
-        padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 14, wide ? 22 : 14, 14),
-        child: Row(
-          spacing: 14,
-          children: [
-            Expanded(
-              // Нажатие на подпись открывает книгу, как и на обложку.
-              child: IgnorePointer(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 3,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: wide ? 28 : 22,
-                        height: 1.15,
-                        letterSpacing: -.3,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 15, color: Graphite.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            play,
-          ],
-        ),
+            : started,
       ),
     );
+    // Общее поле страницы: 4 % ширины окна.
+    final side = math.max(20.0, MediaQuery.sizeOf(context).width * .04);
     return SizedBox(
       height: height,
       child: Stack(
         children: [
           Positioned.fill(
-            child: open(CoverStage(height: height, cover: cover)),
-          ),
-          if (wide)
-            Positioned(
-              left: 40,
-              right: 40,
-              bottom: 44,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1200),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(width: 460, child: plate),
-                  ),
+            child: Semantics(
+              button: true,
+              label: 'Открыть книгу «${book.title}»',
+              excludeSemantics: true,
+              child: GestureDetector(
+                key: const Key('home-hero'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => openBook(book),
+                child: _HeroBackground(
+                  height: height,
+                  cover: BookCover(book: book, radius: 0, titleSize: 44, done: 0),
                 ),
               ),
-            )
-          else
-            Positioned(left: 12, right: 12, bottom: 22, child: plate),
+            ),
+          ),
+          Positioned(
+            left: side,
+            right: side,
+            bottom: wide ? 28 : 22,
+            child: Row(
+              spacing: wide ? 36 : 18,
+              children: [
+                // Нажатие на обложку и подписи открывает книгу, как и на фон.
+                _Seen(
+                  child: Container(
+                    height: wide ? 300 : 204,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(_radius),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x66000000), blurRadius: 34, offset: Offset(0, 16)),
+                      ],
+                    ),
+                    child: live(
+                      (now) => BookCover(
+                        book: book,
+                        radius: _radius,
+                        titleSize: wide ? 24 : 16,
+                        sharp: true,
+                        done: fresh ? 0 : now.done,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: wide ? 24 : 14,
+                    children: [
+                      _Seen(
+                        child: _HeroTitle(book: book, wide: wide, over: fresh ? null : over),
+                      ),
+                      Row(
+                        spacing: wide ? 16 : 12,
+                        children: [
+                          play,
+                          Expanded(
+                            child: _Seen(
+                              child: live(
+                                (now) => Text(
+                                  fresh
+                                      ? 'Начать слушать'
+                                      : empty
+                                      ? over
+                                      : _capital(leftLabel(now.left)),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: wide ? 17 : 14),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Видно, но не нажимается: нажатие уходит фону, он же назван для чтения с экрана.
+class _Seen extends StatelessWidget {
+  const _Seen({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(child: ExcludeSemantics(child: child));
+}
+
+/// Размытая обложка, приглушённая фоном приложения: подписи читаются на любой книге.
+class _HeroBackground extends StatelessWidget {
+  const _HeroBackground({required this.height, required this.cover});
+
+  final double height;
+  final Widget cover;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Graphite.background.withValues(alpha: .5),
+          Graphite.background.withValues(alpha: .72),
+          Graphite.background,
+        ],
+        stops: const [0, .6, 1],
+      ),
+    ),
+    child: CoverStage(height: height, cover: cover, soft: true),
+  );
+}
+
+class _HeroTitle extends StatelessWidget {
+  const _HeroTitle({required this.book, required this.wide, required this.over});
+
+  final Book book;
+  final bool wide;
+
+  /// «Продолжить слушать» над названием; на телефоне для него нет места.
+  final String? over;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = TextStyle(fontSize: wide ? 17 : 14, color: Graphite.textMuted);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: wide ? 9 : 6,
+      children: [
+        if (wide && over != null) Text(over!, style: muted),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: Text(
+            book.title,
+            maxLines: large ? 2 : 3,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: wide ? 38 : 21,
+              height: 1.14,
+              letterSpacing: -.4,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        if (book.author != null)
+          Text(book.author!, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
+      ],
     );
   }
 }
