@@ -269,6 +269,7 @@ final class BookInfo {
     this.quotes = const [],
     this.arts = const [],
     this.characters = const [],
+    this.collections = const [],
   });
 
   static const none = BookInfo();
@@ -280,7 +281,8 @@ final class BookInfo {
   final double? rating;
   final Map<RatingPart, double> parts;
 
-  /// Жанры и свои теги (`# на ночь`) по порядку.
+  /// Жанры и свои теги по порядку: тег начинается с `#` (`# на ночь`), остальное — жанры,
+  /// готовые и свои.
   final List<String> tags;
   final int? year;
   final int? pages;
@@ -300,6 +302,9 @@ final class BookInfo {
   final List<Quote> quotes;
   final List<BookArt> arts;
   final List<BookCharacter> characters;
+
+  /// Подборки, в которых стоит книга (Брэд, 29.12.2026): просто подписи, полка у всех одна.
+  final List<String> collections;
 
   bool get isDefault => this == none;
 
@@ -346,6 +351,7 @@ final class BookInfo {
     List<Quote>? quotes,
     List<BookArt>? arts,
     List<BookCharacter>? characters,
+    List<String>? collections,
   }) => BookInfo(
     status: autoStatus ? null : (status ?? this.status),
     rating: clearRating ? null : (rating ?? this.rating),
@@ -365,6 +371,7 @@ final class BookInfo {
     quotes: quotes ?? this.quotes,
     arts: arts ?? this.arts,
     characters: characters ?? this.characters,
+    collections: collections ?? this.collections,
   );
 
   Map<String, Object?> toJson() => {
@@ -391,6 +398,7 @@ final class BookInfo {
     if (quotes.isNotEmpty) 'quotes': [for (final q in quotes) q.toJson()],
     if (arts.isNotEmpty) 'arts': [for (final a in arts) a.toJson()],
     if (characters.isNotEmpty) 'characters': [for (final c in characters) c.toJson()],
+    if (collections.isNotEmpty) 'collections': collections,
   };
 
   static BookInfo fromJson(Map<dynamic, dynamic> j) {
@@ -423,6 +431,7 @@ final class BookInfo {
       quotes: list('quotes', Quote.fromJson),
       arts: list('arts', BookArt.fromJson),
       characters: list('characters', BookCharacter.fromJson),
+      collections: list('collections', (x) => x is String ? x : null),
     );
   }
 

@@ -78,7 +78,7 @@ class ShelfArt extends StatelessWidget {
   /// Предмет из шторки бросили перед вещью `at`.
   final void Function(Decor decor, int at)? onDropDecor;
 
-  /// Нажали на табличку группы (в [editing]).
+  /// Нажали на табличку группы.
   final ValueChanged<ShelfGroup>? onGroup;
 
   /// Нажали на свою фигурку (в [editing]): размер, другая картинка.
@@ -675,7 +675,16 @@ class ShelfArt extends StatelessWidget {
 
   Widget _plaque(ShelfGroup group, double fit, double limit, double height, BookLooks? looks) {
     final art = Plaque(group: _even(group), scale: scale, fit: fit, limit: limit, height: height);
-    if (!editing && onMove == null) return art;
+    final tap = GestureDetector(onTap: onGroup == null ? null : () => onGroup!(group), child: art);
+    if (!editing && onMove == null) {
+      if (onGroup == null) return art;
+      return Semantics(
+        button: true,
+        label: 'Табличка «${group.name}»: изменить',
+        excludeSemantics: true,
+        child: tap,
+      );
+    }
     return ShelfGrab(
       what: _together(group.id),
       size: _groupSize(group.id, looks),
@@ -686,7 +695,7 @@ class ShelfArt extends StatelessWidget {
         button: onGroup != null,
         label: 'Табличка «${group.name}»: ${onGroup == null ? 'двигать весь цикл' : 'изменить'}',
         excludeSemantics: true,
-        child: GestureDetector(onTap: onGroup == null ? null : () => onGroup!(group), child: art),
+        child: tap,
       ),
     );
   }

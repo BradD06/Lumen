@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/book_actions.dart';
 import '../library/book_cover.dart';
+import '../library/book_editor.dart' show editIcon;
+import '../library/book_editor_parts.dart' show plusIcon;
 import '../library/bookmark.dart';
 import '../library/book_infos.dart';
 import '../library/book_transitions.dart';
@@ -17,6 +19,7 @@ import '../narration/narration_scope.dart';
 import '../reading/reader_controls.dart' show Segments;
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
+import '../shelves/book_groups.dart';
 import '../shelves/decorate_screen.dart';
 import '../theme/graphite.dart';
 import 'book_screen.dart';
@@ -41,8 +44,20 @@ final librarySearchRequests = ValueNotifier<int>(0);
 /// Открыта сама библиотека, а не её раздел: тогда в углу есть «Поиск».
 final libraryAtRoot = ValueNotifier<bool>(true);
 
-/// Что показывает библиотека: свои книги, поиск, авторы, книги автора, дочитанные.
-enum _Section { root, search, authors, author, finished }
+/// Что показывает библиотека: свои книги, поиск, авторы, книги автора, дочитанные; подборки,
+/// жанры или циклы списком ([groups]) и книги одной группы ([group]).
+enum _Section { root, search, authors, author, finished, groups, group }
+
+/// Открытый раздел; [name] — автор или название группы, [kind] — вид группы.
+typedef _Place = ({_Section section, String? name, BookGroupKind? kind});
+
+extension on BookGroupKind {
+  String get title => switch (this) {
+    BookGroupKind.series => 'Циклы',
+    BookGroupKind.genre => 'Жанры и теги',
+    BookGroupKind.collection => 'Подборки',
+  };
+}
 
 /// Вкладка «Библиотека» (Брэд, 23.12.2026): то, что добавил читатель. Все книги подряд
 /// на полках с украшениями, список или карточки. Раздел («Авторы», поиск) открывается на том же месте, сверху
@@ -59,8 +74,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final _searchFocus = FocusNode();
   Stream<List<Book>>? _books;
   Library? _library;
-  var _section = _Section.root;
-  String? _author;
+
+  /// Открытые разделы друг за другом; пусто — сама библиотека.
+  final _path = <_Place>[];
 
   /// Дослушанные книги (по месту чтения), считаются при смене списка книг.
   Future<Set<String>>? _finished;
@@ -97,18 +113,48 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void _openSearch() {
     if (!mounted) return;
     _search.clear();
+    _path.clear();
     _open(_Section.search);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFocus.requestFocus();
     });
   }
 
-  void _open(_Section section, [String? author]) {
-    setState(() {
-      _section = section;
-      _author = author;
-    });
-    libraryAtRoot.value = section == _Section.root;
+  void _open(_Section section, {String? name, BookGroupKind? kind}) {
+    setState(() => _path.add((section: section, name: name, kind: kind)));
+    libraryAtRoot.value = false;
+  }
+
+  void _openGroup(BookGroup group) => _open(_Section.group, name: group.name, kind: group.kind);
+
+  void _back() {
+    if (_path.isEmpty) return;
+    setState(_path.removeLast);
+    libraryAtRoot.value = _path.isEmpty;
+  }
+
+  /// Раздел, куда ведёт «‹», для подписи над заголовком.
+  String get _backLabel => switch (_path.length < 2 ? null : _path[_path.length - 2]) {
+    null => '‹ Библиотека',
+    (section: _Section.search, name: _, kind: _) => '‹ Поиск',
+    (section: _Section.authors, name: _, kind: _) => '‹ Авторы',
+    (section: _, name: _, :final kind) => '‹ ${kind?.title ?? 'Библиотека'}',
+  };
+
+  /// Изменить открытую группу у всех её книг; переименовали — страница идёт за названием.
+  Future<void> _editGroup(BookGroup group) async {
+    final done = await showGroupSheet(context, group.kind, name: group.name);
+    if (done == null || !mounted) return;
+    final (name,) = done;
+    if (name == null) return _back();
+    setState(() => _path.last = (section: _Section.group, name: name, kind: group.kind));
+  }
+
+  Future<void> _newGroup(BookGroupKind kind) async {
+    final done = await showGroupSheet(context, kind);
+    if (done case (final String name,) when mounted) {
+      _open(_Section.group, name: name, kind: kind);
+    }
   }
 
   /// Дочитанные по месту чтения, поправленные своим статусом книги (Брэд, 16.12.2026).
@@ -159,7 +205,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   /// Библиотека остаётся под открытым разделом: по «‹ Библиотека» она на том же месте
   /// прокрутки, и полки не загружаются заново.
   Widget _page(List<Book> books, Set<String> finished) {
-    final root = _section == _Section.root;
+    final root = _path.isEmpty;
     return FutureBuilder<Map<String, ReadShare>>(
       future: _shares,
       builder: (context, shares) => _ReadScope(
@@ -201,6 +247,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
     final sorted = [...books]
       ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    final groups = {for (final k in BookGroupKind.values) k: groupsOf(context, k, books)};
+    final chips = [...groups[BookGroupKind.collection]!, ...groups[BookGroupKind.genre]!];
     return TabPage(
       key: const PageStorageKey('library'),
       title: 'Библиотека',
@@ -218,6 +266,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
       children: [
         if (!wide) views,
+        if (chips.isNotEmpty) GroupChips(groups: chips, onTap: _openGroup),
         if (books.isEmpty)
           EmptyCard(
             iconPath: Icons24.books,
@@ -236,6 +285,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
           _Rows(
             rows: [
               (Icons24.person, 'Авторы', _authorsOf(books).length, () => _open(_Section.authors)),
+              for (final kind in const [
+                BookGroupKind.collection,
+                BookGroupKind.genre,
+                BookGroupKind.series,
+              ])
+                (
+                  GroupChips.iconOf(kind),
+                  kind.title,
+                  groups[kind]!.length,
+                  () => _open(_Section.groups, kind: kind),
+                ),
               (Icons24.check, 'Дочитаны', finished.length, () => _open(_Section.finished)),
             ],
           ),
@@ -246,15 +306,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
   static const _brush = 'M14 4l6 6-8 8H6v-6zM4 21h16';
 
   Widget _sectionPage(List<Book> books, Set<String> finished) {
-    void back() => _open(_section == _Section.author ? _Section.authors : _Section.root);
+    final (:section, :name, :kind) = _path.last;
     final authors = _authorsOf(books);
-    switch (_section) {
+    switch (section) {
       case _Section.authors:
         return TabPage(
           key: const PageStorageKey('authors'),
           title: 'Авторы',
           overline: '‹ Библиотека',
-          onOverline: back,
+          onOverline: _back,
           children: [
             SettingsGroup(
               rows: [
@@ -263,7 +323,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     label: name,
                     value: '$count',
                     last: i == authors.length - 1,
-                    onTap: () => _open(_Section.author, name),
+                    onTap: () => _open(_Section.author, name: name),
                   ),
               ],
             ),
@@ -271,15 +331,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
         );
       case _Section.author:
         return TabPage(
-          key: PageStorageKey('author-$_author'),
-          title: _author ?? '',
-          overline: '‹ Авторы',
-          onOverline: back,
+          key: PageStorageKey('author-$name'),
+          title: name ?? '',
+          overline: _backLabel,
+          onOverline: _back,
           children: [
             _BookGrid(
               books: [
                 for (final b in books)
-                  if (_authorOf(b) == _author) b,
+                  if (_authorOf(b) == name) b,
               ],
             ),
           ],
@@ -293,7 +353,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           key: const PageStorageKey('finished'),
           title: 'Дочитаны',
           overline: '‹ Библиотека',
-          onOverline: back,
+          onOverline: _back,
           children: [
             if (done.isEmpty)
               Padding(
@@ -309,14 +369,30 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ],
         );
       case _Section.search:
-        final found = _filter(books, _search.text);
+        final infos = BookInfosScope.maybeOf(context)?.all ?? const {};
+        final query = _search.text;
+        final found = [
+          for (final b in books)
+            if (bookMatches(b, infos[b.id], query)) b,
+        ];
+        final groups = [
+          for (final k in BookGroupKind.values)
+            for (final g in groupsOf(context, k, books))
+              if (query.trim().isNotEmpty && labelKey(g.name).contains(labelKey(query))) g,
+        ];
         return TabPage(
           key: const PageStorageKey('search'),
           title: 'Поиск',
-          overline: '‹ Библиотека',
-          onOverline: back,
+          overline: _backLabel,
+          onOverline: _back,
           children: [
-            SearchPill(controller: _search, focus: _searchFocus, hint: 'Название или автор'),
+            SearchPill(
+              controller: _search,
+              focus: _searchFocus,
+              hint: 'Название, автор, цикл, жанр',
+            ),
+            if (groups.isNotEmpty)
+              GroupChips(groups: groups.take(8).toList(), onTap: _openGroup, wrap: true),
             if (found.isEmpty)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 32),
@@ -327,13 +403,103 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
               )
             else
-              _BookGrid(books: found),
+              _asChosen(found),
+          ],
+        );
+      case _Section.groups:
+        final groups = groupsOf(context, kind!, books);
+        return TabPage(
+          key: PageStorageKey('groups-${kind.name}'),
+          title: kind.title,
+          overline: _backLabel,
+          onOverline: _back,
+          trailing: GlassIconButton(
+            icon: plusIcon,
+            label: switch (kind) {
+              BookGroupKind.series => 'Новый цикл',
+              BookGroupKind.genre => 'Новый жанр',
+              BookGroupKind.collection => 'Новая подборка',
+            },
+            onPressed: () => _newGroup(kind),
+          ),
+          children: [
+            if (groups.isEmpty)
+              EmptyCard(
+                iconPath: GroupChips.iconOf(kind),
+                title: switch (kind) {
+                  BookGroupKind.series => 'Циклов пока нет',
+                  BookGroupKind.genre => 'Жанров пока нет',
+                  BookGroupKind.collection => 'Подборок пока нет',
+                },
+                text: switch (kind) {
+                  BookGroupKind.series =>
+                    'Соберите книги одного цикла: на полке они встанут рядом, по номерам.',
+                  BookGroupKind.genre => 'Придумайте свой жанр и отметьте его книги.',
+                  BookGroupKind.collection =>
+                    'Соберите книги по любому поводу: на отпуск, для детей, перечитать.',
+                },
+                action: 'Создать',
+                onAction: () => _newGroup(kind),
+              )
+            else
+              SettingsGroup(
+                rows: [
+                  for (final (i, g) in groups.indexed)
+                    SettingsRow(
+                      label: g.name,
+                      value: '${g.books.length}',
+                      last: i == groups.length - 1,
+                      onTap: () => _openGroup(g),
+                    ),
+                ],
+              ),
+          ],
+        );
+      case _Section.group:
+        final group = groupsOf(context, kind!, books).firstWhere(
+          (g) => labelKey(g.name) == labelKey(name!),
+          orElse: () => BookGroup(kind, name!, const []),
+        );
+        final byId = {for (final b in books) b.id: b};
+        return TabPage(
+          key: PageStorageKey('group-${kind.name}-$name'),
+          title: group.name,
+          overline: _backLabel,
+          onOverline: _back,
+          trailing: GlassIconButton(
+            icon: editIcon,
+            label: switch (kind) {
+              BookGroupKind.series => 'Изменить весь цикл',
+              BookGroupKind.genre => 'Изменить жанр',
+              BookGroupKind.collection => 'Изменить подборку',
+            },
+            onPressed: () => _editGroup(group),
+          ),
+          children: [
+            if (group.books.isEmpty)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Text(
+                  'Здесь больше нет книг',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Graphite.textMuted),
+                ),
+              )
+            else
+              _asChosen([for (final id in group.books) byId[id]!]),
           ],
         );
       case _Section.root:
         return const SizedBox.shrink();
     }
   }
+
+  /// Книги тем видом, который выбран в библиотеке: полкой, списком или карточками.
+  Widget _asChosen(List<Book> books) => switch (_view) {
+    LibraryView.shelves => FullWidth(child: LibraryBookcase(only: {for (final b in books) b.id})),
+    LibraryView.list => _BookList(books: books),
+    LibraryView.cards => _BookGrid(books: books),
+  };
 
   static String _authorOf(Book b) {
     final a = b.author?.trim();
@@ -348,15 +514,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
     final names = counts.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return [for (final n in names) (n, counts[n]!)];
-  }
-
-  static List<Book> _filter(List<Book> books, String query) {
-    final q = query.trim().toLowerCase().replaceAll('ё', 'е');
-    if (q.isEmpty) return books;
-    return [
-      for (final b in books)
-        if ('${b.title} ${b.author ?? ''}'.toLowerCase().replaceAll('ё', 'е').contains(q)) b,
-    ];
   }
 }
 

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:lumen_core/lumen_core.dart';
 import 'package:lumen_storage/lumen_storage.dart';
@@ -10,15 +11,19 @@ import '../screens/book_screen.dart' show BookMode, bookRoute;
 import '../screens/tab_page.dart';
 import '../share/picture_page.dart' show ShareIcons;
 import '../share/quote_studio.dart';
-import '../shelves/shelf_sheets.dart' show CheckRow;
+import '../shelves/book_groups.dart';
+import '../shelves/shelf_sheets.dart' show CheckRow, books;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'book_cover.dart';
 import 'book_editor_parts.dart';
 import 'book_editor_world.dart';
+import 'book_finder.dart';
 import 'book_infos.dart';
 import 'book_look_art.dart';
 import 'book_look_sheet.dart';
+import 'isbn_fill.dart';
+import 'isbn_scanner.dart';
 import 'library_scope.dart';
 import 'widgets.dart';
 
@@ -58,9 +63,13 @@ enum _Tab {
 }
 
 class BookEditor extends StatefulWidget {
-  const BookEditor({super.key, required this.book});
+  const BookEditor({super.key, required this.book, this.finder, this.scan});
 
   final Book book;
+
+  /// Поиск по ISBN и сканер — свои только в тестах.
+  final BookFinder? finder;
+  final Future<Isbn?> Function(BuildContext context)? scan;
 
   @override
   State<BookEditor> createState() => _BookEditorState();
@@ -77,6 +86,9 @@ class _BookEditorState extends State<BookEditor> {
   late BookInfo _info;
   late String _language = widget.book.language;
   var _tab = _Tab.main;
+
+  /// Идёт поиск по ISBN.
+  var _finding = false;
 
   late final _title = TextEditingController(text: widget.book.title);
   late final _author = TextEditingController(text: widget.book.author ?? '');
@@ -179,6 +191,7 @@ class _BookEditorState extends State<BookEditor> {
       quotes: _info.quotes,
       arts: _info.arts,
       characters: _info.characters,
+      collections: _info.collections,
     );
   }
 
@@ -293,6 +306,88 @@ class _BookEditorState extends State<BookEditor> {
           SpineCropEditor(book: _edited, look: _look, path: path, pick: _pickName, cover: cover),
     );
     if (framed != null) setState(() => _look = framed);
+  }
+
+  // --- Заполнить по ISBN -------------------------------------------------------
+
+  Future<void> _scanIsbn() async {
+    final isbn = await (widget.scan ?? scanIsbn)(context);
+    if (isbn == null || !mounted) return;
+    setState(() => _isbn.text = isbn.digits);
+    await _fillByIsbn();
+  }
+
+  Future<void> _fillByIsbn() async {
+    if (_finding) return;
+    final isbn = Isbn.tryParse(_isbn.text);
+    if (isbn == null) {
+      showNotice(context, 'В номере ошибка. В нём 13 цифр (в старых книгах 10), проверьте их');
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _finding = true);
+    FoundBook? found;
+    String? problem;
+    try {
+      found = await (widget.finder ?? BookFinder()).find(isbn);
+      if (found == null) problem = 'В открытых базах этой книги нет. Заполните поля сами';
+    } on FinderException catch (e) {
+      problem = e.message;
+    }
+    if (!mounted) return;
+    setState(() => _finding = false);
+    if (found == null) {
+      showNotice(context, problem!);
+      return;
+    }
+    final hasCover = _book.coverPath != null || _look.cover != CoverSource.file;
+    final fields = await showFoundBook(context, found, {
+      FoundField.cover: hasCover ? 'есть' : '',
+      FoundField.title: _title.text.trim(),
+      FoundField.author: _author.text.trim(),
+      FoundField.year: _year.text.trim(),
+      FoundField.pages: _pages.text.trim(),
+      FoundField.description: _about.text.trim(),
+    });
+    if (fields == null || !mounted) return;
+    setState(() {
+      for (final (field, controller) in [
+        (FoundField.title, _title),
+        (FoundField.author, _author),
+        (FoundField.year, _year),
+        (FoundField.pages, _pages),
+        (FoundField.description, _about),
+      ]) {
+        if (fields.contains(field)) controller.text = field.of(found!);
+      }
+    });
+    final cover = found.cover;
+    if (cover != null && fields.contains(FoundField.cover)) await _useCover(cover);
+  }
+
+  Future<void> _useCover(Uint8List picture) async {
+    try {
+      final bytes = await shrinkPicture(picture);
+      final name = bytes == null ? null : await _store.savePicture(bytes);
+      if (!mounted) return;
+      if (name == null) {
+        showNotice(context, 'Обложку не удалось открыть, остальное подставлено');
+        return;
+      }
+      setState(
+        () => _look = _look.copyWith(
+          cover: CoverSource.picture,
+          coverPicture: name,
+          alignX: 0,
+          alignY: 0,
+          zoom: 1,
+          clearCoverCrop: true,
+        ),
+      );
+    } on Object catch (e) {
+      debugPrint('Обложка по ISBN не сохранилась: $e');
+      if (mounted) showNotice(context, 'Обложку не удалось сохранить, остальное подставлено');
+    }
   }
 
   // --- Экран -------------------------------------------------------------------
@@ -656,6 +751,39 @@ class _BookEditorState extends State<BookEditor> {
     if (tags != null) _set(_info.copyWith(tags: tags));
   }
 
+  Future<void> _collections() async {
+    final used = {for (final i in (_infos?.all ?? const {}).values) ...i.collections}.toList()
+      ..sort();
+    final picked = await pickCollections(context, _info.collections, used);
+    if (picked != null) _set(_info.copyWith(collections: picked));
+  }
+
+  /// Сколько книг в цикле, который записан у этой книги; пока его правят в поле — 0.
+  int get _cycleSize {
+    final key = labelKey(_startInfo.series);
+    if (key.isEmpty || labelKey(_series.text) != key) return 0;
+    return (_infos?.all.values ?? const []).where((i) => labelKey(i.series) == key).length;
+  }
+
+  /// Цикл сразу у всех его книг (Брэд, 29.12.2026). Окно сохраняет само, здесь — то, что
+  /// поменялось у этой книги; остальные несохранённые правки остаются в полях.
+  Future<void> _wholeCycle() async {
+    if (await showGroupSheet(context, BookGroupKind.series, name: _startInfo.series) == null) {
+      return;
+    }
+    final now = (await _store.watchInfos().first)[_book.id] ?? BookInfo.none;
+    if (!mounted) return;
+    setState(() {
+      _startInfo = _startInfo.copyWith(
+        series: now.series,
+        seriesNumber: now.seriesNumber,
+        clearSeriesNumber: now.seriesNumber == null,
+      );
+      _series.text = now.series;
+      _seriesNo.text = now.seriesNumberText ?? '';
+    });
+  }
+
   Future<void> _date({required bool start}) async {
     final picked = await pickLooseDate(
       context,
@@ -753,6 +881,32 @@ class _BookEditorState extends State<BookEditor> {
           ),
         ],
       ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const FieldLabel('Подборки'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in _info.collections)
+                ChoiceChipButton(
+                  label: c,
+                  icon: collectionIcon,
+                  selected: false,
+                  onTap: _collections,
+                ),
+              ChoiceChipButton(
+                label: _info.collections.isEmpty ? 'Добавить в подборку' : 'Изменить подборки',
+                icon: plusIcon,
+                dashed: true,
+                selected: false,
+                onTap: _collections,
+              ),
+            ],
+          ),
+        ],
+      ),
       Row(
         spacing: 10,
         children: [
@@ -771,7 +925,12 @@ class _BookEditorState extends State<BookEditor> {
           style: TextStyle(fontSize: 12, height: 1.4, color: Graphite.textFaint),
         ),
       ),
-      EditField(label: 'ISBN', controller: _isbn, hint: '978-5-…'),
+      IsbnField(
+        controller: _isbn,
+        busy: _finding,
+        onFind: _fillByIsbn,
+        onScan: widget.scan != null || canScanIsbn ? _scanIsbn : null,
+      ),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 10,
@@ -791,6 +950,13 @@ class _BookEditorState extends State<BookEditor> {
           ),
         ],
       ),
+      if (_cycleSize > 0)
+        PickRow(
+          icon: seriesIcon,
+          label: 'Изменить весь цикл',
+          note: '$_cycleSize ${books(_cycleSize)}: название и номера сразу у всех',
+          onTap: _wholeCycle,
+        ),
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
