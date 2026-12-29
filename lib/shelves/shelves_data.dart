@@ -24,32 +24,17 @@ final class ShelvesData {
 
   /// Переставить вещи [what] на полке [shelf] перед вещью [to] и сохранить: внутри «Одного
   /// мира» меняется и порядок в его списке, за его пределы уезжает весь мир.
-  /// [cell] — ячейка стеллажа; без неё (на телефоне) вещи встают к соседу слева. Возвращает мир,
-  /// каким он был, если его порядок изменился.
-  Future<BookWorld?> move(BookStore store, Shelf shelf, Set<int> what, int to, {int? cell}) async {
-    if (cell == null && shelf.plan != null) {
-      final cells = shelf.cellsIn(shelf.plan!);
-      bool stays(int i) => !what.contains(i);
-      final near =
-          [for (var i = to - 1; i >= 0; i--) i].where(stays).firstOrNull ??
-          [for (var i = to; i < cells.length; i++) i].where(stays).firstOrNull;
-      cell = near == null ? null : cells[near];
-    }
+  Future<void> move(BookStore store, Shelf shelf, Set<int> what, int to) async {
     final (moved, world) = shelf.rearranged(
       what,
       to,
       infos?.worlds ?? const [],
       infos?.all ?? const {},
       {for (final b in books.values) b.id: b.title},
-      cell: cell,
     );
     // Сначала мир: полка сверяется с его списком.
     if (world != null) await store.saveWorld(world);
-    if (moved.plan != this.shelf.plan ||
-        !listEquals(moved.items, this.shelf.withoutGroups().items)) {
-      await store.saveShelf(moved);
-    }
-    return world == null ? null : infos?.worlds.where((w) => w.id == world.id).firstOrNull;
+    if (!listEquals(moved.items, shelf.withoutGroups().items)) await store.saveShelf(moved);
   }
 
   /// Что стоит на полке [shelf], с книгами. Книги, которой на устройстве нет, не видно.
