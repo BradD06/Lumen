@@ -2,6 +2,8 @@
 /// полка — корешки, обложки и предметы между книгами. Полку можно украсить.
 library;
 
+import 'dart:math' as math;
+
 import 'book.dart';
 
 /// Дерево полки.
@@ -416,26 +418,45 @@ enum BookPose {
   BookPose get next => values[(index + 1) % values.length];
 }
 
-/// Что стоит на полке: книга (корешком или обложкой), предмет или своя фигурка.
+/// Что стоит на полке: книга (корешком или обложкой), предмет, своя фигурка или пустое место.
 final class ShelfItem {
   const ShelfItem.book(String this.bookId, {this.front = false, this.lying = false, this.group})
     : assert(!front || !lying),
       decor = null,
-      figure = null;
+      figure = null,
+      gap = null;
   const ShelfItem.decor(Decor this.decor, {this.group})
     : bookId = null,
       front = false,
       lying = false,
-      figure = null;
+      figure = null,
+      gap = null;
   const ShelfItem.figure(Figure this.figure, {this.group})
     : bookId = null,
       decor = null,
       front = false,
-      lying = false;
+      lying = false,
+      gap = null;
+
+  /// Пустое место (Брэд, 29.12.2026): невидимая «книга» шириной [gap].
+  const ShelfItem.gap(double this.gap, {this.group})
+    : bookId = null,
+      decor = null,
+      front = false,
+      lying = false,
+      figure = null;
+
+  /// Самое узкое пустое место и новое, шириной примерно в две книги.
+  static const gapMin = .08;
+  static const gapNew = .35;
 
   final String? bookId;
   final Decor? decor;
   final Figure? figure;
+
+  /// Ширина пустого места в высотах ряда: на телефоне и компьютере оно одинаковое рядом
+  /// с книгами. Шире доски не рисуется.
+  final double? gap;
 
   /// Книга стоит обложкой к читателю, а не корешком.
   final bool front;
@@ -466,6 +487,8 @@ final class ShelfItem {
       ? ShelfItem.book(bookId!, front: front, lying: lying, group: id)
       : figure != null
       ? ShelfItem.figure(figure!, group: id)
+      : gap != null
+      ? ShelfItem.gap(gap!, group: id)
       : ShelfItem.decor(decor!, group: id);
 
   @override
@@ -474,18 +497,21 @@ final class ShelfItem {
       other.bookId == bookId &&
       other.decor == decor &&
       other.figure == figure &&
+      other.gap == gap &&
       other.front == front &&
       other.lying == lying &&
       other.group == group;
 
   @override
-  int get hashCode => Object.hash(bookId, decor, figure, front, lying, group);
+  int get hashCode => Object.hash(bookId, decor, figure, gap, front, lying, group);
 
   @override
   String toString() => isBook
       ? 'book($bookId${front ? ', front' : ''}${lying ? ', lying' : ''})'
       : figure != null
       ? 'figure(${figure!.picture})'
+      : gap != null
+      ? 'gap($gap)'
       : 'decor(${decor!.name})';
 }
 
@@ -865,6 +891,16 @@ final class Shelf {
     }
     return copyWith(items: [...before, ...run, ...after]);
   }
+
+  /// Сделать пустое место [index] шириной [gap]; там уже не оно — ничего не менять.
+  Shelf withGap(int index, double gap) => index >= items.length || items[index].gap == null
+      ? this
+      : copyWith(
+          items: [
+            for (final (i, item) in items.indexed)
+              i == index ? ShelfItem.gap(math.max(ShelfItem.gapMin, gap), group: item.group) : item,
+          ],
+        );
 
   /// Убрать вещь с места [index].
   Shelf without(int index) => _withGroups([...items]..removeAt(index), groups);

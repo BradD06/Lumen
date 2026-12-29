@@ -6,17 +6,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/bookmark.dart';
 import '../theme/graphite.dart';
-import 'decor_art.dart';
 
 /// Что тащат по полке (Брэд, 28.12.2026: зажать книгу или табличку цикла и переставить):
-/// вещи с мест [what] вместе или новый предмет [decor] из шторки «Украсить».
+/// вещи с мест [what] вместе или новая вещь [item] из шторки «Украсить».
 @immutable
 final class ShelfDrag {
-  const ShelfDrag({this.what = const {}, this.decor, this.lying = false, required this.grip});
+  const ShelfDrag({this.what = const {}, this.item, this.lying = false, required this.grip});
 
   /// Номера вещей в `Shelf.items`.
   final Set<int> what;
-  final Decor? decor;
+  final ShelfItem? item;
 
   /// Тащат одну лежащую книгу: её можно вложить в стопку.
   final bool lying;
@@ -273,25 +272,29 @@ class ShelfGrab extends StatelessWidget {
   }
 }
 
-/// Новый предмет из шторки «Украсить»: тянуть на полку.
-class DecorDraggable extends StatelessWidget {
-  const DecorDraggable({super.key, required this.decor, required this.child});
+/// Новая вещь из шторки «Украсить»: тянуть на полку. Под пальцем едет [picture] размером [size].
+class ShelfItemDraggable extends StatelessWidget {
+  const ShelfItemDraggable({
+    super.key,
+    required this.item,
+    required this.size,
+    required this.picture,
+    required this.child,
+  });
 
-  final Decor decor;
+  final ShelfItem item;
+  final Size size;
+  final Widget picture;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final (w, h, _) = decorArt(decor);
-    final grip = Offset(w / 2, h * .8);
+    final grip = Offset(size.width / 2, size.height * .8);
     return LongPressDraggable<ShelfDrag>(
-      data: ShelfDrag(decor: decor, grip: grip),
+      data: ShelfDrag(item: item, grip: grip),
       delay: const Duration(milliseconds: 150),
       dragAnchorStrategy: (_, _, _) => grip,
-      feedback: Material(
-        type: MaterialType.transparency,
-        child: DecorPicture(decor: decor),
-      ),
+      feedback: Material(type: MaterialType.transparency, child: picture),
       child: child,
     );
   }
