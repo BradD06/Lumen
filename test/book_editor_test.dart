@@ -68,7 +68,7 @@ void main() {
     await tester.tap(find.text('Фэнтези'));
     await tester.enterText(find.byType(TextField).last, 'на ночь');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Создать «на ночь»'));
+    await tester.tap(find.text('Создать тег «на ночь»'));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Готово · выбрано 2'));
     await tester.pumpAndSettle();

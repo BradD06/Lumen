@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../shelves/book_groups.dart';
 import '../shelves/shelf_art.dart';
 import '../shelves/shelves_data.dart';
 import 'book_actions.dart';
@@ -26,7 +27,11 @@ enum LibraryView {
 /// доску, когда место кончается. Без отдельных полок, названий и групп. Нажатие на книгу —
 /// её сцена, долгое — книгу или весь цикл можно переставить.
 class LibraryBookcase extends StatefulWidget {
-  const LibraryBookcase({super.key});
+  const LibraryBookcase({super.key, this.only});
+
+  /// Показать только эти книги (поиск, подборка, жанр, цикл): без предметов и украшений,
+  /// переставлять нельзя. `null` — вся полка.
+  final Set<String>? only;
 
   @override
   State<LibraryBookcase> createState() => _LibraryBookcaseState();
@@ -59,18 +64,25 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
     LibraryScope.of(context).store.saveShelf(moved.withoutGroups());
   }
 
+  /// Табличка цикла: название, номера и книги всего цикла (Брэд, 29.12.2026).
+  void _cycle(ShelfGroup group) => showGroupSheet(context, BookGroupKind.series, name: group.name);
+
   @override
   Widget build(BuildContext context) => ShelvesBuilder(
     builder: (context, data) => Padding(
       padding: EdgeInsets.symmetric(horizontal: ShelfArt.marginFor(context)),
       child: ShelfArt(
-        shelf: data.shelf,
-        things: data.thingsOf(data.shelf),
+        shelf: widget.only == null ? data.shelf : data.shelf.copyWith(hangs: const []),
+        things: [
+          for (final t in data.thingsOf(data.shelf))
+            if (widget.only?.contains(t.item.bookId) ?? true) t,
+        ],
         finished: data.finished,
         scale: ShelfArt.sizeFor(context),
         lifted: _lifted,
         onBook: (book, rect) => _book(data, book, rect),
-        onMove: (what, to) => _move(data, what, to),
+        onMove: widget.only != null ? null : (what, to) => _move(data, what, to),
+        onGroup: _cycle,
       ),
     ),
   );

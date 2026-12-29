@@ -10,7 +10,8 @@ import '../screens/book_screen.dart' show BookMode, bookRoute;
 import '../screens/tab_page.dart';
 import '../share/picture_page.dart' show ShareIcons;
 import '../share/quote_studio.dart';
-import '../shelves/shelf_sheets.dart' show CheckRow;
+import '../shelves/book_groups.dart';
+import '../shelves/shelf_sheets.dart' show CheckRow, books;
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'book_cover.dart';
@@ -179,6 +180,7 @@ class _BookEditorState extends State<BookEditor> {
       quotes: _info.quotes,
       arts: _info.arts,
       characters: _info.characters,
+      collections: _info.collections,
     );
   }
 
@@ -656,6 +658,39 @@ class _BookEditorState extends State<BookEditor> {
     if (tags != null) _set(_info.copyWith(tags: tags));
   }
 
+  Future<void> _collections() async {
+    final used = {for (final i in (_infos?.all ?? const {}).values) ...i.collections}.toList()
+      ..sort();
+    final picked = await pickCollections(context, _info.collections, used);
+    if (picked != null) _set(_info.copyWith(collections: picked));
+  }
+
+  /// Сколько книг в цикле, который записан у этой книги; пока его правят в поле — 0.
+  int get _cycleSize {
+    final key = labelKey(_startInfo.series);
+    if (key.isEmpty || labelKey(_series.text) != key) return 0;
+    return (_infos?.all.values ?? const []).where((i) => labelKey(i.series) == key).length;
+  }
+
+  /// Цикл сразу у всех его книг (Брэд, 29.12.2026). Окно сохраняет само, здесь — то, что
+  /// поменялось у этой книги; остальные несохранённые правки остаются в полях.
+  Future<void> _wholeCycle() async {
+    if (await showGroupSheet(context, BookGroupKind.series, name: _startInfo.series) == null) {
+      return;
+    }
+    final now = (await _store.watchInfos().first)[_book.id] ?? BookInfo.none;
+    if (!mounted) return;
+    setState(() {
+      _startInfo = _startInfo.copyWith(
+        series: now.series,
+        seriesNumber: now.seriesNumber,
+        clearSeriesNumber: now.seriesNumber == null,
+      );
+      _series.text = now.series;
+      _seriesNo.text = now.seriesNumberText ?? '';
+    });
+  }
+
   Future<void> _date({required bool start}) async {
     final picked = await pickLooseDate(
       context,
@@ -753,6 +788,32 @@ class _BookEditorState extends State<BookEditor> {
           ),
         ],
       ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const FieldLabel('Подборки'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in _info.collections)
+                ChoiceChipButton(
+                  label: c,
+                  icon: collectionIcon,
+                  selected: false,
+                  onTap: _collections,
+                ),
+              ChoiceChipButton(
+                label: _info.collections.isEmpty ? 'Добавить в подборку' : 'Изменить подборки',
+                icon: plusIcon,
+                dashed: true,
+                selected: false,
+                onTap: _collections,
+              ),
+            ],
+          ),
+        ],
+      ),
       Row(
         spacing: 10,
         children: [
@@ -791,6 +852,13 @@ class _BookEditorState extends State<BookEditor> {
           ),
         ],
       ),
+      if (_cycleSize > 0)
+        PickRow(
+          icon: seriesIcon,
+          label: 'Изменить весь цикл',
+          note: '$_cycleSize ${books(_cycleSize)}: название и номера сразу у всех',
+          onTap: _wholeCycle,
+        ),
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
