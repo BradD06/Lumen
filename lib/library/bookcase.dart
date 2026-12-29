@@ -24,8 +24,7 @@ enum LibraryView {
 
 /// Полки библиотеки (Брэд, 27.12.2026): все книги стоят подряд и переходят на следующую
 /// доску, когда место кончается. Без отдельных полок, названий и групп. Нажатие на книгу —
-/// её сцена, долгое — книгу или весь цикл можно переставить. На широком экране — стеллаж
-/// с ячейками (29.12.2026); его стенки двигают только в «Украсить».
+/// её сцена, долгое — книгу или весь цикл можно переставить.
 class LibraryBookcase extends StatefulWidget {
   const LibraryBookcase({super.key, this.only});
 
@@ -69,10 +68,7 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
     builder: (context, data) => Padding(
       padding: EdgeInsets.symmetric(horizontal: ShelfArt.marginFor(context)),
       child: ShelfArt(
-        bookcase: ShelfArt.caseFor(context),
-        shelf: widget.only == null
-            ? data.shelf
-            : data.shelf.copyWith(hangs: const [], clearPlan: true),
+        shelf: widget.only == null ? data.shelf : data.shelf.copyWith(hangs: const []),
         things: [
           for (final t in data.thingsOf(data.shelf))
             if (widget.only?.contains(t.item.bookId) ?? true) t,
@@ -82,10 +78,6 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
         lifted: _lifted,
         onBook: (book, rect) => _book(data, book, rect),
         onMove: widget.only != null ? null : (what, to) => _move(data, what, to),
-        onPlace: widget.only != null
-            ? null
-            : (shelf, what, to, cell) =>
-                  data.move(LibraryScope.of(context).store, shelf, what, to, cell: cell),
         onGroup: _cycle,
       ),
     ),

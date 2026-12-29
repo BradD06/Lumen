@@ -36,14 +36,7 @@ final class ShelfDrag {
 /// Место, куда можно поставить вещь: перед вещью [at], черта — [mark] (в координатах полки).
 @immutable
 final class ShelfSlot {
-  const ShelfSlot({
-    required this.at,
-    required this.mark,
-    this.stack,
-    this.inside = false,
-    this.cell,
-    this.area,
-  });
+  const ShelfSlot({required this.at, required this.mark, this.stack, this.inside = false});
 
   final int at;
   final Rect mark;
@@ -53,10 +46,6 @@ final class ShelfSlot {
 
   /// Место между книгами одного цикла. Только для вещей, не для книг.
   final bool inside;
-
-  /// Ячейка стеллажа, куда встанет вещь, и её прямоугольник (светится под пальцем).
-  final int? cell;
-  final Rect? area;
 
   /// Ближайшее к пальцу [p] место из [rows] (места каждого ряда); `null` — мест нет.
   static ShelfSlot? nearest(List<List<ShelfSlot>> rows, Offset p, ShelfDrag drag) {
@@ -91,11 +80,10 @@ final class ShelfSlot {
 /// Полка, по которой тащат вещи: показывает чертой, куда встанет вещь, прокручивает страницу,
 /// когда палец у края экрана, и сообщает место в [onDrop].
 class ShelfDragLayer extends StatefulWidget {
-  const ShelfDragLayer({super.key, required this.find, required this.onDrop, required this.child});
+  const ShelfDragLayer({super.key, required this.rows, required this.onDrop, required this.child});
 
-  /// Место для вещи под пальцем; `null` — ставить некуда.
-  final ShelfSlot? Function(Offset p, ShelfDrag drag) find;
-  final void Function(ShelfDrag drag, ShelfSlot slot) onDrop;
+  final List<List<ShelfSlot>> rows;
+  final void Function(ShelfDrag drag, int at) onDrop;
   final Widget child;
 
   @override
@@ -143,7 +131,7 @@ class _ShelfDragLayerState extends State<ShelfDragLayer> {
     // Отпустили сбоку от полки: [DragTarget] этого не видит.
     if (drag == null || slot == null) return;
     _clear();
-    widget.onDrop(drag, slot);
+    widget.onDrop(drag, slot.at);
   }
 
   /// Палец сбоку от полки, на полях экрана: вещь встаёт с ближнего края.
@@ -158,7 +146,9 @@ class _ShelfDragLayerState extends State<ShelfDragLayer> {
     if (!mounted || finger == null) return;
     final box = context.findRenderObject()! as RenderBox;
     final drag = _over ?? (_beside(box, finger) ? _drag.value : null);
-    final slot = drag == null ? null : widget.find(box.globalToLocal(finger), drag);
+    final slot = drag == null
+        ? null
+        : ShelfSlot.nearest(widget.rows, box.globalToLocal(finger), drag);
     if (slot?.mark == _slot?.mark) return;
     if (_slot != null && slot != null) HapticFeedback.selectionClick();
     setState(() => _slot = slot);
@@ -182,21 +172,12 @@ class _ShelfDragLayerState extends State<ShelfDragLayer> {
       onAcceptWithDetails: (d) {
         final slot = _slot;
         _clear();
-        if (slot != null) widget.onDrop(d.data, slot);
+        if (slot != null) widget.onDrop(d.data, slot.at);
       },
       builder: (context, _, _) => Stack(
         clipBehavior: Clip.none,
         children: [
           widget.child,
-          if (_slot?.area case final area?)
-            Positioned.fromRect(
-              rect: area,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(border: Border.all(color: Graphite.accent, width: 2)),
-                ),
-              ),
-            ),
           if (_slot case final slot?)
             Positioned.fromRect(
               rect: slot.mark,
