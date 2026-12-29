@@ -9,6 +9,7 @@ import '../library/book_actions.dart';
 import '../library/book_cover.dart';
 import '../library/book_editor.dart' show editIcon;
 import '../library/book_editor_parts.dart' show plusIcon;
+import '../library/book_editor_world.dart' show removeWorld;
 import '../library/bookmark.dart';
 import '../library/book_infos.dart';
 import '../library/book_transitions.dart';
@@ -460,6 +461,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       value: '${g.books.length}',
                       last: i == groups.length - 1,
                       onTap: () => _openGroup(g),
+                      onDelete: g.id == null
+                          ? null
+                          : () => removeWorld(context, _library!.store, id: g.id!, title: g.name),
                     ),
                 ],
               ),
