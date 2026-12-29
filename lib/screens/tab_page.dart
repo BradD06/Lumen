@@ -299,6 +299,7 @@ class SettingsRow extends StatelessWidget {
     required this.value,
     this.last = false,
     this.onTap,
+    this.onDelete,
   });
 
   final String label;
@@ -306,10 +307,14 @@ class SettingsRow extends StatelessWidget {
   final bool last;
   final VoidCallback? onTap;
 
+  /// Корзина в строке: удалить то, что в ней названо.
+  final VoidCallback? onDelete;
+
   @override
   Widget build(BuildContext context) {
     final row = Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      // Строка с корзиной не выше обычной: у кнопки свои поля.
+      padding: EdgeInsets.fromLTRB(16, onDelete == null ? 14 : 3, 14, onDelete == null ? 14 : 3),
       decoration: BoxDecoration(
         border: last ? null : Border(bottom: BorderSide(color: Graphite.line)),
       ),
@@ -318,6 +323,12 @@ class SettingsRow extends StatelessWidget {
         children: [
           Expanded(child: Text(label, style: const TextStyle(fontSize: 16))),
           Text(value, style: TextStyle(fontSize: 15, color: Graphite.textMuted)),
+          if (onDelete != null)
+            IconButton(
+              tooltip: 'Удалить «$label»',
+              onPressed: onDelete,
+              icon: LineIcon(Icons24.trash, size: 18, color: Graphite.textMuted),
+            ),
           if (onTap != null) LineIcon(Icons24.forward, size: 16, color: Graphite.textFaint),
         ],
       ),

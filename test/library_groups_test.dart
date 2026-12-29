@@ -153,6 +153,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Изменить мир'), findsOneWidget);
     expect((await store.watchWorlds().first).last.parts, const [WorldPart.book('b3')]);
+
+    // Удалить из списка миров: с вопросом, книги и циклы остаются.
+    await tester.tap(find.text('‹ Миры'));
+    await tester.pumpAndSettle();
+    final trash = find.byTooltip('Удалить «Мир песков»');
+    await tester.tap(trash);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    expect((await store.watchWorlds().first).length, 2);
+    await tester.tap(trash);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Удалить'));
+    await tester.pumpAndSettle();
+    expect(trash, findsNothing);
+    expect((await store.watchWorlds().first).single.title, 'Другой');
+    expect((await store.watchBooks().first).length, 3);
+    expect((await infos(store))['b1']!.series, 'Дюна');
   });
 
   testWidgets('подборка: создать, открыть с библиотеки, удалить', (tester) async {
