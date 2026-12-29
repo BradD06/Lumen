@@ -965,7 +965,7 @@ class _BookEditorState extends State<BookEditor> {
             icon: linkIcon,
             label: world?.title ?? 'Связать с другими циклами',
             note: world == null
-                ? 'книги одного мира встанут на полке рядом'
+                ? 'циклы и книги встанут рядом, в вашем порядке'
                 : '${world.parts.length} ${world.parts.length == 1 ? 'часть' : 'части'} · стоят рядом',
             onTap: _world,
           ),

@@ -1,4 +1,4 @@
-/// Циклы, жанры, теги и подборки библиотеки (Брэд, 29.12.2026): у каждой книги они записаны
+/// Циклы, миры, жанры, теги и подборки библиотеки (Брэд, 29.12.2026): у каждой книги они записаны
 /// в её [BookInfo], а здесь — всё, что делают сразу с несколькими книгами: собрать список,
 /// переименовать, убрать, найти.
 library;
@@ -6,24 +6,29 @@ library;
 import 'book.dart';
 import 'book_info.dart';
 
-enum BookGroupKind { series, genre, collection }
+enum BookGroupKind { series, world, genre, collection }
 
-/// Книги с общей подписью: цикл, жанр (или свой тег `# на ночь`) или подборка.
+/// Книги с общей подписью: цикл, «Один мир», жанр (или свой тег `# на ночь`) или подборка.
 final class BookGroup {
-  const BookGroup(this.kind, this.name, this.books);
+  const BookGroup(this.kind, this.name, this.books, {this.id});
 
   final BookGroupKind kind;
   final String name;
 
-  /// Id книг: в цикле — по номеру, в остальных — по названию.
+  /// Id мира: у двух миров может быть одно название. У остальных групп нет.
+  final String? id;
+
+  /// Как найти группу снова: мир — по id, остальные — по названию.
+  String get key => id ?? labelKey(name);
+
+  /// Id книг: в цикле — по номеру, в мире — по его списку, в остальных — по названию.
   final List<String> books;
 }
 
-/// Подпись для сравнения: без лишних пробелов, больших букв и «ё».
-String labelKey(String s) => s.trim().toLowerCase().replaceAll('ё', 'е');
-
 List<String> _labels(BookInfo info, BookGroupKind kind) => switch (kind) {
   BookGroupKind.series => [if (info.series.trim().isNotEmpty) info.series.trim()],
+  // Миры хранятся отдельно, а не в сведениях о книге.
+  BookGroupKind.world => const [],
   BookGroupKind.genre => info.tags,
   BookGroupKind.collection => info.collections,
 };
@@ -32,7 +37,17 @@ bool _has(BookInfo? info, BookGroupKind kind, String key) =>
     info != null && _labels(info, kind).any((l) => labelKey(l) == key);
 
 /// Все группы вида [kind] среди книг [books], по алфавиту; свои теги — после жанров.
-List<BookGroup> bookGroups(BookGroupKind kind, List<Book> books, Map<String, BookInfo> infos) {
+List<BookGroup> bookGroups(
+  BookGroupKind kind,
+  List<Book> books,
+  Map<String, BookInfo> infos, {
+  List<BookWorld> worlds = const [],
+}) {
+  if (kind == BookGroupKind.world) {
+    final titles = {for (final b in books) b.id: b.title};
+    return [for (final w in worlds) BookGroup(kind, w.title, w.order(infos, titles), id: w.id)]
+      ..sort((a, b) => labelKey(a.name).compareTo(labelKey(b.name)));
+  }
   final names = <String, String>{};
   final members = <String, List<Book>>{};
   for (final book in books) {
@@ -79,6 +94,7 @@ Map<String, BookInfo> regroup(
   Set<String> books = const {},
   Map<String, double?> numbers = const {},
 }) {
+  assert(kind != BookGroupKind.world, 'Мир меняют через BookWorld');
   final old = from == null ? null : labelKey(from);
   final name = to?.trim();
   final out = <String, BookInfo>{};
@@ -137,14 +153,16 @@ List<BookWorld> renameInWorlds(List<BookWorld> worlds, String from, String? to) 
   return out;
 }
 
-/// Подходит ли книга под запрос: каждое слово есть в названии, авторе, цикле, жанрах, тегах
-/// или подборках. Пустому запросу подходит всё.
-bool bookMatches(Book book, BookInfo? info, String query) {
+/// Подходит ли книга под запрос: каждое слово есть в названии, авторе, цикле, мире ([worlds]),
+/// жанрах, тегах или подборках. Пустому запросу подходит всё.
+bool bookMatches(Book book, BookInfo? info, String query, {List<BookWorld> worlds = const []}) {
   final text = labelKey(
     [
       book.title,
       book.author ?? '',
       if (info != null) ...[info.series, ...info.tags, ...info.collections],
+      for (final w in worlds)
+        if (w.includes(book.id, info)) w.title,
     ].join('\n'),
   );
   return labelKey(query).split(RegExp(r'\s+')).every(text.contains);

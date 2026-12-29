@@ -3,6 +3,7 @@ import 'package:lumen_storage/lumen_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/book_editor_parts.dart';
+import '../library/book_editor_world.dart' show showWorldSheet;
 import '../library/book_infos.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
@@ -22,13 +23,30 @@ const seriesIcon = 'M4 6h16v4H4zM6 10h12v4H6zM4 14h16v5H4z';
 /// Значок жанра: ярлык.
 const genreIcon = 'M4 4h8l8 8-8 8-8-8zM8.5 8.5h.01';
 
+/// Значок мира: планета с кольцом.
+const worldIcon =
+    'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM6.5 14.5C3.5 16.3 2 18 2.6 18.9c.9 1.4 6-.4 11.4-3.9'
+    's9-7.4 8.1-8.8c-.5-.9-2.6-.5-5.4.6';
+
 /// Окно «весь цикл», «жанр» или «подборка»: название и какие книги в ней, у цикла — ещё и
-/// номера. [name] `null` — новая. Сохраняет само и вернёт `(название,)`; `(null,)` — убрали,
+/// номера; у мира своё — циклы и книги по порядку. [name] — название (у мира id), `null` — новая.
+/// Сохраняет само и вернёт `(название или id мира,)`; `(null,)` — убрали,
 /// `null` — закрыли без изменений.
 Future<(String?,)?> showGroupSheet(BuildContext context, BookGroupKind kind, {String? name}) async {
   final store = LibraryScope.of(context).store;
   final library = await store.watchBooks().first;
   final infos = await store.watchInfos().first;
+  if (kind == BookGroupKind.world) {
+    final worlds = await store.watchWorlds().first;
+    if (!context.mounted) return null;
+    return showWorldSheet(
+      context,
+      store: store,
+      world: worlds.where((w) => w.id == name).firstOrNull,
+      titles: {for (final b in library) b.id: b.title},
+      infos: infos,
+    );
+  }
   if (!context.mounted) return null;
   return showGlassDialog<(String?,)>(
     context,
@@ -152,7 +170,7 @@ class _GroupSheetState extends State<_GroupSheet> {
       title: switch (widget.kind) {
         BookGroupKind.series => 'Убрать цикл?',
         BookGroupKind.genre => _tag ? 'Убрать тег?' : 'Убрать жанр?',
-        BookGroupKind.collection => 'Удалить подборку?',
+        BookGroupKind.collection || BookGroupKind.world => 'Удалить подборку?',
       },
       text: _series
           ? 'Книги останутся в библиотеке, но уже без цикла и номеров.'
@@ -165,13 +183,15 @@ class _GroupSheetState extends State<_GroupSheet> {
   (String, String, String) get _words => switch (widget.kind) {
     BookGroupKind.series => ('Новый цикл', 'Весь цикл', 'например, Дюна'),
     BookGroupKind.genre => ('Новый жанр', _tag ? 'Тег' : 'Жанр', 'например, Космоопера'),
-    BookGroupKind.collection => ('Новая подборка', 'Подборка', 'например, На отпуск'),
+    BookGroupKind.collection ||
+    BookGroupKind.world => ('Новая подборка', 'Подборка', 'например, На отпуск'),
   };
 
   String? get _note => switch (widget.kind) {
     BookGroupKind.series => 'Название и номера поменяются сразу у всех его книг',
     BookGroupKind.genre => 'Отметьте книги этого ${_tag ? 'тега' : 'жанра'}',
-    BookGroupKind.collection => 'Книги с полки никуда не уходят, одна книга может быть в разных',
+    BookGroupKind.collection ||
+    BookGroupKind.world => 'Книги с полки никуда не уходят, одна книга может быть в разных',
   };
 
   @override
@@ -447,6 +467,7 @@ class GroupChips extends StatelessWidget {
   static String iconOf(BookGroupKind kind) => switch (kind) {
     BookGroupKind.series => seriesIcon,
     BookGroupKind.genre => genreIcon,
+    BookGroupKind.world => worldIcon,
     BookGroupKind.collection => collectionIcon,
   };
 
@@ -471,5 +492,7 @@ class GroupChips extends StatelessWidget {
 }
 
 /// Все группы вида [kind] для книг [library], по сведениям из [BookInfosScope].
-List<BookGroup> groupsOf(BuildContext context, BookGroupKind kind, List<Book> library) =>
-    bookGroups(kind, library, BookInfosScope.maybeOf(context)?.all ?? const {});
+List<BookGroup> groupsOf(BuildContext context, BookGroupKind kind, List<Book> library) {
+  final infos = BookInfosScope.maybeOf(context);
+  return bookGroups(kind, library, infos?.all ?? const {}, worlds: infos?.worlds ?? const []);
+}

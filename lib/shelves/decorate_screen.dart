@@ -144,7 +144,8 @@ class _DecorateScreenState extends State<DecorateScreen> {
                     editing: true,
                     onRemove: (i) => _save(shelf.without(i)),
                     onTurn: (i) => _save(shelf.posed(i, shelf.items[i].pose.next)),
-                    onMove: (what, to) => _save(data.moved(shelf, what, to)),
+                    onMove: (what, to) =>
+                        data.move(LibraryScope.of(context).store, shelf, what, to),
                     onDropDecor: (d, at) => _addDecor(shelf, d, at),
                     onFigure: (i) => _editFigure(shelf, i),
                     showCrown: true,
