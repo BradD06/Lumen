@@ -415,3 +415,47 @@ class TextPlayerPanel extends StatelessWidget {
     ),
   );
 }
+
+/// Маленькая круглая кнопка над плеером: вернуться к строке, которую читает голос
+/// (Брэд, 30.12.2026). Видна, только когда этой строки нет на экране; стрелка — в её сторону.
+class ReturnToVoiceButton extends StatelessWidget {
+  const ReturnToVoiceButton({super.key, required this.away, required this.onPressed});
+
+  /// −1 — голос выше, 1 — ниже, 0 — его строка на экране.
+  final ValueListenable<int> away;
+  final VoidCallback onPressed;
+
+  static const size = 44.0;
+  static const label = 'К месту, где читает голос';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Shade.of(context);
+    return ValueListenableBuilder<int>(
+      valueListenable: away,
+      builder: (context, side, _) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        child: side == 0
+            ? const SizedBox.square(dimension: size)
+            : Glass(
+                key: ValueKey(side),
+                radius: size / 2,
+                fill: c.panelFill,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: PlayerButton(
+                    label: label,
+                    onPressed: onPressed,
+                    size: size,
+                    child: Icon(
+                      side < 0 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+                      size: 22,
+                      color: c.accent,
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
