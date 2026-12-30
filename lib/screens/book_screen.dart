@@ -343,6 +343,17 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
   /// Читатель сам листал: какое-то время текст за голосом не едет.
   var _userScrolledAt = DateTime(0);
   var _autoScroll = false;
+
+  /// Где голос, если его строки нет на экране: −1 — выше, 1 — ниже, 0 — видна.
+  /// По нему появляется кнопка возврата ([ReturnToVoiceButton]).
+  final _voiceAway = ValueNotifier<int>(0);
+  var _awayCheck = false;
+
+  /// Поиск ещё не построенного абзаца: какой ищем и между какими местами прокрутки он лежит.
+  int? _soughtItem;
+  double _soughtFrom = 0;
+  double _soughtTo = double.infinity;
+
   double _bottomInset = 0;
 
   /// На широком окне глава стоит разворотами в две колонки, иначе — лентой ([_scroll]).
@@ -409,6 +420,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     _spread.controller?.dispose();
     _progress.dispose();
     _marks.dispose();
+    _voiceAway.dispose();
     _screenChanged.dispose();
     super.dispose();
   }
@@ -464,22 +476,50 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
   }
 
   /// Поставить [place] на линию чтения. `false` — абзац ещё не построен:
-  /// тогда прыгаем примерно к нему, точное место — в следующем кадре.
+  /// тогда прыгаем ближе к нему, точное место — в одном из следующих кадров.
   bool _showPlace(ChapterPlace place) {
     if (_two ?? false) return _jumpSpread(_spread.spreadOfPlace(place));
     if (!_scroll.hasClients) return false;
     final position = _scroll.position;
     final box = _built[place.item]?.findRenderObject();
     if (box is RenderBox && box.attached && box.hasSize) {
+      _soughtItem = null;
       final top = RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset;
       final target = top + place.within * box.size.height - _topInset;
       final clamped = target.clamp(position.minScrollExtent, position.maxScrollExtent);
       if ((clamped - position.pixels).abs() > 0.5) _scroll.jumpTo(clamped);
       return true;
     }
-    final count = _itemsOf(_chapters[_index]).length;
-    if (count > 0) _scroll.jumpTo(position.maxScrollExtent * place.item / count);
+    final target = _towards(place.item);
+    if (target != null) _scroll.jumpTo(target);
     return false;
+  }
+
+  /// Куда прыгнуть, чтобы приблизиться к непостроенному абзацу [item]. Высоты абзацев разные,
+  /// и доля от длины главы промахивается; каждый прыжок сужает границы, пока абзац не найдётся.
+  double? _towards(int item) {
+    final position = _scroll.position;
+    final count = _itemsOf(_chapters[_index]).length;
+    if (_built.isEmpty || count == 0) return null;
+    if (_soughtItem != item || _soughtTo - _soughtFrom < 1) {
+      _soughtItem = item;
+      _soughtFrom = 0;
+      _soughtTo = double.infinity;
+    }
+    final here = position.pixels;
+    final first = _built.keys.reduce(math.min);
+    final last = _built.keys.reduce(math.max);
+    final double guess;
+    if (item < first) {
+      _soughtTo = here;
+      guess = here * item / first;
+    } else {
+      _soughtFrom = here;
+      guess = here + (position.maxScrollExtent - here) * (item - last) / math.max(1, count - last);
+    }
+    final inside = guess > _soughtFrom && guess < _soughtTo;
+    final target = inside || _soughtTo.isInfinite ? guess : (_soughtFrom + _soughtTo) / 2;
+    return target.clamp(position.minScrollExtent, position.maxScrollExtent);
   }
 
   /// Открыть разворот без листания; `false` — его ещё нет на экране.
@@ -632,6 +672,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
         : null;
     if (marks != _marks.value) {
       _marks.value = marks;
+      _checkVoiceAway();
       if (_two ?? false) _showSpreadProgress();
       if (marks != null && s.playing) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _followVoice());
@@ -756,6 +797,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     if (_restoring) return;
     if (!_autoScroll) _userScrolledAt = DateTime.now();
     _showSpreadProgress();
+    _checkVoiceAway();
   }
 
   /// Перелистнуть разворот; за краем главы — соседняя глава. Пока голос читает эту главу,
@@ -797,15 +839,58 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     return y >= top && y + 24 <= bottom;
   }
 
+  /// После кадра: видна ли строка под голосом, и если нет — в какой она стороне.
+  void _checkVoiceAway() {
+    if (_awayCheck) return;
+    _awayCheck = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _awayCheck = false;
+      // Пока экран сам едет к месту, кнопка не мигает.
+      if (mounted && !_autoScroll && !_restoring) _voiceAway.value = _whereVoice();
+    });
+  }
+
+  int _whereVoice() {
+    final at = _narrated ? _marks.value?.at : null;
+    if (at == null) return 0;
+    if (_two ?? false) return _spread.spreadOfOffset(at).compareTo(_spread.spread);
+    if (!_scroll.hasClients) return 0;
+    final y = _wordTop();
+    if (y != null) {
+      return _isVisible(y) ? 0 : (y < _scroll.position.pixels + _topInset ? -1 : 1);
+    }
+    final item = _itemOfOffset(at);
+    if (item == null || _built.isEmpty) return 0;
+    return item < _built.keys.reduce(math.min) ? -1 : 1;
+  }
+
+  /// Кнопка возврата: экран сразу едет к голосу и дальше снова идёт за ним.
+  void _returnToVoice() {
+    _endRestore();
+    _userScrolledAt = DateTime(0);
+    _voiceAway.value = 0;
+    _followVoice();
+  }
+
+  /// Пункт списка главы, в котором стоит буква [offset].
+  int? _itemOfOffset(int offset) {
+    final chapter = _chapters[_index];
+    final p = _paragraphOf(chapter, offset);
+    if (p == null) return null;
+    final item = _itemsOf(chapter).indexWhere((it) => it is ParagraphItem && it.index == p);
+    return item < 0 ? null : item;
+  }
+
   /// Текст едет за голосом: строка со словом держится в верхней трети видимого текста.
-  void _followVoice() {
+  /// [tries] — сколько ещё кадров искать далёкий абзац, который пока не построен.
+  void _followVoice([int tries = 40]) {
     if (!mounted || _restoring || !_narrated) return;
     if (DateTime.now().difference(_userScrolledAt) < const Duration(seconds: 6)) return;
     if (_two ?? false) {
       final at = _marks.value?.at;
       if (at == null || _autoScroll || _spread.shows(at)) return;
       _autoScroll = true;
-      _spread.show(_spread.spreadOfOffset(at)).whenComplete(() => _autoScroll = false);
+      _spread.show(_spread.spreadOfOffset(at)).whenComplete(_autoScrolled);
       return;
     }
     if (!_scroll.hasClients) return;
@@ -813,19 +898,16 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
     final visible = position.viewportDimension - _topInset - _bottomInset;
     final y = _wordTop();
     if (y == null) {
-      // Абзац далеко и ещё не построен: прыжок к нему, точнее — на следующем слове.
-      final marks = _marks.value;
-      final range = marks?.word ?? marks?.sentence;
-      if (range == null) return;
-      final chapter = _chapters[_index];
-      final p = _paragraphOf(chapter, range.start);
-      if (p == null) return;
-      final item = _itemsOf(chapter).indexWhere((it) => it is ParagraphItem && it.index == p);
-      if (item >= 0) {
-        _autoScroll = true;
-        _showPlace(ChapterPlace(item: item));
-        _autoScroll = false;
-      }
+      // Абзац далеко и ещё не построен: прыжками ближе к нему, по одному за кадр.
+      final at = _marks.value?.at;
+      final item = at == null ? null : _itemOfOffset(at);
+      if (item == null || tries <= 0) return;
+      _autoScroll = true;
+      _showPlace(ChapterPlace(item: item));
+      _autoScroll = false;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _followVoice(tries - 1))
+        ..scheduleFrame();
       return;
     }
     final top = position.pixels + _topInset;
@@ -842,7 +924,12 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
           duration: const Duration(milliseconds: 520),
           curve: Curves.easeInOutCubic,
         )
-        .whenComplete(() => _autoScroll = false);
+        .whenComplete(_autoScrolled);
+  }
+
+  void _autoScrolled() {
+    _autoScroll = false;
+    if (mounted) _checkVoiceAway();
   }
 
   static int? _paragraphOf(Chapter chapter, int offset) {
@@ -933,6 +1020,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
   }
 
   bool _onMetrics(ScrollMetrics m) {
+    _checkVoiceAway();
     // Глава целиком на экране — прочитана.
     final value = m.maxScrollExtent <= 0 ? 1.0 : (m.pixels / m.maxScrollExtent).clamp(0.0, 1.0);
     if ((value - _progress.value).abs() > 0.001) {
@@ -1176,6 +1264,12 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
                         fade: ChapterHeader.fade,
                       ),
                     ),
+                  // У правого края текста, над плеером.
+                  Positioned(
+                    right: two ? 24 : math.max(BookPanel.margin, side - ReturnToVoiceButton.size),
+                    bottom: (two ? wideTop : panelBottom + TextPlayerPanel.height) + 12,
+                    child: ReturnToVoiceButton(away: _voiceAway, onPressed: _returnToVoice),
+                  ),
                   Positioned(
                     left: 0,
                     right: 0,
