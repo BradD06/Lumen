@@ -1,6 +1,7 @@
 import 'package:lumen_core/lumen_core.dart';
 
 import 'catalog.dart';
+import 'chapter_title.dart';
 import 'language.dart';
 import 'phrase_cache.dart';
 import 'phrase_queue.dart';
@@ -18,9 +19,10 @@ final class NarrationText {
     required this.text,
     List<TextRange> paragraphs = const [],
     this.title = '',
+    this.chapterTitle = '',
     this.bookLanguage,
     this.recording,
-  }) : blocks = SpeechBlock.paragraphs(text, paragraphs);
+  }) : _paragraphs = SpeechBlock.paragraphs(text, paragraphs);
 
   /// Из готовых абзацев: склеиваются через пустую строку, места считаются сами.
   factory NarrationText.fromParagraphs(String id, List<String> paragraphs) {
@@ -36,10 +38,20 @@ final class NarrationText {
 
   final String id;
   final String text;
-  final List<SpeechBlock> blocks;
+  final List<SpeechBlock> _paragraphs;
+
+  /// Абзацы, а перед ними название главы, если его нет в тексте.
+  late final List<SpeechBlock> blocks = ChapterTitle.withTitle(
+    _paragraphs,
+    chapterTitle,
+    language: VoiceLanguages.code(language),
+  );
 
   /// Название книги: сервер показывает его в своём окне и панели («озвучка «…»»).
   final String title;
+
+  /// Название главы: голос читает его перед текстом. Пусто — не читать.
+  final String chapterTitle;
 
   /// Язык всей книги: для главы, по которой самой язык не понять.
   final String? bookLanguage;
@@ -48,11 +60,20 @@ final class NarrationText {
   /// просит фразы заново. `null` — обычная озвучка на лету.
   final Recording? recording;
 
-  /// Предложения: по ним идёт подсветка, и ими читает системный голос.
-  late final List<SpeechPart> sentences = SpeechText.parts(blocks);
+  /// Предложения с местами в главе: по ним идёт подсветка.
+  late final List<SpeechPart> sentences = [
+    for (final part in systemParts)
+      if (!part.isTitle) part,
+  ];
+
+  /// Части для системного голоса: предложения, а перед ними название главы.
+  late final List<SpeechPart> systemParts = SpeechText.parts(blocks);
 
   /// Язык текста («ru», «en»…), `null` — не понять.
-  late final String? language = SpeechText.language(sentences, book: bookLanguage);
+  late final String? language = SpeechText.language(
+    SpeechText.parts(_paragraphs),
+    book: bookLanguage,
+  );
 
   /// Сервер [server] знает этот язык; иначе читает системный голос.
   bool readableBy(VoiceServer server) => VoiceLanguages.supports(language, server.languages);

@@ -113,6 +113,50 @@ void main() {
     n.dispose();
   });
 
+  test('название главы звучит с начала главы и не звучит с середины', () async {
+    final speech = FakeSpeech();
+    final titled = NarrationText(
+      id: 'книга/1',
+      text: 'Первая фраза здесь. Вторая фраза тут.',
+      chapterTitle: '18',
+      bookLanguage: 'ru',
+    );
+    final n = narrator(speech)..load(titled);
+    expect(n.state.sentence, isNull);
+    n.play();
+    await settle();
+    expect(speech.said, ['Глава 18.', 'Первая фраза здесь.', 'Вторая фраза тут.']);
+    speech.said.clear();
+    n.load(titled, offset: 25);
+    n.play();
+    await settle();
+    expect(speech.said, ['Вторая фраза тут.']);
+    n.dispose();
+  });
+
+  test('записанная глава без звука названия начинается с текста', () async {
+    final titled = NarrationText(id: 'книга/1', text: 'Текст главы.', chapterTitle: 'Дом');
+    final player = FakePlayer();
+    final n = narrator(FakeSpeech(), player)
+      ..load(
+        NarrationText(
+          id: 'книга/1',
+          text: titled.text,
+          recording: Recording(
+            parts: titled.serverParts(0),
+            load: (part) async => part.isHeading
+                ? throw const VoiceError(VoiceErrorKind.noSound)
+                : PhraseAudio(data: utf8.encode(part.spoken)),
+          ),
+        ),
+      )
+      ..play();
+    await until(() => player.played.isNotEmpty);
+    expect(player.played, ['Текст главы.']);
+    expect(n.state.fallback, isNull);
+    n.dispose();
+  });
+
   test('пауза и «Слушать» продолжают с того же предложения', () async {
     final speech = FakeSpeech()..hold = true;
     final n = narrator(speech)..load(chapter);

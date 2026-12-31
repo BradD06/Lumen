@@ -261,16 +261,19 @@ void _controllers() {
   );
 
   /// Озвучить главы на Mac и сохранить их в облако.
-  Future<MemoryRemote> voiced(List<int> chapters) async {
+  /// Без [titles] — как до того, как голос стал читать названия глав.
+  Future<MemoryRemote> voiced(List<int> chapters, {bool titles = true}) async {
     final (mac, _, cache) = await app('mac');
     final from = server();
     mac.debugUseServer(from, voice: 'v', cache: cache);
-    final text = await mac.voicingText(book, chapters, server: from, voice: 'v');
+    final text = await mac.voicingText(book, chapters, server: from, voice: 'v', titles: titles);
     for (final chapter in text.chapters) {
       for (final MapEntry(:key, :value) in chapter.parts.entries) {
         await cache.write(key, PhraseAudio(data: utf8.encode(value)), book: 'b1');
       }
     }
+    final rows = await mac.voicingRows(book);
+    expect(rows.where((r) => r.have == r.parts), hasLength(chapters.length));
     final remote = MemoryRemote();
     mac.saveToCloud(book, chapters);
     await mac.cloudVoice.synced(remote, account: 'я');
@@ -288,9 +291,22 @@ void _controllers() {
     phone
       ..open(book, 0)
       ..play();
+    await until(() => player.played.length == 3);
+    expect(player.played, ['Глава 1.', 'Первый абзац главы 0.', 'Второй абзац главы 0.']);
+    expect(asked, isEmpty);
+  });
+
+  test('глава, озвученная раньше без названия, готова, сохраняется и играет', () async {
+    final remote = await voiced([0], titles: false);
+    final (phone, player, _) = await app('phone');
+    await phone.cloudVoice.synced(remote, account: 'я');
+    phone.downloadVoiced('b1');
+    await phone.cloudVoice.kick();
+    phone
+      ..open(book, 0)
+      ..play();
     await until(() => player.played.length == 2);
     expect(player.played, ['Первый абзац главы 0.', 'Второй абзац главы 0.']);
-    expect(asked, isEmpty);
   });
 
   test('глава скачалась, пока голос ждал сервер: начинает сам', () async {
@@ -304,7 +320,7 @@ void _controllers() {
     await phone.cloudVoice.synced(remote, account: 'я');
     phone.downloadVoiced('b1');
     await until(() => player.played.isNotEmpty);
-    expect(player.played.first, 'Первый абзац главы 0.');
+    expect(player.played.first, 'Глава 1.');
   });
 
   test('выбрали системный голос: запись не играет, вернули голос Lumen — играет', () async {

@@ -22,6 +22,7 @@ final class PhraseQueue {
   PhraseQueue({
     required this.load,
     this.lookahead = 3,
+    this.headingGrace = const Duration(seconds: 3),
     this.retryDelays = defaultRetryDelays,
     Future<void> Function(Duration)? sleep,
     this.onWaiting,
@@ -43,6 +44,10 @@ final class PhraseQueue {
 
   /// Сколько следующих частей готовить, пока звучит эта.
   final int lookahead;
+
+  /// Сколько ждать название главы, когда текст за ним уже готов. Главы, озвученные раньше,
+  /// лежат на устройстве без названия: без сети или пока сервер спит они начинаются с текста.
+  final Duration headingGrace;
   final List<Duration> retryDelays;
 
   /// Сбой временный, очередь ждёт и пробует снова. Только про фразу, которую ждёт плеер:
@@ -102,13 +107,44 @@ final class PhraseQueue {
     if (_troubles[current] case final error?) onWaiting?.call(error);
     onLoading?.call(true);
     try {
-      final audio = await current;
+      final audio = await (_parts[index].isHeading ? _heading(index, current) : current);
       return generation == _generation ? audio : null;
     } finally {
       if (generation == _generation) {
         _awaited = null;
         onLoading?.call(false);
       }
+    }
+  }
+
+  /// Название главы или [VoiceError], если текст за ним готов, а его всё нет.
+  Future<PhraseAudio> _heading(int index, Future<PhraseAudio> heading) async {
+    final next = _loads[index + 1];
+    if (next == null) return heading;
+    final result = Completer<PhraseAudio>();
+    Timer? timer;
+    unawaited(
+      heading.then(
+        (audio) {
+          if (!result.isCompleted) result.complete(audio);
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!result.isCompleted) result.completeError(error, stack);
+        },
+      ),
+    );
+    unawaited(
+      next.then((_) {
+        if (result.isCompleted) return;
+        timer = Timer(headingGrace, () {
+          if (!result.isCompleted) result.completeError(const VoiceError(VoiceErrorKind.noSound));
+        });
+      }, onError: (Object _) {}),
+    );
+    try {
+      return await result.future;
+    } finally {
+      timer?.cancel();
     }
   }
 

@@ -11,6 +11,7 @@ final class SpeechBlock {
     required this.text,
     this.raw,
     required this.start,
+    this.spoken,
   });
 
   /// Абзацы главы: `paragraphs` — места абзацев в `text` (как `Chapter.paragraphs`).
@@ -37,6 +38,10 @@ final class SpeechBlock {
   /// Текст как в книге, со сносками (той же длины, что `text`).
   final String? raw;
   final int start;
+
+  /// Что сказать вместо текста заголовка: «Глава 18.» вместо «18». Пустой `text` — названия
+  /// в тексте главы нет, но прочесть его нужно (`ChapterTitle`).
+  final String? spoken;
 }
 
 enum SpeechBlockKind { text, heading, code }
@@ -62,6 +67,10 @@ final class SpeechPart {
   final int start;
   final int length;
   final bool isHeading;
+
+  /// Название главы, которого нет в её тексте: звучит перед первым абзацем, места в главе
+  /// не занимает, поэтому `SpeechText.indexOf` его не находит.
+  bool get isTitle => isHeading && length == 0;
 
   int get end => start + length;
   TextRange get range => TextRange(start, length);
@@ -142,6 +151,20 @@ abstract final class SpeechText {
           result.add(SpeechPart(spoken: codeNotice, start: original.start, length: length));
           grouping.counted(result.last);
         case SpeechBlockKind.heading:
+          if (original.spoken case final spoken?) {
+            final range = _trimmed(text, (start: 0, end: text.length)) ?? (start: 0, end: 0);
+            result.add(
+              SpeechPart(
+                spoken: spoken,
+                raw: raw.substring(range.start, range.end),
+                start: original.start + range.start,
+                length: range.end - range.start,
+                isHeading: true,
+              ),
+            );
+            grouping.counted(result.last);
+            continue;
+          }
           if (isNoise(text)) continue;
           final range = _trimmed(text, (start: 0, end: text.length));
           if (range == null) continue;

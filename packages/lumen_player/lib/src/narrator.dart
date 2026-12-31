@@ -99,6 +99,7 @@ final class Narrator {
     this.tick = const Duration(milliseconds: 50),
     this.paragraphPause = const Duration(milliseconds: 600),
     this.sentencePause = const Duration(milliseconds: 150),
+    this.titlePause = const Duration(seconds: 1),
   });
 
   final PhrasePlayer _player;
@@ -115,10 +116,14 @@ final class Narrator {
   /// Пауза между частями одного абзаца (в начале чтения части идут по предложению).
   final Duration sentencePause;
 
+  /// Пауза между названием главы и текстом.
+  final Duration titlePause;
+
   /// Пауза перед частью `next`: между абзацами длиннее, внутри абзаца короче.
   Duration _pauseBefore(int next) {
     final text = _text?.text;
     if (text == null || next <= 0 || next >= _parts.length) return Duration.zero;
+    if (_parts[next - 1].isHeading) return _parts[next].isHeading ? paragraphPause : titlePause;
     final from = _parts[next - 1].end.clamp(0, text.length);
     final to = _parts[next].start.clamp(from, text.length);
     return text.substring(from, to).contains('\n') ? paragraphPause : sentencePause;
@@ -246,8 +251,15 @@ final class Narrator {
     _relayout(offset);
   }
 
-  /// Части заново с места `offset` (голос сервера: новый разгон).
-  void _relayout(int offset) {
+  /// Часть, с которой читать от места `offset`: с самого начала главы — с её названия.
+  int _indexAt(int offset, {bool title = true}) {
+    if (title && _parts.length > 1 && _parts.first.isTitle && offset <= _parts[1].start) return 0;
+    return SpeechText.indexOf(offset, _parts) ?? _parts.length;
+  }
+
+  /// Части заново с места `offset` (голос сервера: новый разгон). [title] — в начале главы
+  /// прочесть её название.
+  void _relayout(int offset, {bool title = true}) {
     final text = _text!;
     final wasPlaying = _state.playing;
     _halt();
@@ -257,9 +269,9 @@ final class Narrator {
       _parts = text.serverParts(offset);
       _queue!.start(_parts);
     } else {
-      _parts = text.sentences;
+      _parts = text.systemParts;
     }
-    _index = SpeechText.indexOf(offset, _parts) ?? _parts.length;
+    _index = _indexAt(offset, title: title);
     _startAt = offset;
     _set(
       _state.copyWith(
@@ -278,6 +290,8 @@ final class Narrator {
   void _markSentence(int offset) {
     final text = _text;
     if (text == null) return;
+    // Сейчас прозвучит название, которого нет в тексте.
+    if (_index < _parts.length && _parts[_index].isTitle) return;
     final i = SpeechText.indexOf(offset, text.sentences);
     if (i == null) return;
     final sentence = text.sentences[i];
@@ -343,14 +357,14 @@ final class Narrator {
     if (text == null) return;
     final target = offset.clamp(0, text.text.length);
     final wasPlaying = _state.playing;
-    final index = SpeechText.indexOf(target, _parts);
-    final near = index != null && index >= _index - 1 && index <= _index + 3;
+    final index = _indexAt(target);
+    final near = index < _parts.length && index >= _index - 1 && index <= _index + 3;
     if (_state.engine == VoiceEngine.server && !near) {
       _relayout(target);
       return;
     }
     _halt();
-    _index = index ?? _parts.length;
+    _index = index;
     _startAt = target;
     _set(_state.copyWith(offset: target, clearWord: true, loading: false, sounding: false));
     _markSentence(target);
@@ -443,6 +457,11 @@ final class Narrator {
             _relayout(_state.offset);
             return;
           }
+          // Название не озвучилось: глава начнётся с текста, а не встанет.
+          if (part.isHeading && _index + 1 < _parts.length) {
+            _index++;
+            continue;
+          }
           _stopOn(error);
           return;
         }
@@ -492,7 +511,7 @@ final class Narrator {
       }
       // Сервер ожил, пока читал системный голос: со следующего предложения — снова он.
       if (_state.engine == VoiceEngine.system && _wantServer && _index < _parts.length) {
-        _relayout(_parts[_index].start);
+        _relayout(_parts[_index].start, title: false);
         return;
       }
     }
