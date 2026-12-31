@@ -2,7 +2,7 @@
 //
 // Работает на том компьютере, где запущен: страница http://127.0.0.1:8093 (её же открывают
 // кнопки «Собрать» в панели сервера голоса). Берёт свежий main из GitHub, собирает и ставит:
-// Mac и iPhone собирает только Mac (нужен Xcode), Windows только Windows, Android оба.
+// Mac, iPhone и iPad собирает только Mac (нужен Xcode), Windows только Windows, Android оба.
 // Запускается сам при входе в систему: см. tool/build_panel/README.md.
 import 'dart:async';
 import 'dart:convert';
@@ -27,6 +27,7 @@ class Target {
 final targets = [
   Target('macos', 'Mac', Platform.isMacOS, 'Собирается только на Mac'),
   Target('ios', 'iPhone', Platform.isMacOS, 'Собирается только на Mac с Xcode'),
+  Target('ipad', 'iPad', Platform.isMacOS, 'Собирается только на Mac с Xcode'),
   Target('windows', 'Windows', Platform.isWindows, 'Собирается только на Windows'),
   Target('android', 'Android', Platform.isMacOS || Platform.isWindows, ''),
 ];
@@ -142,7 +143,9 @@ Future<void> _build(Target target) async {
         await _mac(defines);
       case 'ios':
         // Своя сборка, не для App Store: там поле подарочного ключа запрещено (правило 3.1.1).
-        await _iphone([...defines, '--dart-define=LUMEN_GIFT_KEYS=true']);
+        await _apple([...defines, '--dart-define=LUMEN_GIFT_KEYS=true'], ipad: false);
+      case 'ipad':
+        await _apple([...defines, '--dart-define=LUMEN_GIFT_KEYS=true'], ipad: true);
       case 'windows':
         await _windows(defines);
       case 'android':
@@ -236,20 +239,22 @@ Future<void> _mac(List<String> defines) async {
   await _run('open', [dest], 'Приложение собрано, но не открылось: $dest');
 }
 
-Future<void> _iphone(List<String> defines) async {
-  _step('Ищу iPhone');
-  final phone = await _device((d) => d['targetPlatform'] == 'ios' && d['emulator'] != true);
-  if (phone == null) {
+/// iPhone и iPad: сборка одна, отличается только устройство, на которое ставим.
+Future<void> _apple(List<String> defines, {required bool ipad}) async {
+  final title = ipad ? 'iPad' : 'iPhone';
+  _step('Ищу $title');
+  final device = pickApple(await _devices(), await _appleTypes(), ipad: ipad);
+  if (device == null) {
     throw BuildFailure(
-      'iPhone не найден. Подключите его кабелем к Mac, разблокируйте и нажмите «Собрать» снова. '
-      'Если телефон спросит «Доверять этому компьютеру?», ответьте «Доверять».',
+      '$title не найден. Подключите его кабелем к Mac, разблокируйте и нажмите «Собрать» снова. '
+      'Если $title спросит «Доверять этому компьютеру?», ответьте «Доверять».',
     );
   }
-  _say('Нашёл: ${phone['name']}');
-  _step('Собираю и ставлю на ${phone['name']} (5-10 минут)');
-  await _flutter(['run', '--release', '--no-resident', '-d', '${phone['id']}', ...defines]);
+  _say('Нашёл: ${device['name']}');
+  _step('Собираю и ставлю на ${device['name']} (5-10 минут)');
+  await _flutter(['run', '--release', '--no-resident', '-d', '${device['id']}', ...defines]);
   _say(
-    'Приложение установлено на iPhone. Бесплатная подпись Apple работает 7 дней, потом нажмите снова.',
+    'Приложение установлено на $title. Бесплатная подпись Apple работает 7 дней, потом нажмите снова.',
   );
 }
 
@@ -266,7 +271,9 @@ Future<void> _windows(List<String> defines) async {
 
 Future<void> _android(List<String> defines) async {
   _step('Ищу телефон Android');
-  final phone = await _device((d) => '${d['targetPlatform']}'.startsWith('android'));
+  final phone = (await _devices())
+      .where((d) => '${d['targetPlatform']}'.startsWith('android'))
+      .firstOrNull;
   if (phone != null) {
     _say('Нашёл: ${phone['name']}');
     _step('Собираю и ставлю на ${phone['name']}');
@@ -293,15 +300,57 @@ Future<void> _android(List<String> defines) async {
 
 // --- помощники ---
 
-Future<Map<String, Object?>?> _device(bool Function(Map<String, Object?>) test) async {
+/// Нужное устройство Apple из списка `flutter devices`. Flutter не различает iPhone и iPad
+/// (у обоих targetPlatform «ios»): тип берём у Xcode ([types]: id → «iPhone» / «iPad»),
+/// а если Xcode его не назвал, смотрим на имя устройства.
+Map<String, Object?>? pickApple(
+  List<Map<String, Object?>> devices,
+  Map<String, String> types, {
+  required bool ipad,
+}) => devices.where((d) {
+  if (d['targetPlatform'] != 'ios' || d['emulator'] == true) return false;
+  final type = types['${d['id']}'] ?? '${d['name']}';
+  return type.toLowerCase().contains('ipad') == ipad;
+}).firstOrNull;
+
+/// Типы устройств из ответа `xcrun devicectl list devices` (Xcode 15 и новее).
+Map<String, String> appleTypes(String json) {
+  final types = <String, String>{};
+  try {
+    if (jsonDecode(json) case {'result': {'devices': final List<Object?> devices}}) {
+      for (final d in devices) {
+        if (d case {
+          'hardwareProperties': {'udid': final String id, 'deviceType': final String type},
+        }) {
+          types[id] = type;
+        }
+      }
+    }
+  } on FormatException {
+    // Xcode не ответил: остаётся имя устройства.
+  }
+  return types;
+}
+
+Future<Map<String, String>> _appleTypes() async {
+  final folder = Directory.systemTemp.createTempSync('lumen-devices');
+  try {
+    final file = File('${folder.path}/devices.json');
+    await _capture('xcrun', ['devicectl', 'list', 'devices', '--json-output', file.path]);
+    return file.existsSync() ? appleTypes(file.readAsStringSync()) : {};
+  } finally {
+    folder.deleteSync(recursive: true);
+  }
+}
+
+Future<List<Map<String, Object?>>> _devices() async {
   final out = await _capture('flutter', ['devices', '--machine'], shell: true);
   final start = out.indexOf('[');
-  if (start < 0) return null;
+  if (start < 0) return [];
   try {
-    final list = (jsonDecode(out.substring(start)) as List).cast<Map<String, Object?>>();
-    return list.where(test).firstOrNull;
+    return (jsonDecode(out.substring(start)) as List).cast<Map<String, Object?>>();
   } on FormatException {
-    return null;
+    return [];
   }
 }
 
