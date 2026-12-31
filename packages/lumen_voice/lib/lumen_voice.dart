@@ -4,6 +4,7 @@ library;
 export 'src/book_cast.dart';
 export 'src/book_order.dart';
 export 'src/catalog.dart';
+export 'src/chapter_title.dart';
 
 export 'package:lumen_core/lumen_core.dart' show detectLanguage;
 

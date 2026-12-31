@@ -206,3 +206,6 @@ final class Line {
 
   bool get isNarration => speaker == null;
 }
+
+/// Название главы для сравнения с абзацем: без знаков, лишних пробелов и заглавных.
+String plainTitle(String text) => text.toLowerCase().replaceAll(RegExp(r'[\s.:·—–-]+'), ' ').trim();

@@ -58,7 +58,6 @@ TextStyle chapterTitleStyle(TextStyle style) => style.copyWith(
 /// название и так стоит заголовком.
 bool repeatsTitle(Chapter chapter, int paragraph) {
   if (paragraph != 0 || chapter.paragraphs.isEmpty) return false;
-  String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s.:·—–-]+'), ' ').trim();
-  final title = plain(chapter.title);
-  return title.isNotEmpty && plain(chapter.paragraphs.first.of(chapter.text)) == title;
+  final title = plainTitle(chapter.title);
+  return title.isNotEmpty && plainTitle(chapter.paragraphs.first.of(chapter.text)) == title;
 }

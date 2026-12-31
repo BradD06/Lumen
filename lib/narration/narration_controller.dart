@@ -128,6 +128,14 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
           ),
     ];
     server.close();
+    // Глава озвучена до того, как голос стал читать названия: сохраняется без него.
+    final cache = await _openCache();
+    for (final (i, part)
+        in parts.where((p) => p.spoken.trim().isNotEmpty).indexed.toList().reversed) {
+      if (part.isHeading && cache != null && !await cache.has(list[i].key, book: book.id)) {
+        list.removeAt(i);
+      }
+    }
     if (list.isEmpty) return null;
     return VoicedChapter(
       book: book.id,
@@ -198,15 +206,20 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final chapter = book.chapters[index];
     final print = _fingerprints[chapter] ??= VoicedChapter.fingerprint(chapter.text);
     if (print != voiced.text) return null;
-    final keys = {for (final p in voiced.parts) p.start: p.key};
+    // Название главы и первый абзац начинаются в одном месте.
+    final keys = {for (final p in voiced.parts) (p.start, p.length): p.key};
     return Recording(
       parts: [
         for (final p in voiced.parts)
-          SpeechPart(spoken: p.spoken, start: p.start, length: p.length),
+          SpeechPart(spoken: p.spoken, start: p.start, length: p.length, isHeading: p.length == 0),
       ],
       load: (part) async {
         final cache = await _openCache();
-        final audio = await cache?.read(keys[part.start]!, part.spoken, book: book.id);
+        final audio = await cache?.read(
+          keys[(part.start, part.length)]!,
+          part.spoken,
+          book: book.id,
+        );
         if (audio != null) return audio;
         // Звук пропал с диска: дальше эту главу читает сервер.
         cloudVoice.lost(book.id, index);
@@ -268,6 +281,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     List<int> chapters, {
     required VoiceServer server,
     required String voice,
+    bool titles = true,
   }) async {
     final result = <OrderChapter>[];
     String? language;
@@ -284,7 +298,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
         title: chapter.title,
         parts: {
           for (final part in parts)
-            if (part.spoken.trim().isNotEmpty)
+            if (part.spoken.trim().isNotEmpty && (titles || !part.isHeading))
               _partKey(server, part, text, voice: voice, book: book.id): part.spoken,
         },
       ));
@@ -321,6 +335,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       [for (var i = 0; i < book.chapters.length; i++) i],
       server: server,
       voice: voice,
+      // Главы, озвученные раньше без названия, остаются готовыми.
+      titles: false,
     );
     final have = await cache.keys(book.id);
     return [
@@ -382,7 +398,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       // Эту главу прочтёт системный голос.
       if (!text.readableBy(voice.server)) return;
       for (final part in parts) {
-        if (part.end <= from) continue;
+        // Название главы нужно, только если она ещё не начата.
+        if (part.isTitle ? from > 0 : part.end <= from) continue;
         yield ServerPhrase(
           part,
           server: voice.server,
@@ -409,9 +426,24 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
         text: chapter.text,
         paragraphs: chapter.paragraphs,
         title: book.title,
+        chapterTitle: _titleToRead(book, chapter),
         bookLanguage: _language(book),
         recording: recording,
       );
+
+  /// Название главы для голоса. Имена, которые приложение придумало само («Начало»,
+  /// «Страницы 1–20», «Часть 3» у текста без глав), не читаются.
+  static String _titleToRead(Book book, Chapter chapter) {
+    final title = chapter.title.trim();
+    if (RegExp(r'^Страниц[аы] \d').hasMatch(title)) return '';
+    if (title == 'Начало' && identical(chapter, book.chapters.first)) return '';
+    final parts = _onlyParts[book] ??=
+        book.chapters.length > 1 &&
+        book.chapters.indexed.every((c) => c.$2.title == 'Часть ${c.$1 + 1}');
+    return parts ? '' : title;
+  }
+
+  static final _onlyParts = Expando<bool>();
 
   static final _languages = Expando<String>();
 
