@@ -121,7 +121,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   SettingsRow(
                     label: 'Музыка под голосом',
-                    value: n.mix.musicOn ? n.track.title : 'выкл',
+                    value: n.mix.musicOn ? n.track?.title ?? 'По сценам' : 'выкл',
                     onTap: () => n.setMusic(!n.mix.musicOn),
                     last: server,
                   ),

@@ -188,6 +188,7 @@ class _PageReaderState extends State<PageReader> {
     final fraction = last ? 1.0 : _page / math.max(1, _pages.length - 1);
     final place = last && _pages.length > 1 ? null : page.place;
     _places = _places.withChapter(_chapter, fraction, place: place);
+    _narration.readingAt(widget.book, _chapter, page.place);
     final saved = _store.saveProgress(widget.book.id, _chapter, fraction, place: place);
     final done = last && !_hasNext;
     unawaited(done ? saved.then((_) => _store.noteFinished(widget.book.id)) : saved);

@@ -352,7 +352,8 @@ class _DayCell extends StatelessWidget {
       enabled: onTap != null,
       selected: selected,
       label: [
-        dateLabel(day.date),
+        // Год виден в названии месяца: 1 января подписи старых дней не меняются.
+        dateLabel(day.date, now: day.date),
         if (today) 'сегодня',
         if (day.active) RecapData.time(day.seconds) else if (onTap != null) 'не читали',
         if (fill == _Fill.goal) 'цель дня выполнена',

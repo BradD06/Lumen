@@ -47,6 +47,9 @@ final class ServerLink {
     return voice == null ? at : at.replace(queryParameters: {'voice': voice});
   }
 
+  /// Настроение сцен в куске книги: под него подбирается музыка.
+  Uri get moods => _at('/v1/moods');
+
   /// Каталог: книги, озвученные на сервере заранее.
   Uri get catalog => _at('/v1/catalog');
 

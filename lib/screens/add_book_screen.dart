@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../library/book_cover.dart';
 import '../library/library_scope.dart';
 import '../library/widgets.dart';
+import '../narration/narration_scope.dart';
 import '../shell/app_shell.dart';
 import '../shell/tabs.dart';
 import '../theme/glass.dart';
@@ -34,12 +35,15 @@ class _AddBookScreenState extends State<AddBookScreen> {
 
   Future<void> _run(Future<Book> Function(Library) add) async {
     final library = LibraryScope.of(context);
+    final narration = NarrationScope.read(context);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       final book = await add(library);
+      // Один раз и сразу: потом музыка по сценам работает без сервера.
+      narration.marking.add(book.id);
       if (!mounted) return;
       setState(() => _added = book);
     } on ImportException catch (e) {
