@@ -146,7 +146,8 @@ final class _Loop implements LoopSound {
   String? playing;
   double volume = 0;
   @override
-  Future<void> play(String source, {bool asset = true}) async => playing = source;
+  Future<void> play(String source, {bool asset = true, Duration fade = Duration.zero}) async =>
+      playing = source;
   @override
   Future<void> pause() async => playing = null;
   @override

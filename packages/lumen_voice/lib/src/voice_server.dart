@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import 'book_cast.dart';
+import 'book_moods.dart';
 import 'book_order.dart';
 import 'language.dart';
 import 'server_link.dart';
@@ -323,6 +324,42 @@ final class VoiceServer {
     return response.bodyBytes;
   }
 
+  // ——— Музыка по сценам ———
+
+  /// Размечать кусок книги сервер может около минуты, а ещё просыпается.
+  static const moodsTimeout = Duration(minutes: 4);
+
+  /// Сцены и настроения куска книги (абзацы [paragraphs]). `null` — этот кусок разметить не вышло.
+  /// Сервер без разметки отвечает 404 ([VoiceErrorKind.server]).
+  Future<List<MoodScene>?> moods(List<String> paragraphs) async {
+    final Object? json;
+    try {
+      json = _json(
+        await _send(
+          () => _client.post(
+            link.moods,
+            headers: {..._headers, 'Content-Type': 'application/json'},
+            body: jsonEncode({'paragraphs': paragraphs}),
+          ),
+          moodsTimeout,
+        ),
+      );
+    } on VoiceError catch (error) {
+      // 502 — нейросеть ответила не то, 400 и 413 — с самим куском что-то не так.
+      if (const {400, 413, 502}.contains(error.status)) return null;
+      // 503 с кодом `off`: разметка на сервере не настроена, ждать нечего.
+      rethrow;
+    }
+    if (json case {'scenes': final List<Object?> list}) {
+      return [
+        for (final item in list)
+          if (item case {'from': final int from, 'mood': final Object? name})
+            if (Mood.byName(name) case final mood?) (from: from, mood: mood),
+      ];
+    }
+    return null;
+  }
+
   // ——— Главы заранее ———
 
   /// Попросить озвучить главы заранее. `null` — этот сервер заказов не берёт (старый или
@@ -586,6 +623,8 @@ final class VoiceServer {
       402 when code == 'limit' => VoiceError(VoiceErrorKind.limit, status: status, detail: detail),
       // Чужой 402 — не про часы слушателя: так RunPod отвечает, когда кончился баланс.
       402 => VoiceError(VoiceErrorKind.paused, status: status, detail: detail),
+      // Сервер работает, а этой возможности у него нет: само не пройдёт.
+      503 when code == 'off' => VoiceError(VoiceErrorKind.server, status: status, detail: detail),
       503 when code == 'paused' => VoiceError(
         VoiceErrorKind.paused,
         status: status,

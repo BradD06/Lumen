@@ -466,7 +466,7 @@ class _MusicTab extends StatelessWidget {
         onChanged: view.musicOn ? actions.musicVolume : null,
       ),
       Text(
-        'Под голосом диктора музыка звучит тише.',
+        [if (view.musicOn) ?view.musicNote, 'Под голосом диктора музыка звучит тише.'].join(' '),
         style: TextStyle(fontSize: 12, color: Shade.of(context).textFaint),
       ),
     ],

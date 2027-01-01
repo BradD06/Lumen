@@ -16,4 +16,52 @@
 
 Лоу-фай (lofi.mp3): Kevin MacLeod, «Study and Relax» (2019). CC0 1.0 по каталогу FreePD.com.
 
-FreePD.com закрылся в декабре 2025 года. Копия его каталога с лицензией каждой записи (файл pieces.csv, поле license) и самих записей: https://huggingface.co/datasets/Youmiel/FreePD-Data. Проверено 29.12.2026.
+Мелодии для музыки по сценам:
+
+Ночь в оранжерее (greenhouse.mp3): Kevin MacLeod, «Midnight in the Green House» (в файле: Dedicated to the Public Domain October 2015). CC0 1.0 по каталогу FreePD.com.
+
+Крадучись (tactics.mp3): Rafael Krux, «Guerilla Tactics». CC0 1.0 по каталогу FreePD.com.
+
+Пустынный ветер (desert.mp3): Rafael Krux, «Desert Fox Underscore». CC0 1.0 по каталогу FreePD.com.
+
+Синева (bleu.mp3): Komiku, «Bleu». CC0 1.0 по каталогу FreePD.com.
+
+Огни во тьме (lights.mp3): Bryan Teoh, «Mysterious Lights» (в файле: dedicated to the Public Domain in 2020). CC0 1.0 по каталогу FreePD.com.
+
+Шорохи (rustle.mp3): Rafael Krux, «Horror Mytery». CC0 1.0 по каталогу FreePD.com.
+
+Большие глаза (eyes.mp3): Rafael Krux, «Big Eyes». CC0 1.0 по каталогу FreePD.com.
+
+Терпение (patience.mp3): Kevin MacLeod, «Patience Party», первые три минуты. CC0 1.0 по каталогу FreePD.com.
+
+Старое пианино (piano.mp3): Rafael Krux, «Nostalgic Piano». CC0 1.0 по каталогу FreePD.com.
+
+Ночная стража (vigil.mp3): Kevin MacLeod, «Night Vigil», первые три минуты. CC0 1.0 по каталогу FreePD.com.
+
+Укулеле (ukulele.mp3): Kevin MacLeod, «Pickled Pink» (в файле: Available from freepd.com. CC0 license). CC0 1.0 по каталогу FreePD.com.
+
+Лёгкий день (breeze.mp3): Jason Shaw, «Landra's Dream». CC0 1.0 по каталогу FreePD.com.
+
+Первый полёт (flight.mp3): Bryan Teoh, «Inventing Flight» (в файле: dedicated to the Public Domain in 2020). CC0 1.0 по каталогу FreePD.com.
+
+Признание (confession.mp3): Rafael Krux, «Lovely Piano Song». CC0 1.0 по каталогу FreePD.com.
+
+Пруд (pond.mp3): Rafael Krux, «Pond». CC0 1.0 по каталогу FreePD.com.
+
+Вдвоём (together.mp3): Rafael Krux, «Romantic Inspiration». CC0 1.0 по каталогу FreePD.com.
+
+Зло идёт (evil.mp3): Kevin MacLeod, «Evil Incoming» (в файле: Dedicated to the Public Domain October 2015). CC0 1.0 по каталогу FreePD.com.
+
+Честь (honor.mp3): Bryan Teoh, «Honor Bound» (в файле: dedicated to the Public Domain in 2020). CC0 1.0 по каталогу FreePD.com.
+
+В тылу врага (lines.mp3): Rafael Krux, «Behind Enemy Lines». CC0 1.0 по каталогу FreePD.com.
+
+Затонувший город (sunken.mp3): Bryan Teoh, «Aquatic City Vanished». CC0 1.0 по каталогу FreePD.com.
+
+Ночной лес (forest.mp3): Phase Shift, «Forest Night». CC0 1.0 по каталогу FreePD.com.
+
+Лёд и снег (snow.mp3): Rafael Krux, «Ice and Snow». CC0 1.0 по каталогу FreePD.com.
+
+Бесконечное чудо (wonder.mp3): Kevin MacLeod, «Infinite Wonder» (в файле: Dedicated to the Public Domain October 2015). CC0 1.0 по каталогу FreePD.com.
+
+FreePD.com закрылся в декабре 2025 года. Копия его каталога с лицензией каждой записи (файл pieces.csv, поле license) и самих записей: https://huggingface.co/datasets/Youmiel/FreePD-Data. Проверено 29.12.2026 и 01.01.2027.

@@ -16,6 +16,7 @@ import 'book_voicing.dart';
 import '../catalog/catalog_shelf.dart';
 import 'cloud_voice.dart';
 import 'media_session.dart';
+import 'book_marking.dart';
 import 'music.dart';
 import 'prefs.dart';
 import 'ready_notice.dart';
@@ -54,7 +55,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       musicOn: _prefs.getBool(_musicKey) ?? false,
       musicVolume: _prefs.getDouble(_musicVolumeKey) ?? 0.3,
     );
-    _track = MusicTrack.byId(_prefs.getString(_trackKey));
+    _track = _savedTrack;
     _readingMusicOn = _prefs.getBool(_readingMusicKey) ?? false;
     _voiceVolume = _prefs.getDouble(_voiceVolumeKey) ?? 1;
     for (final output in _voiceOutputs) {
@@ -495,6 +496,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void allowServerText({bool andPlay = true}) {
     _prefs.setBool(_consentKey, true);
     _applyServer();
+    marking.kick();
     if (andPlay) play();
   }
 
@@ -632,9 +634,30 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   // Музыка.
   late AudioMix _mix;
-  late MusicTrack _track;
+  late MusicTrack? _track;
   AudioMix get mix => _mix;
-  MusicTrack get track => _track;
+
+  /// Мелодия, выбранная рукой; `null` — «По сценам»: мелодии меняются за настроением книги.
+  MusicTrack? get track => _track;
+
+  /// Ничего не выбирали — «По сценам».
+  static const _byScenes = 'scenes';
+  MusicTrack? get _savedTrack => switch (_prefs.getString(_trackKey)) {
+    null || _byScenes => null,
+    final id => MusicTrack.byId(id),
+  };
+
+  /// Настроение книг: размечается один раз, когда книгу добавили.
+  late final marking =
+      BookMarking(
+        prefs: _prefs,
+        book: (id) async => _book?.id == id ? _book : await _store?.book(id),
+        server: () => _server,
+        allowed: () => !_systemOnly && (!asksConsent || (_prefs.getBool(_consentKey) ?? false)),
+      )..addListener(() {
+        _updateMusic();
+        notifyListeners();
+      });
   double _musicLevel = 0;
   Timer? _fader;
 
@@ -672,6 +695,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     await cloudVoice.start();
     _offerVoiced();
     _refreshRecording();
+    marking.kick();
   }
 
   var _started = false;
@@ -863,6 +887,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _playWhenReady = null;
     _sleepFade.cancel();
     narrator.play();
+    _markForMusic();
   }
 
   @override
@@ -1423,7 +1448,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       _applyServer();
       _refreshRecording();
     }
-    _track = MusicTrack.byId(_prefs.getString(_trackKey));
+    _track = _savedTrack;
     _mix = _mix.copyWith(
       musicOn: _prefs.getBool(_musicKey) ?? false,
       musicVolume: _prefs.getDouble(_musicVolumeKey) ?? 0.3,
@@ -1440,6 +1465,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _mix = _mix.copyWith(musicOn: on);
     _prefs.setBool(_musicKey, on);
     _updateMusic();
+    _markForMusic();
     notifyListeners();
   }
 
@@ -1468,11 +1494,96 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     }
   }
 
-  void setTrack(MusicTrack track) {
+  /// Выбрать мелодию; `null` — «По сценам».
+  void setTrack(MusicTrack? track) {
     _track = track;
-    _prefs.setString(_trackKey, track.id);
-    if (_musicWanted) unawaited(music?.play(track.asset));
+    _prefs.setString(_trackKey, track?.id ?? _byScenes);
+    if (_musicWanted) unawaited(music?.play(playingTrack.asset, fade: _pickFade));
+    _markForMusic();
     notifyListeners();
+  }
+
+  /// За сколько одна мелодия сменяет другую: со сценой — незаметно, по нажатию — сразу слышно.
+  static const _sceneFade = Duration(seconds: 10);
+  static const _pickFade = Duration(milliseconds: 1500);
+
+  /// Какую книгу и какое место читают глазами: музыка по сценам идёт и за страницами.
+  (Book, int, int)? _readingAt;
+
+  void readingAt(Book book, int chapter, ChapterPlace? place) {
+    _readingAt = (book, chapter, offsetOfPlace(book.chapters[chapter], place));
+    if (_readingMusic) {
+      _markForMusic();
+      _updateMusic();
+    }
+  }
+
+  /// Книга и место, за которыми идёт музыка.
+  (Book, int, int)? get _musicAt => switch (_book) {
+    final book? when state.playing || _readingAt == null => (book, _chapter, state.offset),
+    _ => _readingAt,
+  };
+
+  (String, BookMoods, MoodPlan)? _plan;
+
+  /// Сцена, которая идёт сейчас; `null` — книга ещё не размечена до этого места.
+  ({MoodPlan plan, int index})? get _scene {
+    final at = _musicAt;
+    if (at == null) return null;
+    final (book, chapter, offset) = at;
+    final moods = marking.of(book.id);
+    if (moods == null || chapter >= book.chapters.length) return null;
+    if (_plan?.$1 != book.id || !identical(_plan?.$2, moods)) {
+      _plan = (book.id, moods, MoodPlan(book, moods));
+    }
+    final plan = _plan!.$3;
+    final paragraph = book.chapters[chapter].paragraphs.lastIndexWhere((p) => p.start <= offset);
+    // Размечено ещё не всё: за последним готовым куском настроение неизвестно.
+    if (!moods.isReady && moods.marks.isNotEmpty && chapter > moods.marks.last.chapter) return null;
+    final index = plan.indexAt(chapter, paragraph < 0 ? 0 : paragraph);
+    return index < 0 ? null : (plan: plan, index: index);
+  }
+
+  /// Настроение этого места книги; `null` — неизвестно, и играет спокойная мелодия.
+  Mood? get mood => switch (_scene) {
+    final s? => s.plan.scenes[s.index].mood,
+    _ => null,
+  };
+
+  /// Мелодия, которая должна звучать сейчас.
+  MusicTrack get playingTrack {
+    if (_track case final track?) return track;
+    final book = _musicAt?.$1.id ?? '';
+    final scene = _scene;
+    return scene == null
+        ? MusicTrack.forScene(Mood.calm, book: book)
+        : MusicTrack.forScene(
+            scene.plan.scenes[scene.index].mood,
+            book: book,
+            turn: scene.plan.turnOf(scene.index),
+          );
+  }
+
+  /// Музыка по сценам включена, а книга (добавленная раньше) не размечена — разметить.
+  void _markForMusic() {
+    if (_track != null || !(_mix.musicOn || _readingMusicOn)) return;
+    if (_musicAt case (final book, _, _)?) marking.add(book.id);
+  }
+
+  /// Под «По сценам»: что играет и почему.
+  String? get musicNote {
+    if (_track != null) return null;
+    final book = _musicAt?.$1;
+    final moods = book == null ? null : marking.of(book.id);
+    if (moods != null && moods.isReady) {
+      final now = mood;
+      return now == null ? null : 'Сейчас ${now.title}: «${playingTrack.title}».';
+    }
+    if (book != null && marking.isMarking(book.id)) {
+      final share = moods == null || moods.total == 0 ? 0 : moods.done * 100 ~/ moods.total;
+      return 'Lumen читает книгу, чтобы подобрать музыку: $share %.';
+    }
+    return 'Книга ещё не размечена, пока играет спокойная мелодия.';
   }
 
   // Музыка при чтении глазами: включается отдельно от музыки под голосом, мелодия
@@ -1486,6 +1597,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _readingMusicOn = on;
     _prefs.setBool(_readingMusicKey, on);
     _updateMusic();
+    _markForMusic();
     notifyListeners();
   }
 
@@ -1526,7 +1638,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
         : _readingMusic
         ? _mix.musicVolume.clamp(0.0, 1.0)
         : 0;
-    if (_musicWanted) unawaited(player.play(_track.asset));
+    if (_musicWanted) unawaited(player.play(playingTrack.asset, fade: _sceneFade));
     if ((goal() - _musicLevel).abs() < 0.001) {
       // Громкость уже ноль (ползунок в начале), затихать нечему: просто остановить.
       if (!_musicWanted && _fader == null) unawaited(player.pause());
@@ -1713,6 +1825,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     _reserve.cancel();
     voicing.dispose();
     cloudVoice.dispose();
+    marking.dispose();
     narrator.dispose();
     live.dispose();
     consentAsked.dispose();

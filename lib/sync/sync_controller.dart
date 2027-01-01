@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:lumen_sync/lumen_sync.dart';
 
+import '../narration/book_marking.dart';
 import '../narration/cloud_voice.dart';
 import '../narration/prefs.dart';
 import 'cloud_account.dart';
@@ -72,7 +73,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     'library.view',
     avatarKey,
   };
-  static const syncedPrefixes = <String>[];
+  static const syncedPrefixes = [BookMarking.prefix];
 
   CloudAccount? _account;
   CloudUser? _user;

@@ -692,7 +692,8 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       musicOn: n.mix.musicOn,
       musicVolume: n.mix.musicVolume,
       voiceVolume: n.voiceVolume,
-      musicTrack: n.track.index,
+      musicTrack: n.track == null ? 0 : n.track!.index + 1,
+      musicNote: narrated ? n.musicNote : null,
       sleepTimer: n.sleep.remaining ?? (n.sleep.endOfChapter ? Duration.zero : null),
       sleepChoice: n.sleep.chosen,
       fallingAsleep: n.fallingAsleep,
@@ -971,7 +972,7 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       music: n.setMusic,
       musicVolume: n.setMusicVolume,
       voiceVolume: n.setVoiceVolume,
-      musicTrack: (i) => n.setTrack(MusicTrack.values[i]),
+      musicTrack: (i) => n.setTrack(i == 0 ? null : MusicTrack.values[i - 1]),
       heroes: () => showBookCast(context),
     );
   }

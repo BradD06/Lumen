@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -240,8 +241,9 @@ final class FlutterSystemSpeech implements SystemSpeech, VoiceVolume {
 
 /// Звук по кругу с громкостью; настоящий — [LoopPlayer].
 abstract interface class LoopSound {
-  /// Играть `source` по кругу (ассет приложения или файл).
-  Future<void> play(String source, {bool asset = true});
+  /// Играть `source` по кругу (ассет приложения или файл). [fade] — за сколько прежний звук
+  /// уступает новому; умеет это только [MusicDecks].
+  Future<void> play(String source, {bool asset = true, Duration fade = Duration.zero});
   Future<void> pause();
   Future<void> setVolume(double volume);
 }
@@ -270,7 +272,7 @@ final class LoopPlayer implements LoopSound {
   }
 
   @override
-  Future<void> play(String source, {bool asset = true}) async {
+  Future<void> play(String source, {bool asset = true, Duration fade = Duration.zero}) async {
     _wanted = true;
     try {
       await _load(source, asset: asset);
@@ -295,6 +297,87 @@ final class LoopPlayer implements LoopSound {
   }
 
   Future<void> dispose() => _player.dispose();
+}
+
+/// Фоновая музыка на двух проигрывателях: новая мелодия входит, пока прежняя стихает.
+final class MusicDecks implements LoopSound {
+  MusicDecks(this._now, this._other);
+
+  LoopSound _now;
+  LoopSound _other;
+  String? _source;
+  double _volume = 0;
+  Timer? _mixing;
+
+  /// Мелодия, которую попросили, пока менялись две другие: она войдёт следом.
+  (String, Duration)? _next;
+
+  static const _step = Duration(milliseconds: 50);
+
+  @override
+  Future<void> play(String source, {bool asset = true, Duration fade = Duration.zero}) async {
+    if (_mixing != null) {
+      _next = source == _source ? null : (source, fade);
+      return _now.play(_source!, asset: asset);
+    }
+    if (_source == null || source == _source) {
+      _source = source;
+      return _now.play(source, asset: asset);
+    }
+    final old = _now;
+    _now = _other;
+    _other = old;
+    _source = source;
+    // Музыки сейчас не слышно: менять плавно нечего.
+    if (fade == Duration.zero || _volume < .01) {
+      unawaited(old.pause());
+      await _now.setVolume(_volume);
+      return _now.play(source, asset: asset);
+    }
+    await _now.setVolume(0);
+    unawaited(_now.play(source, asset: asset));
+    var passed = Duration.zero;
+    _mixing = Timer.periodic(_step, (_) {
+      passed += _step;
+      _share = (passed.inMilliseconds / fade.inMilliseconds).clamp(0.0, 1.0);
+      if (_share < 1) return _apply();
+      _settle();
+      if (_next case (final source, final fade)?) {
+        _next = null;
+        unawaited(play(source, asset: asset, fade: fade));
+      }
+    });
+  }
+
+  /// Какая доля смены мелодий прошла.
+  var _share = 1.0;
+
+  void _apply() {
+    // Сумма мощностей постоянна: посередине музыка не проваливается и не вздувается.
+    unawaited(_now.setVolume(_volume * math.sin(_share * math.pi / 2)));
+    if (_mixing != null) unawaited(_other.setVolume(_volume * math.cos(_share * math.pi / 2)));
+  }
+
+  void _settle() {
+    _mixing?.cancel();
+    _mixing = null;
+    _share = 1;
+    unawaited(_other.pause());
+    _apply();
+  }
+
+  @override
+  Future<void> pause() async {
+    if (_mixing != null) _settle();
+    _next = null;
+    await _now.pause();
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    _volume = volume;
+    _apply();
+  }
 }
 
 /// Секунда тишины в wav: её играет `LoopPlayer`, пока голос ждёт фразу.

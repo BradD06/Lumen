@@ -37,7 +37,7 @@ Future<NarrationController> openNarration() async {
     return NarrationController(
       player: JustAudioPhrasePlayer(getTemporaryDirectory()),
       speech: FlutterSystemSpeech(),
-      music: LoopPlayer(),
+      music: MusicDecks(LoopPlayer(), LoopPlayer()),
       silence: LoopPlayer(),
       secrets: SecureSecretStore(),
       prefs: prefs,

@@ -175,14 +175,16 @@ class TimerCard extends StatelessWidget {
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final track in MusicTrack.values)
+                for (final track in [null, ...MusicTrack.picks])
                   _TrackChip(
-                    track: track,
+                    title: track?.title ?? 'По сценам',
                     selected: track == narration.track,
                     onTap: () => narration.setTrack(track),
                   ),
               ],
             ),
+            if (narration.musicNote case final note?)
+              Text(note, style: TextStyle(fontSize: 13, color: c.textMuted)),
             Row(
               spacing: 10,
               children: [
@@ -205,9 +207,9 @@ class TimerCard extends StatelessWidget {
 }
 
 class _TrackChip extends StatelessWidget {
-  const _TrackChip({required this.track, required this.selected, required this.onTap});
+  const _TrackChip({required this.title, required this.selected, required this.onTap});
 
-  final MusicTrack track;
+  final String title;
   final bool selected;
   final VoidCallback onTap;
 
@@ -226,7 +228,7 @@ class _TrackChip extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Text(
-              track.title,
+              title,
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,

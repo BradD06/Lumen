@@ -17,6 +17,7 @@ class NarrationView {
     this.musicVolume = 0.3,
     this.voiceVolume = 1,
     this.musicTrack = 0,
+    this.musicNote,
     this.sleepTimer,
     this.sleepChoice,
     this.fallingAsleep = false,
@@ -38,8 +39,11 @@ class NarrationView {
   /// Громкость диктора, 0…1.
   final double voiceVolume;
 
-  /// Номер дорожки в `musicTracks`.
+  /// Номер в `musicTracks`.
   final int musicTrack;
+
+  /// Что сказать под мелодиями: какое сейчас настроение или что книга ещё размечается.
+  final String? musicNote;
 
   /// Сколько осталось до таймера сна (`Duration.zero` — до конца главы); `null` — выключен.
   final Duration? sleepTimer;
@@ -59,8 +63,8 @@ class NarrationView {
   /// Скорости из макета.
   static const speeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
-  /// Дорожки фоновой музыки (`MusicTrack`).
-  static final musicTracks = [for (final t in MusicTrack.values) t.title];
+  /// Выбор музыки: «По сценам», дальше мелодии (`MusicTrack.picks`).
+  static final musicTracks = ['По сценам', for (final t in MusicTrack.picks) t.title];
 
   /// «1,25×» — с запятой, как в макете.
   static String speedLabel(double speed) {
@@ -81,6 +85,7 @@ class NarrationView {
       other.musicVolume == musicVolume &&
       other.voiceVolume == voiceVolume &&
       other.musicTrack == musicTrack &&
+      other.musicNote == musicNote &&
       other.sleepTimer?.inMinutes == sleepTimer?.inMinutes &&
       (other.sleepTimer == null) == (sleepTimer == null) &&
       other.sleepChoice == sleepChoice &&
@@ -98,6 +103,7 @@ class NarrationView {
     musicVolume,
     voiceVolume,
     musicTrack,
+    musicNote,
     sleepTimer?.inMinutes,
     sleepChoice,
     fallingAsleep,
