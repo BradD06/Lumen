@@ -22,6 +22,7 @@ class NarrationView {
     this.sleepChoice,
     this.fallingAsleep = false,
     this.notice,
+    this.problem,
     this.heroes,
   });
 
@@ -57,6 +58,9 @@ class NarrationView {
   /// Что сказать вместо «Глава N из M»: «Сервер не отвечает · жду».
   final String? notice;
 
+  /// Почему голос молчит: заголовок и пояснение для карточки над плеером; `null` — всё хорошо.
+  final ({String title, String text})? problem;
+
   /// Герои книги для вкладки «Голос»: «5, с голосом 3»; `null` — строки нет.
   final String? heroes;
 
@@ -91,6 +95,7 @@ class NarrationView {
       other.sleepChoice == sleepChoice &&
       other.fallingAsleep == fallingAsleep &&
       other.notice == notice &&
+      other.problem == problem &&
       other.heroes == heroes;
 
   @override
@@ -108,6 +113,7 @@ class NarrationView {
     sleepChoice,
     fallingAsleep,
     notice,
+    problem,
     heroes,
   );
 }

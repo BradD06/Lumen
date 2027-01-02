@@ -138,8 +138,10 @@ class AccountController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _set(LumenAccount account) {
+    final exhausted = _account?.exhausted ?? false;
     _account = account;
     _refreshed = DateTime.now();
+    if (account.unlimited || exhausted && !account.exhausted) narration.limitLifted();
     _changed();
     if (_unconfirmed.isNotEmpty) {
       final waiting = [..._unconfirmed];

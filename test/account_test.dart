@@ -432,7 +432,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(app.narration.state.playing, isFalse);
-    expect(find.text('Бесплатные часы закончились'), findsOneWidget);
+    // В окне «Подписка» и в мини-плеере под ним.
+    expect(find.text('Бесплатные часы закончились'), findsNWidgets(2));
     expect(find.text('Осталось 0 мин из 5 ч'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Подарочный ключ'));
@@ -445,6 +446,7 @@ void main() {
     await tester.tap(find.text('Готово'));
     await tester.pumpAndSettle();
     expect(find.text('без лимита навсегда'), findsOneWidget);
+    expect(find.text('Бесплатные часы закончились'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     app.dispose();
   });

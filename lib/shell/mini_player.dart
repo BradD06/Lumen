@@ -6,6 +6,7 @@ import '../library/book_cover.dart';
 import '../library/widgets.dart';
 import '../narration/narration_scope.dart';
 import '../reader/narration_controls.dart' show PlayerPaths;
+import '../reader/voice_problem.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'app_navigator.dart';
@@ -14,11 +15,15 @@ import 'app_navigator.dart';
 /// разделам. Стеклянная плашка над островом на любой ширине окна (Брэд, 06.12.2026):
 /// обложка (закладка на ней показывает место в книге), книга и глава, пауза и следующая
 /// фраза. На широком окне добавлены «предыдущая фраза» и пауза в цвет акцента. На паузе вместо
-/// следующей фразы — крестик: убрать книгу из плеера. Нажатие — открыть книгу.
+/// следующей фразы — крестик: убрать книгу из плеера. Нажатие — открыть книгу. Голос молчит —
+/// плашка вырастает, и под кнопками целиком написано почему (Брэд, 02.01.2027).
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key});
 
   static const height = 62.0;
+
+  /// Сколько места под списком добавить, пока в плеере написана причина.
+  static const problemRoom = 84.0;
 
   /// Зазор между мини-плеером и островом.
   static const gap = 10.0;
@@ -63,7 +68,8 @@ class MiniPlayer extends StatelessWidget {
     );
     final subtitle = n.preparing(book.id) && !s.playing
         ? 'Книга готовится'
-        : n.waitingText ?? chapter.title;
+        : n.waitingText ?? n.problem?.title ?? chapter.title;
+    final why = n.problemText;
     final body = SizedBox(
       height: height,
       child: Stack(
@@ -102,6 +108,24 @@ class MiniPlayer extends StatelessWidget {
       ),
     );
     const radius = height / 2;
+    final withWhy = AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: why == null
+          ? body
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                body,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 16),
+                  child: VoiceProblemText(why),
+                ),
+              ],
+            ),
+    );
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),
       child: Semantics(
@@ -112,7 +136,11 @@ class MiniPlayer extends StatelessWidget {
           fill: Graphite.islandFill,
           child: Material(
             type: MaterialType.transparency,
-            child: InkWell(borderRadius: BorderRadius.circular(radius), onTap: open, child: body),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(radius),
+              onTap: open,
+              child: withWhy,
+            ),
           ),
         ),
       ),

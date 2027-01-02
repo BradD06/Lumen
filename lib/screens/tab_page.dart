@@ -195,7 +195,11 @@ class BottomRoom extends StatelessWidget {
     final n = NarrationScope.of(context);
     final player = n.book != null && n.text != null;
     return SizedBox(
-      height: islandClearance(context) + (player ? MiniPlayer.gap + MiniPlayer.height : 0) + 24,
+      height:
+          islandClearance(context) +
+          (player ? MiniPlayer.gap + MiniPlayer.height : 0) +
+          (player && n.problem != null ? MiniPlayer.problemRoom : 0) +
+          24,
     );
   }
 }

@@ -60,7 +60,7 @@ class _VoiceList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = NarrationScope.of(context);
-    final error = n.serverError ?? n.state.fallback;
+    final error = n.serverError ?? n.problem;
     final awaiting = n.awaitingVoice != null;
     final system = n.systemOnly || (n.voices.isEmpty && !awaiting);
     return ListView(
@@ -131,10 +131,8 @@ class ServerProblem extends StatelessWidget {
 
   static List<String> checksFor(VoiceError error, {bool ownServer = true}) => switch (error.kind) {
     VoiceErrorKind.limit => const ['Подписка и подарочный ключ — в профиле'],
-    VoiceErrorKind.paused => const [
-      'Бесплатные часы и подписка на месте',
-      'Голос Lumen продолжит сам, когда сервер включат',
-    ],
+    // Всё уже сказано в пояснении.
+    VoiceErrorKind.paused => const [],
     VoiceErrorKind.noInternet => const [
       'Wi-Fi или мобильная сеть включены',
       'Режим полёта выключен',
@@ -178,7 +176,7 @@ class ServerProblem extends StatelessWidget {
       children: [
         Text(error.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
         Text(
-          error.message,
+          ownServer ? error.ownerMessage : error.message,
           style: TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
         ),
         for (final check in checksFor(error, ownServer: ownServer))

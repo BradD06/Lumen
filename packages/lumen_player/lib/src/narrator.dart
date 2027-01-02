@@ -559,6 +559,11 @@ final class Narrator {
     );
   }
 
+  /// Причина остановки ушла сама (ключ снял лимит часов): больше о ней не говорим.
+  void clearFallback() {
+    if (_state.fallback != null) _set(_state.copyWith(clearFallback: true));
+  }
+
   void _onWaiting(Object error) {
     if (error is VoiceError) _set(_state.copyWith(waiting: error));
   }
