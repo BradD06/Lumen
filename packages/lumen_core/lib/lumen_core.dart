@@ -12,5 +12,6 @@ export 'src/book_info.dart';
 export 'src/book_look.dart';
 export 'src/book_time.dart';
 export 'src/recap.dart';
+export 'src/figure_look.dart';
 export 'src/shelf.dart';
 export 'src/text_span.dart';

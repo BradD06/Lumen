@@ -5,6 +5,7 @@ library;
 import 'dart:math' as math;
 
 import 'book.dart';
+import 'figure_look.dart';
 
 /// Дерево полки.
 enum ShelfWood {
@@ -169,7 +170,19 @@ final class FigureFrame {
 /// настоящая фигурка), стоит среди книг и предметов. Фото можно обрезать рамкой любой
 /// ширины и высоты (из горизонтального — вертикальное) и вставить в рамку.
 final class Figure {
-  const Figure({required this.picture, this.aspect = 1, this.size = .5, this.crop, this.frame});
+  const Figure({
+    required this.picture,
+    this.aspect = 1,
+    this.size = .5,
+    this.crop,
+    this.frame,
+    this.stretch = 1,
+    this.look = FigureLook.plain,
+  });
+
+  /// Насколько фигурку можно сузить и расширить.
+  static const stretchMin = .4;
+  static const stretchMax = 2.5;
 
   /// Имя картинки в хранилище (`BookStore.savePicture`).
   final String picture;
@@ -186,6 +199,12 @@ final class Figure {
   /// Рамка вокруг фото; `null` — без рамки.
   final FigureFrame? frame;
 
+  /// Во сколько раз фигурка шире, чем на картинке.
+  final double stretch;
+
+  /// Свечение, цвет, контур, тень.
+  final FigureLook look;
+
   /// Высота фигурки — доля высоты ряда полки.
   double get height => .35 + .65 * size.clamp(0.0, 1.0);
 
@@ -201,7 +220,7 @@ final class Figure {
   /// Ширина фигурки высотой [height] в точках: фото и рамка вокруг.
   double widthFor(double height) {
     final b = frame?.border(height) ?? 0;
-    return (height - 2 * b) * shownAspect + 2 * b;
+    return (height - 2 * b) * shownAspect * stretch + 2 * b;
   }
 
   /// Картинки фигурки (фото и своя рамка) — для синхронизации.
@@ -215,12 +234,16 @@ final class Figure {
     bool clearCrop = false,
     FigureFrame? frame,
     bool clearFrame = false,
+    double? stretch,
+    FigureLook? look,
   }) => Figure(
     picture: picture ?? this.picture,
     aspect: aspect ?? this.aspect,
     size: size ?? this.size,
     crop: clearCrop ? null : (crop ?? this.crop),
     frame: clearFrame ? null : (frame ?? this.frame),
+    stretch: (stretch ?? this.stretch).clamp(stretchMin, stretchMax),
+    look: look ?? this.look,
   );
 
   Map<String, Object?> toJson() => {
@@ -229,6 +252,8 @@ final class Figure {
     'size': size,
     'crop': ?crop,
     'frame': ?frame?.toJson(),
+    if (stretch != 1) 'stretch': stretch,
+    if (look != FigureLook.plain) 'look': look.toJson(),
   };
 
   static Figure? fromJson(Object? json) {
@@ -240,6 +265,8 @@ final class Figure {
       size: (json['size'] as num?)?.toDouble() ?? .5,
       crop: crop is List && crop.length == 4 ? [for (final v in crop) (v as num).toDouble()] : null,
       frame: FigureFrame.fromJson(json['frame']),
+      stretch: ((json['stretch'] as num?)?.toDouble() ?? 1).clamp(stretchMin, stretchMax),
+      look: FigureLook.fromJson(json['look']),
     );
   }
 
@@ -250,11 +277,20 @@ final class Figure {
       other.aspect == aspect &&
       other.size == size &&
       _sameList(other.crop, crop) &&
-      other.frame == frame;
+      other.frame == frame &&
+      other.stretch == stretch &&
+      other.look == look;
 
   @override
-  int get hashCode =>
-      Object.hash(picture, aspect, size, crop == null ? null : Object.hashAll(crop!), frame);
+  int get hashCode => Object.hash(
+    picture,
+    aspect,
+    size,
+    crop == null ? null : Object.hashAll(crop!),
+    frame,
+    stretch,
+    look,
+  );
 }
 
 bool _sameList(List<double>? a, List<double>? b) {
@@ -428,7 +464,7 @@ final class ShelfToy {
   static const sizeMax = 2.0;
 
   /// Насколько его можно наклонить в каждую сторону, градусы.
-  static const tiltMax = 60.0;
+  static const tiltMax = 180.0;
 
   final String id;
 

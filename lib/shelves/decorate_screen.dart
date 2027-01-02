@@ -12,6 +12,7 @@ import '../shell/profile_button.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'decor_art.dart';
+import 'decor_editor.dart';
 import 'figure.dart';
 import 'gap_art.dart';
 import 'hang_sheet.dart';
@@ -108,8 +109,14 @@ class _DecorateScreenState extends State<DecorateScreen> {
     await _putToy(shelf, figure);
   }
 
-  Future<void> _putToy(Shelf shelf, Figure figure) async {
-    final toy = ShelfToy(id: newBookId(), figure: figure);
+  Future<void> _putToy(Shelf shelf, Figure figure, {ShelfToy? like}) async {
+    final toy = ShelfToy(
+      id: newBookId(),
+      figure: figure,
+      size: like?.size ?? .7,
+      tilt: like?.tilt ?? 0,
+      flip: like?.flip ?? false,
+    );
     final box = _art.currentContext?.findRenderObject() as RenderBox?;
     // Середина полки, которую видно между заголовком и шторкой.
     final screen = MediaQuery.sizeOf(context);
@@ -159,12 +166,33 @@ class _DecorateScreenState extends State<DecorateScreen> {
     _reveal(toy.id);
   }
 
-  /// Фон, обрезка и рамка украшения.
-  Future<void> _toyPicture(Shelf shelf, ShelfToy toy) async {
+  /// Редактор украшения: свет, цвет, размер, наклон, фон.
+  Future<void> _editToy(Shelf shelf, ShelfToy toy) async {
     final store = LibraryScope.of(context).store;
-    final next = await showFigureSheet(context, toy.figure, store, free: true);
-    if (next == null || next.figure == toy.figure || !mounted) return;
-    await _save(shelf.withToy(toy.copyWith(figure: next.figure)));
+    final next = await showDecorEditor(context, (toy: toy, free: true), store);
+    if (next == null || next.toy == toy || !mounted) return;
+    await _save(shelf.withToy(next.toy));
+    _reveal(toy.id);
+  }
+
+  /// Такое же украшение чуть правее и ниже.
+  Future<void> _copyToy(Shelf shelf, ShelfToy toy) async {
+    final room = _room;
+    if (room == null) return;
+    final copy = ShelfToy(
+      id: newBookId(),
+      figure: toy.figure,
+      size: toy.size,
+      tilt: toy.tilt,
+      flip: toy.flip,
+    );
+    final rect = room.rectOf(toy);
+    // У правого края копия встаёт слева, чтобы не спрятаться за оригиналом.
+    final side = rect.center.dx + 30 > room.width ? -30.0 : 30.0;
+    HapticFeedback.selectionClick();
+    _openToy(copy.id);
+    await _save(shelf.withToy(room.at(copy, rect.center + Offset(side, 12))));
+    _reveal(copy.id);
   }
 
   /// Поставить украшение на доску между книгами, рядом с той, у которой оно было.
@@ -186,11 +214,16 @@ class _DecorateScreenState extends State<DecorateScreen> {
     final items = [...shelf.items];
     final figure = items[index].figure;
     if (figure == null) return;
-    final next = await showFigureSheet(context, figure, LibraryScope.of(context).store);
+    final next = await showDecorEditor(context, (
+      toy: ShelfToy(id: 'figure', figure: figure, size: figure.height),
+      free: false,
+    ), LibraryScope.of(context).store);
     if (next == null || !mounted) return;
-    if (next.free) return _putToy(shelf.without(index), next.figure);
-    if (next.figure == figure) return;
-    items[index] = ShelfItem.figure(next.figure, group: items[index].group);
+    final toy = next.toy;
+    if (next.free) return _putToy(shelf.without(index), toy.figure, like: toy);
+    final edited = toy.figure.copyWith(size: ((toy.size - .35) / .65).clamp(0.0, 1.0));
+    if (edited == figure) return;
+    items[index] = ShelfItem.figure(edited, group: items[index].group);
     await _save(shelf.copyWith(items: items));
   }
 
@@ -355,7 +388,8 @@ class _DecorateScreenState extends State<DecorateScreen> {
                         toy: toy,
                         last: shelf.toys.last.id == toy.id,
                         onChanged: (t) => _save(saved.withToy(t)),
-                        onPicture: () => _toyPicture(saved, toy),
+                        onEdit: () => _editToy(saved, toy),
+                        onCopy: () => _copyToy(saved, toy),
                         onBetween: () => _toyBetween(saved, toy),
                         onTop: () => _save(saved.withoutToy(toy.id).withToy(toy)),
                         onRemove: () {

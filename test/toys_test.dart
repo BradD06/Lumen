@@ -127,6 +127,14 @@ void main() {
     await tester.pumpAndSettle();
     await press('Отразить');
     expect((await now()).toys.last.flip, isTrue);
+    await press('Ещё такое же');
+    final three = (await now()).toys;
+    expect(three, hasLength(3));
+    expect(three.last.flip, isTrue);
+    expect(three.last.id, isNot('u'));
+    await press('Убрать');
+    await tester.tap(find.byType(ToyArt).last);
+    await tester.pumpAndSettle();
     await press('Между книгами');
     expect((await now()).toys.single.id, 't');
     expect((await now()).items[2].figure?.picture, _toy.figure.picture);

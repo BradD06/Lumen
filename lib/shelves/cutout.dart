@@ -15,6 +15,7 @@ import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'cutout_mask.dart';
 import 'cutout_net.dart';
+import 'zoom_pan.dart';
 
 // Своё украшение из фото (Брэд, 02.01.2027): фон убирается сам, на устройстве и без
 // интернета; что не так — поправить пальцем.
@@ -98,8 +99,9 @@ OpenedPicture? _openPng(Uint8List bytes) {
   }
 }
 
-/// Готовая картинка украшения: файл, расширение и ширина к высоте.
-typedef CutoutFile = ({Uint8List bytes, String extension, double aspect});
+/// Готовая картинка украшения: файл, расширение, ширина к высоте и какая часть прежней картинки
+/// осталась (доли).
+typedef CutoutFile = ({Uint8List bytes, String extension, double aspect, Rect kept});
 
 /// Сохранить предмет: прозрачность из [alpha], пустые края срезаны. `null` — всё стёрто.
 Future<CutoutFile?> saveCutout(OpenedPicture picture, Uint8List alpha) => Isolate.run(() {
@@ -127,7 +129,12 @@ Future<CutoutFile?> saveCutout(OpenedPicture picture, Uint8List alpha) => Isolat
     }
   }
   final image = img.Image.fromBytes(width: cw, height: ch, bytes: out.buffer, numChannels: 4);
-  return (bytes: img.encodePng(image), extension: 'png', aspect: cw / ch);
+  return (
+    bytes: img.encodePng(image),
+    extension: 'png',
+    aspect: cw / ch,
+    kept: Rect.fromLTWH(left / w, top / h, cw / w, ch / h),
+  );
 });
 
 /// Сохранить фото как есть, с фоном.
@@ -143,6 +150,7 @@ Future<CutoutFile> savePhoto(OpenedPicture p) => Isolate.run(() {
     bytes: img.encodeJpg(image.convert(numChannels: 3), quality: 88),
     extension: 'jpg',
     aspect: p.width / p.height,
+    kept: const Rect.fromLTWH(0, 0, 1, 1),
   );
 });
 
@@ -205,8 +213,7 @@ class _CutoutEditorState extends State<CutoutEditor> {
   Rect? _focus;
 
   // Приближение: масштаб и сдвиг поверх «картинка целиком в окне».
-  var _zoom = 1.0;
-  var _pan = Offset.zero;
+  final _view = ZoomPan();
   final _fingers = <int, Offset>{};
   _Stroke? _drawing;
   Offset? _cursor;
@@ -275,13 +282,13 @@ class _CutoutEditorState extends State<CutoutEditor> {
     final focus = _focus;
     if (focus == null) return;
     _focus = null;
-    if (_fingers.isNotEmpty || _zoom != 1) return;
+    if (_fingers.isNotEmpty || _view.zoom != 1) return;
     final (fit, _) = _place(box);
-    _zoom = (.85 * math.min(box.width / focus.width, box.height / focus.height) / fit).clamp(
+    _view.zoom = (.85 * math.min(box.width / focus.width, box.height / focus.height) / fit).clamp(
       1.0,
       8.0,
     );
-    _pan = (Offset(_p.width / 2, _p.height / 2) - focus.center) * (fit * _zoom);
+    _view.pan = (Offset(_p.width / 2, _p.height / 2) - focus.center) * (fit * _view.zoom);
   }
 
   /// Маска как картинка: белое с прозрачностью [alpha].
@@ -328,25 +335,13 @@ class _CutoutEditorState extends State<CutoutEditor> {
   /// Куда ложится картинка в окне [box].
   (double, Offset) _place(Size box) {
     final fit = math.min((box.width - 24) / _p.width, (box.height - 24) / _p.height);
-    final k = fit * _zoom;
-    final at = box.center(Offset.zero) + _pan - Offset(_p.width * k / 2, _p.height * k / 2);
+    final k = fit * _view.zoom;
+    final at = box.center(Offset.zero) + _view.pan - Offset(_p.width * k / 2, _p.height * k / 2);
     return (k, at);
   }
 
   /// Толщина кисти на экране.
   double get _brushWidth => 8 + 64 * _brush;
-
-  /// Приблизить в [by] раз так, чтобы точка [at] осталась под пальцами.
-  void _zoomAt(Size box, Offset at, double by, [Offset move = Offset.zero]) {
-    final next = (_zoom * by).clamp(1.0, 8.0);
-    final k = next / _zoom;
-    final centre = box.center(Offset.zero);
-    _pan = next == 1 ? Offset.zero : (at - centre) - (at - centre - _pan) * k + move;
-    // Картинку нельзя увести из окна.
-    final w = box.width * next / 2, h = box.height * next / 2;
-    _pan = Offset(_pan.dx.clamp(-w, w), _pan.dy.clamp(-h, h));
-    _zoom = next;
-  }
 
   void _down(PointerDownEvent e, Size box) {
     _fingers[e.pointer] = e.localPosition;
@@ -375,7 +370,7 @@ class _CutoutEditorState extends State<CutoutEditor> {
       final [a1, b1] = _fingers.values.toList();
       final was = (a0 - b0).distance;
       setState(
-        () => _zoomAt(
+        () => _view.zoomAt(
           box,
           (a0 + b0) / 2,
           was < 1 ? 1 : (a1 - b1).distance / was,
@@ -496,14 +491,16 @@ class _CutoutEditorState extends State<CutoutEditor> {
             onPointerCancel: _up,
             onPointerSignal: (e) {
               if (e is PointerScrollEvent) {
-                setState(() => _zoomAt(box, e.localPosition, math.exp(-e.scrollDelta.dy / 300)));
+                setState(
+                  () => _view.zoomAt(box, e.localPosition, math.exp(-e.scrollDelta.dy / 300)),
+                );
               }
             },
             onPointerPanZoomUpdate: (e) => setState(
               // Щипок на тачпаде приходит общим масштабом с начала жеста.
-              () => _zoomAt(box, e.localPosition, _pinch(e.scale), e.panDelta),
+              () => _view.zoomAt(box, e.localPosition, _view.pinch(e.scale), e.panDelta),
             ),
-            onPointerPanZoomStart: (_) => _pinched = 1,
+            onPointerPanZoomStart: (_) => _view.startPinch(),
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -548,14 +545,6 @@ class _CutoutEditorState extends State<CutoutEditor> {
       },
     ),
   );
-
-  var _pinched = 1.0;
-
-  double _pinch(double total) {
-    final by = total / _pinched;
-    _pinched = total;
-    return by;
-  }
 }
 
 /// Прозрачность предмета: маска и мазки поверх неё.

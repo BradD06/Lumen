@@ -92,8 +92,9 @@ jobs:
     needs: test
     # Не macos-latest: тем машинам (arm64) GitHub с 23.12.2026 часто не находит места.
     runs-on: macos-26-intel
-    # Обычно 15 минут; зависшая сборка не держит проверку часами.
-    timeout-minutes: 40
+    # Обычно 15–25 минут, на медленной машине GitHub до 45 (02.01.2027); зависшая сборка не
+    # держит проверку часами.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

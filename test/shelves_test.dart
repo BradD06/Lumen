@@ -641,7 +641,7 @@ void main() {
     expect(look.emboss, Emboss.gold);
   });
 
-  testWidgets('своя фигурка стоит на полке; в «Украсить» нажатие — окно размера', (tester) async {
+  testWidgets('своя фигурка стоит на полке; в «Украсить» нажатие — редактор', (tester) async {
     final store = await phone(tester);
     const figure = Figure(picture: '0123456789abcdef.png', aspect: .5, size: .4);
     await store.saveShelf(
@@ -660,12 +660,16 @@ void main() {
     expect(find.bySemanticsLabel('Своё украшение'), findsOneWidget);
     await tester.tap(find.byType(FigureArt).first);
     await tester.pumpAndSettle();
-    expect(find.text('Фигурка'), findsOneWidget);
+    // Между книгами наклона нет, пока фигурку не сняли с доски.
+    expect(find.text('Ставить где угодно'), findsOneWidget);
+    expect(find.text('Наклон'), findsNothing);
+    await tester.tap(find.text('Фото'));
+    await tester.pumpAndSettle();
     // Рамка «Золото» и толщина: фигурка шире на рамку.
     await tester.ensureVisible(find.text('Золото'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Золото'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Готово').last);
     await tester.tap(find.text('Готово').last);
     await tester.pumpAndSettle();
     final saved = (await common(store)).items.last.figure!;

@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,36 +12,37 @@ import 'figure.dart';
 
 /// Украшение высотой [height]: картинка, наклон, отражение и тень на том, что за ним.
 class ToyArt extends StatelessWidget {
-  const ToyArt({super.key, required this.toy, required this.height});
+  const ToyArt({super.key, required this.toy, required this.height, this.path, this.framePath});
 
   final ShelfToy toy;
   final double height;
 
+  /// Файлы картинки и своей рамки; `null` — из хранилища.
+  final String? path;
+  final String? framePath;
+
   @override
   Widget build(BuildContext context) {
-    final picture = FigureArt(figure: toy.figure, height: height, standing: false);
-    final soft = height * .02;
+    // Тень по силуэту: предмет сидит перед книгами, а не нарисован на них. Падает она всегда
+    // вниз и вправо, как бы ни повернули украшение.
+    final a = toy.tilt * math.pi / 180, c = math.cos(a), s = math.sin(a);
+    const fall = Offset(.02, .03);
+    final shadow = Offset(
+      (fall.dx * c + fall.dy * s) * (toy.flip ? -1 : 1),
+      fall.dy * c - fall.dx * s,
+    );
     return RepaintBoundary(
       child: Transform.rotate(
         angle: toy.tilt * math.pi / 180,
         child: Transform.flip(
           flipX: toy.flip,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Тень по силуэту: предмет сидит перед книгами, а не нарисован на них.
-              Transform.translate(
-                offset: Offset(toy.flip ? -soft : soft, soft * 1.5),
-                child: ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(sigmaX: soft, sigmaY: soft),
-                  child: ColorFiltered(
-                    colorFilter: const ColorFilter.mode(Color(0x73000000), BlendMode.srcIn),
-                    child: picture,
-                  ),
-                ),
-              ),
-              picture,
-            ],
+          child: FigureArt(
+            figure: toy.figure,
+            height: height,
+            path: path,
+            framePath: framePath,
+            standing: false,
+            shadow: shadow,
           ),
         ),
       ),
@@ -68,7 +68,8 @@ class ToyPanel extends StatelessWidget {
     required this.toy,
     required this.last,
     required this.onChanged,
-    required this.onPicture,
+    required this.onEdit,
+    required this.onCopy,
     required this.onBetween,
     required this.onTop,
     required this.onRemove,
@@ -81,8 +82,11 @@ class ToyPanel extends StatelessWidget {
   final bool last;
   final ValueChanged<ShelfToy> onChanged;
 
-  /// Фон, обрезка, рамка, другая картинка.
-  final VoidCallback onPicture;
+  /// Открыть редактор: свет, цвет, контур, фон.
+  final VoidCallback onEdit;
+
+  /// Поставить рядом такое же.
+  final VoidCallback onCopy;
 
   /// Поставить на доску между книгами.
   final VoidCallback onBetween;
@@ -116,10 +120,12 @@ class ToyPanel extends StatelessWidget {
           padding: EdgeInsets.zero,
           children: [
             Text(
-              'Тащите пальцем куда угодно: на край доски, на стопку книг, поверх обложек. '
-              'Кружок в углу меняет размер.',
+              'Тащите куда угодно: на край доски, на стопку книг, поверх обложек. Кружок в углу '
+              'меняет размер.',
               style: TextStyle(fontSize: 13, height: 1.35, color: Graphite.textMuted),
             ),
+            const SizedBox(height: 12),
+            AccentButton(label: 'Свет, цвет и форма', onPressed: onEdit),
             const SizedBox(height: 12),
             _caption('Размер'),
             ThickSlider(
@@ -145,7 +151,7 @@ class ToyPanel extends StatelessWidget {
                 label: 'Отразить',
                 onPressed: () => onChanged(toy.copyWith(flip: !toy.flip)),
               ),
-              QuietButton(label: 'Фон и рамка', onPressed: onPicture),
+              QuietButton(label: 'Ещё такое же', onPressed: onCopy),
             ),
             const SizedBox(height: 10),
             _pair(
