@@ -318,6 +318,16 @@ void main() {
         ],
         hangs: [ShelfHang.create('h', HangKind.snow, row: 0)],
         crown: false,
+        toys: [
+          ShelfToy(
+            id: 't',
+            figure: Figure(picture: pic, aspect: .7),
+            size: 1.2,
+            tilt: 12,
+            book: 'b1',
+            dy: -.9,
+          ),
+        ],
       ),
     );
     store.close();
@@ -344,6 +354,16 @@ void main() {
     expect(shelf.pictures, {pic});
     expect(shelf.hangs, [ShelfHang.create('h', HangKind.snow, row: 0)]);
     expect(shelf.crown, isFalse);
+    expect(shelf.toys, [
+      ShelfToy(
+        id: 't',
+        figure: Figure(picture: pic, aspect: .7),
+        size: 1.2,
+        tilt: 12,
+        book: 'b1',
+        dy: -.9,
+      ),
+    ]);
 
     await store.saveLook('b1', BookLook.none);
     expect(await store.watchLooks().first, isEmpty);

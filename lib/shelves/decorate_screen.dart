@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import '../shell/profile_button.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
 import 'decor_art.dart';
+import 'decor_editor.dart';
 import 'figure.dart';
 import 'gap_art.dart';
 import 'hang_sheet.dart';
@@ -17,6 +20,7 @@ import 'shelf_art.dart';
 import 'shelf_move.dart';
 import 'shelf_sheets.dart';
 import 'shelves_data.dart';
+import 'toy_art.dart';
 
 /// «Украсить полку»: рамки у вещей, перетаскивание, шторка с предметами и видом полки.
 class DecorateScreen extends StatefulWidget {
@@ -34,6 +38,15 @@ class _DecorateScreenState extends State<DecorateScreen> {
 
   /// Украшение, которое сейчас тащат пальцем (сохраняется, когда отпустили).
   ShelfHang? _moving;
+
+  /// Своё украшение поверх полки, которое сейчас настраивают, и оно же под пальцем.
+  String? _toy;
+  ShelfToy? _toyMoving;
+  ToyRoom? _room;
+  final _art = GlobalKey();
+
+  /// Полка, как она сейчас нарисована.
+  Shelf? _shelf;
 
   /// Пустое место, которое сейчас настраивают (номер вещи), и его ширина, пока её тянут.
   int? _gap;
@@ -65,6 +78,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
     final index = (at ?? shelf.items.length).clamp(0, shelf.items.length);
     setState(() {
       _hang = null;
+      _toy = null;
       _gap = item.gap == null ? null : index;
     });
     await _save(shelf.copyWith(items: [...shelf.items]..insert(index, item)));
@@ -87,23 +101,129 @@ class _DecorateScreenState extends State<DecorateScreen> {
     if (mounted) setState(() => _gapWidth = null);
   }
 
-  /// «Своя фигурка»: картинка встаёт в конец полки, потом окно размера.
-  Future<void> _addFigure(Shelf shelf) async {
-    final store = LibraryScope.of(context).store;
-    final figure = await pickFigure(context, store);
+  /// «Своё украшение»: картинка без фона встаёт на доску посередине экрана, дальше её тащат
+  /// куда угодно.
+  Future<void> _addToy(Shelf shelf) async {
+    final figure = await pickFigure(context, LibraryScope.of(context).store);
     if (figure == null || !mounted) return;
-    final items = [...shelf.items, ShelfItem.figure(figure)];
-    await _save(shelf.copyWith(items: items));
-    if (mounted) await _editFigure(shelf.copyWith(items: items), items.length - 1);
+    await _putToy(shelf, figure);
+  }
+
+  Future<void> _putToy(Shelf shelf, Figure figure, {ShelfToy? like}) async {
+    final toy = ShelfToy(
+      id: newBookId(),
+      figure: figure,
+      size: like?.size ?? .7,
+      tilt: like?.tilt ?? 0,
+      flip: like?.flip ?? false,
+    );
+    final box = _art.currentContext?.findRenderObject() as RenderBox?;
+    // Середина полки, которую видно между заголовком и шторкой.
+    final screen = MediaQuery.sizeOf(context);
+    final at = box?.globalToLocal(Offset(screen.width / 2, (screen.height - 200) / 2));
+    HapticFeedback.selectionClick();
+    _openToy(toy.id);
+    await _save(shelf.withToy(at == null ? toy : _room?.stand(toy, at) ?? toy));
+    _reveal(toy.id);
+  }
+
+  /// Прокрутить, если украшение спряталось под шторкой или заголовком.
+  Future<void> _reveal(String id) async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || _room == null || !_scroll.hasClients) return;
+    final box = _art.currentContext?.findRenderObject() as RenderBox?;
+    final toy = _shelf?.toys.where((t) => t.id == id).firstOrNull;
+    if (box == null || toy == null) return;
+    final rect = box.localToGlobal(_room!.shownAt(toy).topLeft) & _room!.shownAt(toy).size;
+    final media = MediaQuery.of(context);
+    final top = media.padding.top + 70;
+    final bottom = media.size.height - media.padding.bottom - _DecorSheet.tall - 50;
+    final double by = rect.top < top || rect.height > bottom - top
+        ? rect.top - top
+        : math.max(0, rect.bottom - bottom);
+    if (by == 0) return;
+    _scroll.animateTo(
+      (_scroll.offset + by).clamp(0, _scroll.position.maxScrollExtent),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _openToy(String id) {
+    setState(() {
+      _toy = id;
+      _hang = null;
+      _gap = null;
+    });
+    _reveal(id);
+  }
+
+  Future<void> _dropToy(Shelf shelf, ShelfToy toy) async {
+    setState(() => _toyMoving = toy);
+    await _save(shelf.withToy(toy));
+    if (!mounted) return;
+    setState(() => _toyMoving = null);
+    _reveal(toy.id);
+  }
+
+  /// Редактор украшения: свет, цвет, размер, наклон, фон.
+  Future<void> _editToy(Shelf shelf, ShelfToy toy) async {
+    final store = LibraryScope.of(context).store;
+    final next = await showDecorEditor(context, (toy: toy, free: true), store);
+    if (next == null || next.toy == toy || !mounted) return;
+    await _save(shelf.withToy(next.toy));
+    _reveal(toy.id);
+  }
+
+  /// Такое же украшение чуть правее и ниже.
+  Future<void> _copyToy(Shelf shelf, ShelfToy toy) async {
+    final room = _room;
+    if (room == null) return;
+    final copy = ShelfToy(
+      id: newBookId(),
+      figure: toy.figure,
+      size: toy.size,
+      tilt: toy.tilt,
+      flip: toy.flip,
+    );
+    final rect = room.rectOf(toy);
+    // У правого края копия встаёт слева, чтобы не спрятаться за оригиналом.
+    final side = rect.center.dx + 30 > room.width ? -30.0 : 30.0;
+    HapticFeedback.selectionClick();
+    _openToy(copy.id);
+    await _save(shelf.withToy(room.at(copy, rect.center + Offset(side, 12))));
+    _reveal(copy.id);
+  }
+
+  /// Поставить украшение на доску между книгами, рядом с той, у которой оно было.
+  Future<void> _toyBetween(Shelf shelf, ShelfToy toy) async {
+    setState(() => _toy = null);
+    final at = shelf.items.indexWhere((i) => i.bookId != null && i.bookId == toy.book);
+    final figure = toy.figure.copyWith(size: ((toy.size - .35) / .65).clamp(0.0, 1.0));
+    await _save(
+      shelf
+          .withoutToy(toy.id)
+          .copyWith(
+            items: [...shelf.items]
+              ..insert(at < 0 ? shelf.items.length : at + 1, ShelfItem.figure(figure)),
+          ),
+    );
   }
 
   Future<void> _editFigure(Shelf shelf, int index) async {
     final items = [...shelf.items];
     final figure = items[index].figure;
     if (figure == null) return;
-    final next = await showFigureSheet(context, figure, LibraryScope.of(context).store);
-    if (next == null || next == figure || !mounted) return;
-    items[index] = ShelfItem.figure(next, group: items[index].group);
+    final next = await showDecorEditor(context, (
+      toy: ShelfToy(id: 'figure', figure: figure, size: figure.height),
+      free: false,
+    ), LibraryScope.of(context).store);
+    if (next == null || !mounted) return;
+    final toy = next.toy;
+    if (next.free) return _putToy(shelf.without(index), toy.figure, like: toy);
+    final edited = toy.figure.copyWith(size: ((toy.size - .35) / .65).clamp(0.0, 1.0));
+    if (edited == figure) return;
+    items[index] = ShelfItem.figure(edited, group: items[index].group);
     await _save(shelf.copyWith(items: items));
   }
 
@@ -115,6 +235,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
     setState(() {
       _hang = hang.id;
       _gap = null;
+      _toy = null;
     });
     _save(shelf.withHang(hang));
   }
@@ -130,6 +251,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
     setState(() {
       _hang = id;
       _gap = null;
+      _toy = null;
     });
   }
 
@@ -138,8 +260,11 @@ class _DecorateScreenState extends State<DecorateScreen> {
     builder: (context, data) {
       final saved = data.shelf;
       var shelf = _moving == null ? saved : saved.withHang(_moving!);
+      if (_toyMoving != null) shelf = shelf.withToy(_toyMoving!);
+      final toy = shelf.toys.where((t) => t.id == _toy).firstOrNull;
       if (_gap != null && _gapWidth != null) shelf = shelf.withGap(_gap!, _gapWidth!);
       final gap = _gap != null && _gap! < shelf.items.length ? shelf.items[_gap!].gap : null;
+      _shelf = shelf;
       final things = data.thingsOf(shelf);
       final media = MediaQuery.of(context);
       final top = media.padding.top + TabPage.windowBar + ProfileButton.top;
@@ -151,7 +276,14 @@ class _DecorateScreenState extends State<DecorateScreen> {
           children: [
             ListView(
               controller: _scroll,
-              padding: EdgeInsets.only(top: top + 64, bottom: _hang != null ? 410 : 340),
+              padding: EdgeInsets.only(
+                top: top + 64,
+                bottom: _hang != null
+                    ? 410
+                    : toy != null
+                    ? _DecorSheet.tall + media.padding.bottom + 60
+                    : 340,
+              ),
               children: [
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: ShelfArt.marginFor(context)),
@@ -175,10 +307,12 @@ class _DecorateScreenState extends State<DecorateScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 54),
+                // Со своими украшениями место над полкой держит она сама.
+                SizedBox(height: shelf.toys.isEmpty ? 54 : 0),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: ShelfArt.marginFor(context)),
                   child: ShelfArt(
+                    key: _art,
                     scale: ShelfArt.sizeFor(context),
                     shelf: shelf,
                     things: things,
@@ -200,6 +334,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
                       setState(() {
                         _gap = i;
                         _hang = null;
+                        _toy = null;
                       });
                     },
                     selectedGap: _gap,
@@ -210,6 +345,14 @@ class _DecorateScreenState extends State<DecorateScreen> {
                     selectedHang: _hang,
                     onHangMove: (h) => setState(() => _moving = h),
                     onHangDrop: (h) => _dropHang(saved, h),
+                    onToy: (id) {
+                      HapticFeedback.selectionClick();
+                      _openToy(id);
+                    },
+                    selectedToy: _toy,
+                    onToyMove: (t) => setState(() => _toyMoving = t),
+                    onToyDrop: (t) => _dropToy(saved, t),
+                    onRoom: (r) => _room = r,
                     onBoards: (n) {
                       if (n != _boards && mounted) setState(() => _boards = n);
                     },
@@ -238,7 +381,23 @@ class _DecorateScreenState extends State<DecorateScreen> {
                 shelf: shelf,
                 days: _days,
                 onAdd: (item) => _add(shelf, item),
-                onFigure: () => _addFigure(shelf),
+                onFigure: () => _addToy(shelf),
+                toyPanel: toy == null
+                    ? null
+                    : ToyPanel(
+                        toy: toy,
+                        last: shelf.toys.last.id == toy.id,
+                        onChanged: (t) => _save(saved.withToy(t)),
+                        onEdit: () => _editToy(saved, toy),
+                        onCopy: () => _copyToy(saved, toy),
+                        onBetween: () => _toyBetween(saved, toy),
+                        onTop: () => _save(saved.withoutToy(toy.id).withToy(toy)),
+                        onRemove: () {
+                          setState(() => _toy = null);
+                          _save(saved.withoutToy(toy.id));
+                        },
+                        onDone: () => setState(() => _toy = null),
+                      ),
                 onShelf: _save,
                 onHang: (k) => _addHang(shelf, k),
                 hang: shelf.hangs.where((h) => h.id == _hang).firstOrNull,
@@ -263,7 +422,7 @@ class _DecorateScreenState extends State<DecorateScreen> {
 
 /// Шторка «Украсить»: «Предметы» (новые открываются за дни чтения), «На край»
 /// (гирлянды, сосульки, горшки — висят на доске) и «Полка» (вид). Нажали на украшение
-/// на краю или на пустое место — вместо вкладок его настройка.
+/// на краю, на своё или на пустое место — вместо вкладок его настройка.
 class _DecorSheet extends StatelessWidget {
   const _DecorSheet({
     required this.tab,
@@ -281,7 +440,14 @@ class _DecorSheet extends StatelessWidget {
     required this.onGap,
     required this.onGapRemove,
     required this.onGapDone,
+    this.toyPanel,
   });
+
+  /// Высота шторки, когда в ней настройка украшения.
+  static const tall = 360.0;
+
+  /// Настройка своего украшения; `null` — его не настраивают.
+  final Widget? toyPanel;
 
   /// Ширина пустого места, которое настраивают.
   final double? gap;
@@ -312,12 +478,14 @@ class _DecorSheet extends StatelessWidget {
           radius: 26,
           padding: EdgeInsets.fromLTRB(18, 14, 18, bottom + 14),
           child: SizedBox(
-            height: hang != null
-                ? 360
+            height: hang != null || toyPanel != null
+                ? tall
                 : gap != null
                 ? 250
                 : 290,
-            child: gap != null
+            child: toyPanel != null
+                ? toyPanel!
+                : gap != null
                 ? GapPanel(
                     width: gap!,
                     widest: ShelfArt.gapLimit(context),
@@ -391,7 +559,8 @@ class _DecorSheet extends StatelessWidget {
           Text(
             'Нажмите на предмет — он встанет в конец полки, или перетащите его на нужное место. '
             'Новые предметы открываются за дни, когда вы читали или слушали. '
-            '«Своя фигурка» — любая ваша картинка; нажмите на неё на полке, чтобы поменять размер. '
+            '«Своё фото» — любая ваша картинка: фон уберётся сам, а поставить его можно где угодно, '
+            'хоть посадить на край доски. '
             '«Пустое место» — просвет между книгами любой ширины.',
             style: TextStyle(fontSize: 12, color: Graphite.textMuted),
           ),
@@ -508,7 +677,7 @@ class _DecorTile extends StatelessWidget {
   }
 }
 
-/// Плитка «Своя фигурка»: выбрать картинку.
+/// Плитка «Своё украшение»: выбрать картинку.
 class _FigureTile extends StatelessWidget {
   const _FigureTile({required this.onTap});
 
@@ -517,7 +686,7 @@ class _FigureTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: 'Своя фигурка',
+    label: 'Своё украшение',
     excludeSemantics: true,
     child: GestureDetector(
       onTap: onTap,
@@ -535,7 +704,7 @@ class _FigureTile extends StatelessWidget {
           children: [
             Expanded(child: Center(child: LineIcon(figureIcon, size: 34))),
             Text(
-              'Фигурка',
+              'Своё фото',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12, color: Graphite.text),

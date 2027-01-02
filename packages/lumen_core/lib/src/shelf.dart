@@ -5,6 +5,7 @@ library;
 import 'dart:math' as math;
 
 import 'book.dart';
+import 'figure_look.dart';
 
 /// Дерево полки.
 enum ShelfWood {
@@ -169,7 +170,19 @@ final class FigureFrame {
 /// настоящая фигурка), стоит среди книг и предметов. Фото можно обрезать рамкой любой
 /// ширины и высоты (из горизонтального — вертикальное) и вставить в рамку.
 final class Figure {
-  const Figure({required this.picture, this.aspect = 1, this.size = .5, this.crop, this.frame});
+  const Figure({
+    required this.picture,
+    this.aspect = 1,
+    this.size = .5,
+    this.crop,
+    this.frame,
+    this.stretch = 1,
+    this.look = FigureLook.plain,
+  });
+
+  /// Насколько фигурку можно сузить и расширить.
+  static const stretchMin = .4;
+  static const stretchMax = 2.5;
 
   /// Имя картинки в хранилище (`BookStore.savePicture`).
   final String picture;
@@ -186,6 +199,12 @@ final class Figure {
   /// Рамка вокруг фото; `null` — без рамки.
   final FigureFrame? frame;
 
+  /// Во сколько раз фигурка шире, чем на картинке.
+  final double stretch;
+
+  /// Свечение, цвет, контур, тень.
+  final FigureLook look;
+
   /// Высота фигурки — доля высоты ряда полки.
   double get height => .35 + .65 * size.clamp(0.0, 1.0);
 
@@ -201,7 +220,7 @@ final class Figure {
   /// Ширина фигурки высотой [height] в точках: фото и рамка вокруг.
   double widthFor(double height) {
     final b = frame?.border(height) ?? 0;
-    return (height - 2 * b) * shownAspect + 2 * b;
+    return (height - 2 * b) * shownAspect * stretch + 2 * b;
   }
 
   /// Картинки фигурки (фото и своя рамка) — для синхронизации.
@@ -215,12 +234,16 @@ final class Figure {
     bool clearCrop = false,
     FigureFrame? frame,
     bool clearFrame = false,
+    double? stretch,
+    FigureLook? look,
   }) => Figure(
     picture: picture ?? this.picture,
     aspect: aspect ?? this.aspect,
     size: size ?? this.size,
     crop: clearCrop ? null : (crop ?? this.crop),
     frame: clearFrame ? null : (frame ?? this.frame),
+    stretch: (stretch ?? this.stretch).clamp(stretchMin, stretchMax),
+    look: look ?? this.look,
   );
 
   Map<String, Object?> toJson() => {
@@ -229,6 +252,8 @@ final class Figure {
     'size': size,
     'crop': ?crop,
     'frame': ?frame?.toJson(),
+    if (stretch != 1) 'stretch': stretch,
+    if (look != FigureLook.plain) 'look': look.toJson(),
   };
 
   static Figure? fromJson(Object? json) {
@@ -240,6 +265,8 @@ final class Figure {
       size: (json['size'] as num?)?.toDouble() ?? .5,
       crop: crop is List && crop.length == 4 ? [for (final v in crop) (v as num).toDouble()] : null,
       frame: FigureFrame.fromJson(json['frame']),
+      stretch: ((json['stretch'] as num?)?.toDouble() ?? 1).clamp(stretchMin, stretchMax),
+      look: FigureLook.fromJson(json['look']),
     );
   }
 
@@ -250,11 +277,20 @@ final class Figure {
       other.aspect == aspect &&
       other.size == size &&
       _sameList(other.crop, crop) &&
-      other.frame == frame;
+      other.frame == frame &&
+      other.stretch == stretch &&
+      other.look == look;
 
   @override
-  int get hashCode =>
-      Object.hash(picture, aspect, size, crop == null ? null : Object.hashAll(crop!), frame);
+  int get hashCode => Object.hash(
+    picture,
+    aspect,
+    size,
+    crop == null ? null : Object.hashAll(crop!),
+    frame,
+    stretch,
+    look,
+  );
 }
 
 bool _sameList(List<double>? a, List<double>? b) {
@@ -401,6 +437,147 @@ final class ShelfHang {
 
   @override
   int get hashCode => Object.hash(id, kind, row, x, length, sag, color);
+}
+
+/// Своё украшение поверх полки (Брэд, 02.01.2027): стоит, сидит или висит где угодно, не
+/// глядя на доски и книги, — игрушку можно посадить на край доски или на стопку книг.
+///
+/// Место запоминается от ближайшей книги: на другом экране книги переходят на другие доски,
+/// а игрушка остаётся сидеть там же. Если этой книги больше нет — от доски ([row], [x], [y]).
+final class ShelfToy {
+  const ShelfToy({
+    required this.id,
+    required this.figure,
+    this.size = .7,
+    this.tilt = 0,
+    this.flip = false,
+    this.book,
+    this.dx = 0,
+    this.dy = 0,
+    this.row = 0,
+    this.x = .5,
+    this.y = 0,
+  });
+
+  /// Самое маленькое и самое большое украшение, в высотах ряда.
+  static const sizeMin = .15;
+  static const sizeMax = 2.0;
+
+  /// Насколько его можно наклонить в каждую сторону, градусы.
+  static const tiltMax = 180.0;
+
+  final String id;
+
+  /// Картинка, обрезка и рамка; размер — [size], а не `figure.size`.
+  final Figure figure;
+
+  /// Высота в высотах ряда.
+  final double size;
+
+  /// Наклон по часовой стрелке, градусы.
+  final double tilt;
+
+  /// Отражено зеркально.
+  final bool flip;
+
+  /// Ближайшая книга; [dx], [dy] — от середины её низа до середины украшения, в высотах ряда.
+  final String? book;
+  final double dx;
+  final double dy;
+
+  /// Запасное место: доска, доля ширины полки и середина украшения от верха доски
+  /// в высотах ряда (меньше нуля — выше доски).
+  final int row;
+  final double x;
+  final double y;
+
+  ShelfToy copyWith({Figure? figure, double? size, double? tilt, bool? flip}) => ShelfToy(
+    id: id,
+    figure: figure ?? this.figure,
+    size: (size ?? this.size).clamp(sizeMin, sizeMax),
+    tilt: (tilt ?? this.tilt).clamp(-tiltMax, tiltMax),
+    flip: flip ?? this.flip,
+    book: book,
+    dx: dx,
+    dy: dy,
+    row: row,
+    x: x,
+    y: y,
+  );
+
+  /// То же украшение на другом месте.
+  ShelfToy placed({
+    String? book,
+    double dx = 0,
+    double dy = 0,
+    required int row,
+    required double x,
+    required double y,
+  }) => ShelfToy(
+    id: id,
+    figure: figure,
+    size: size,
+    tilt: tilt,
+    flip: flip,
+    book: book,
+    dx: dx,
+    dy: dy,
+    row: row,
+    x: x,
+    y: y,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'figure': figure.toJson(),
+    'size': size,
+    if (tilt != 0) 'tilt': tilt,
+    if (flip) 'flip': true,
+    'book': ?book,
+    'dx': dx,
+    'dy': dy,
+    'row': row,
+    'x': x,
+    'y': y,
+  };
+
+  static ShelfToy? fromJson(Object? json) {
+    if (json is! Map || json['id'] is! String) return null;
+    final figure = Figure.fromJson(json['figure']);
+    if (figure == null) return null;
+    double number(String key, double or) => (json[key] as num?)?.toDouble() ?? or;
+    return ShelfToy(
+      id: json['id'] as String,
+      figure: figure,
+      size: number('size', .7).clamp(sizeMin, sizeMax),
+      tilt: number('tilt', 0).clamp(-tiltMax, tiltMax),
+      flip: json['flip'] == true,
+      book: json['book'] as String?,
+      dx: number('dx', 0),
+      dy: number('dy', 0),
+      row: (json['row'] as num?)?.toInt() ?? 0,
+      x: number('x', .5),
+      y: number('y', 0),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShelfToy &&
+      other.id == id &&
+      other.figure == figure &&
+      other.size == size &&
+      other.tilt == tilt &&
+      other.flip == flip &&
+      other.book == book &&
+      other.dx == dx &&
+      other.dy == dy &&
+      other.row == row &&
+      other.x == x &&
+      other.y == y;
+
+  @override
+  int get hashCode => Object.hash(id, figure, size, tilt, flip, book, dx, dy, row, x, y);
 }
 
 /// Как книга стоит на полке.
@@ -631,6 +808,7 @@ final class Shelf {
     this.groups = const [],
     this.hangs = const [],
     this.crown = true,
+    this.toys = const [],
   });
 
   /// Общая полка библиотеки: на ней все книги (Брэд, 27.12.2026). У всех устройств один id,
@@ -653,6 +831,7 @@ final class Shelf {
         wood: first?.wood ?? ShelfWood.glass,
         lit: first?.lit ?? true,
         crown: first?.crown ?? true,
+        toys: first?.toys ?? const [],
         hangs: first?.hangs ?? const [],
         items: [
           for (final s in old)
@@ -700,6 +879,23 @@ final class Shelf {
 
   /// Над первым рядом — ещё одна доска без книг, только для украшений.
   final bool crown;
+
+  /// Свои украшения поверх полки, по порядку слоёв.
+  final List<ShelfToy> toys;
+
+  /// Поставить украшение [toy] (или поменять, если такое уже есть); новое — поверх всех.
+  Shelf withToy(ShelfToy toy) => copyWith(
+    toys: toys.any((t) => t.id == toy.id)
+        ? [for (final t in toys) t.id == toy.id ? toy : t]
+        : [...toys, toy],
+  );
+
+  Shelf withoutToy(String id) => copyWith(
+    toys: [
+      for (final t in toys)
+        if (t.id != id) t,
+    ],
+  );
 
   /// Повесить [hang] (или поменять, если такое уже висит); новое — поверх всех.
   Shelf withHang(ShelfHang hang) => copyWith(
@@ -856,8 +1052,11 @@ final class Shelf {
       if (i.bookId != null) i.bookId!,
   ];
 
-  /// Картинки своих фигурок (для синхронизации).
-  Set<String> get pictures => {for (final i in items) ...?i.figure?.pictures};
+  /// Картинки своих фигурок и украшений (для синхронизации).
+  Set<String> get pictures => {
+    for (final i in items) ...?i.figure?.pictures,
+    for (final t in toys) ...t.figure.pictures,
+  };
 
   bool contains(String bookId) => items.any((i) => i.bookId == bookId);
 
@@ -940,6 +1139,7 @@ final class Shelf {
     List<ShelfGroup>? groups,
     List<ShelfHang>? hangs,
     bool? crown,
+    List<ShelfToy>? toys,
   }) => Shelf(
     id: id,
     name: name ?? this.name,
@@ -954,6 +1154,7 @@ final class Shelf {
     groups: groups ?? this.groups,
     hangs: hangs ?? this.hangs,
     crown: crown ?? this.crown,
+    toys: toys ?? this.toys,
   );
 
   /// Что видно на полке: у полки по правилу книги берутся из [ruleBooks] (новые в конце),
