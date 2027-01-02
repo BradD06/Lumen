@@ -22,6 +22,7 @@ import '../reader/chapter_header.dart';
 import '../reader/full_player.dart';
 import '../reader/narration_controls.dart';
 import '../reader/player_sheet.dart';
+import '../reader/voice_problem.dart';
 import '../reading/page_reader.dart';
 import '../reading/book_text.dart';
 import '../reading/reader_controls.dart' show PageLight, ReaderIcons;
@@ -708,6 +709,10 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
       sleepChoice: n.sleep.chosen,
       fallingAsleep: n.fallingAsleep,
       notice: _preparingNotice(n) ?? (narrated ? _noticeOf(n) : null),
+      problem: switch (narrated ? n.problem : null) {
+        final error? => (title: error.title, text: n.problemText!),
+        null => null,
+      },
       heroes: castSummary(n.castOf(widget.book.id)),
     );
   }
@@ -1274,26 +1279,39 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
                         fade: ChapterHeader.fade,
                       ),
                     ),
-                  // У правого края текста, над плеером.
-                  Positioned(
-                    right: two ? 24 : math.max(BookPanel.margin, side - ReturnToVoiceButton.size),
-                    bottom: (two ? wideTop : panelBottom + TextPlayerPanel.height) + 12,
-                    child: ReturnToVoiceButton(away: _voiceAway, onPressed: _returnToVoice),
-                  ),
                   Positioned(
                     left: 0,
                     right: 0,
                     bottom: panelBottom,
-                    child: Center(
-                      child: TextPlayerPanel(
-                        wide: two,
-                        view: _view,
-                        actions: _actions,
-                        progress: _progress,
-                        seconds: _chapterSeconds,
-                        onSeek: _seek,
-                        onTab: _openSheet,
-                      ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // У правого края текста, над плеером.
+                        Padding(
+                          padding: EdgeInsets.only(
+                            right: two
+                                ? 24
+                                : math.max(BookPanel.margin, side - ReturnToVoiceButton.size),
+                            bottom: 12,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            heightFactor: 1,
+                            child: ReturnToVoiceButton(away: _voiceAway, onPressed: _returnToVoice),
+                          ),
+                        ),
+                        if (_view.problem case final problem?)
+                          VoiceProblemCard(title: problem.title, text: problem.text),
+                        TextPlayerPanel(
+                          wide: two,
+                          view: _view,
+                          actions: _actions,
+                          progress: _progress,
+                          seconds: _chapterSeconds,
+                          onSeek: _seek,
+                          onTab: _openSheet,
+                        ),
+                      ],
                     ),
                   ),
                 ],

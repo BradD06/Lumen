@@ -125,7 +125,9 @@ class _ServerCardState extends State<ServerCard> {
     for (final s in saved) {
       if (link != null && s.sameAs(link)) current = s;
     }
-    final problem = _error ?? (n.serverChecking ? null : n.serverError);
+    final problem = _error ?? (n.serverChecking ? null : n.serverError ?? n.problem);
+    // Список голосов мог прийти из копии: связь есть, а озвучка стоит.
+    final stopped = problem?.kind == VoiceErrorKind.paused;
     // Серверы уже есть — поле ссылки только по «Добавить сервер», чтобы карточка была короче.
     final field = saved.isEmpty || _adding;
     return Glass(
@@ -144,10 +146,14 @@ class _ServerCardState extends State<ServerCard> {
                 ),
               ),
               Text(
-                n.serverChecking ? 'Проверяю…' : _status(n.serverState),
+                n.serverChecking
+                    ? 'Проверяю…'
+                    : stopped
+                    ? problem!.title
+                    : _status(n.serverState),
                 style: TextStyle(
                   fontSize: 13,
-                  color: n.serverState == ServerState.connected
+                  color: n.serverState == ServerState.connected && !stopped
                       ? Graphite.text
                       : Graphite.textMuted,
                 ),

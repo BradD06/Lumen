@@ -411,4 +411,17 @@ void main() {
       expect(info.job?.variants, [1]);
     });
   });
+
+  test('остановка в панели отличается от сервера, который не смог включиться', () {
+    VoiceError parse(String body, [int status = 503]) =>
+        VoiceServer.parseError(status, utf8.encode(body));
+    final stopped = parse('{"error": "", "code": "paused", "stopped": true}');
+    final broke = parse('{"error": "", "code": "paused"}');
+    expect((stopped.kind, stopped.stopped), (VoiceErrorKind.paused, true));
+    expect((broke.kind, broke.stopped), (VoiceErrorKind.paused, false));
+    expect(stopped, isNot(broke));
+    expect(stopped.ownerMessage, contains('в панели'));
+    expect(broke.ownerMessage, contains('деньги'));
+    expect(broke.message, isNot(contains('деньги')));
+  });
 }

@@ -625,10 +625,12 @@ final class VoiceServer {
   static VoiceError parseError(int status, List<int> body) {
     var detail = '';
     var code = '';
+    var stopped = false;
     try {
       final json = jsonDecode(utf8.decode(body, allowMalformed: true));
       if (json is Map && json['error'] is String) detail = json['error'] as String;
       if (json is Map && json['code'] is String) code = json['code'] as String;
+      if (json is Map) stopped = json['stopped'] == true;
     } on FormatException {
       // Не JSON: текст ошибки не нужен.
     }
@@ -643,6 +645,7 @@ final class VoiceServer {
         VoiceErrorKind.paused,
         status: status,
         detail: detail,
+        stopped: stopped,
       ),
       403 when code == 'blocked' => VoiceError(
         VoiceErrorKind.blocked,

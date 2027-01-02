@@ -43,13 +43,17 @@ enum VoiceErrorKind {
 }
 
 final class VoiceError implements Exception {
-  const VoiceError(this.kind, {this.status = 0, this.detail = ''});
+  const VoiceError(this.kind, {this.status = 0, this.detail = '', this.stopped = false});
 
   final VoiceErrorKind kind;
   final int status;
 
   /// Текст ошибки от сервера (`{"error": "…"}`), если был.
   final String detail;
+
+  /// Для [VoiceErrorKind.paused]: озвучку остановили выключателем в панели сервера
+  /// (`stopped: true`). Иначе сервер не смог включиться сам: кончились деньги на видеокарту.
+  final bool stopped;
 
   /// Сбой, который проходит сам: сеть моргнула, сервер занят или перезапускается.
   /// Голос ждёт и пробует снова, а не сразу уходит на системный.
@@ -82,7 +86,7 @@ final class VoiceError implements Exception {
     VoiceErrorKind.wrongKey => 'Ключ не подходит',
     VoiceErrorKind.blocked => 'Доступ закрыт',
     VoiceErrorKind.starting => 'Голос запускается',
-    VoiceErrorKind.paused => 'Голос Lumen временно недоступен',
+    VoiceErrorKind.paused => stopped ? 'Озвучка остановлена' : 'Озвучка недоступна',
     VoiceErrorKind.limit => 'Бесплатные часы закончились',
     VoiceErrorKind.book => 'Дальше по подписке',
     VoiceErrorKind.badAddress => 'Нет адреса сервера',
@@ -103,9 +107,12 @@ final class VoiceError implements Exception {
       'Голос Lumen и каталог для вас закрыты. Ваши книги на месте: читайте глазами '
           'или слушайте голосом устройства.',
     VoiceErrorKind.starting => 'Сервер голоса просыпается. Жду его, голос продолжит сам.',
+    VoiceErrorKind.paused when stopped =>
+      'Озвучку остановили на сервере Lumen. Ваши часы не тратятся, голос продолжит сам, '
+          'когда её включат.',
     VoiceErrorKind.paused =>
-      'Сервер голоса сейчас остановлен. Ваши часы не тратятся, голос продолжит сам, '
-          'когда сервер включат.',
+      'Сервер голоса не смог включиться. Интернет и ваши часы ни при чём, голос продолжит сам, '
+          'когда сервер заработает.',
     VoiceErrorKind.limit =>
       'Часы озвучки на этот месяц закончились. Они вернутся в начале следующего месяца, '
           'а подписка снимает лимит. Читать глазами можно сколько угодно.',
@@ -117,12 +124,27 @@ final class VoiceError implements Exception {
       detail.isEmpty ? 'Ошибка сервера ($status).' : 'Ошибка сервера ($status): $detail',
   };
 
-  @override
-  bool operator ==(Object other) =>
-      other is VoiceError && other.kind == kind && other.status == status && other.detail == detail;
+  /// Пояснение хозяину своего сервера: он может исправить причину сам, поэтому она названа
+  /// прямо. Слушателям голоса Lumen — [message], без денег и панели.
+  String get ownerMessage => switch (kind) {
+    VoiceErrorKind.paused when stopped =>
+      'Озвучку остановили в панели сервера. Включите её там же квадратной кнопкой рядом '
+          'с кнопкой питания, голос продолжит сам.',
+    VoiceErrorKind.paused =>
+      'На счету видеокарты кончились деньги. Пополните его, голос продолжит сам.',
+    _ => message,
+  };
 
   @override
-  int get hashCode => Object.hash(kind, status, detail);
+  bool operator ==(Object other) =>
+      other is VoiceError &&
+      other.kind == kind &&
+      other.status == status &&
+      other.detail == detail &&
+      other.stopped == stopped;
+
+  @override
+  int get hashCode => Object.hash(kind, status, detail, stopped);
 
   @override
   String toString() => 'VoiceError($kind, $status, $detail)';

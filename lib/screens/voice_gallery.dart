@@ -94,15 +94,16 @@ class _VoiceGalleryState extends State<VoiceGallery> {
     final error = await n.removeVoice(voice);
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          error == null
-              ? 'Голос «${voice.name}» убран'
-              : (error.detail.isNotEmpty ? error.detail : error.message),
-        ),
-      ),
+      SnackBar(content: Text(error == null ? 'Голос «${voice.name}» убран' : _why(error))),
     );
   }
+
+  /// Слова сервера точнее наших, кроме остановки: там он говорит только «недоступен».
+  String _why(VoiceError error) => error.detail.isNotEmpty && error.kind != VoiceErrorKind.paused
+      ? error.detail
+      : n.onBuiltIn
+      ? error.message
+      : error.ownerMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +131,7 @@ class _VoiceGalleryState extends State<VoiceGallery> {
             }(),
           if (preview.error case final error?)
             Text(
-              'Не прозвучал: ${error.detail.isNotEmpty ? error.detail : error.message}',
+              'Не прозвучал: ${_why(error)}',
               style: TextStyle(fontSize: 13, color: Graphite.textMuted),
             ),
         ];

@@ -846,11 +846,29 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   String? get waitingText {
     final waiting = state.waiting;
     if (waiting == null) return null;
+    // Озвучку остановили: коротко и целиком, пояснение — рядом ([problem]).
+    if (waiting.kind == VoiceErrorKind.paused) return waiting.title;
     if (awaitingVoice != null && waiting.kind != VoiceErrorKind.noInternet) {
       return 'Жду голос Lumen, начнёт сам';
     }
     return '${waiting.title} · жду';
   }
+
+  /// Почему голос сейчас молчит: об этом говорят плеер и читалка, целиком (Брэд, 02.01.2027).
+  /// `null` — голос читает, на паузе или просто дольше обычного готовит фразу.
+  VoiceError? get problem {
+    final s = state;
+    final error = (s.playing ? s.waiting : null) ?? s.fallback;
+    return error?.kind == VoiceErrorKind.slow ? null : error;
+  }
+
+  /// Часы снова есть: плеер больше не пишет, что они кончились.
+  void limitLifted() {
+    if (state.fallback?.kind == VoiceErrorKind.limit) narrator.clearFallback();
+  }
+
+  /// Пояснение к [problem]: хозяину своего сервера — что исправить, слушателю — чего ждать.
+  String? get problemText => onBuiltIn ? problem?.message : problem?.ownerMessage;
 
   /// Снова голос Lumen после системного, выбранного до первого ответа сервера.
   void useLumenVoice() {
