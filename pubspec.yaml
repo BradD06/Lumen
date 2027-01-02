@@ -63,6 +63,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/music/
+    # Модель, которая находит предмет на фото, и её лицензия (Apache 2.0).
+    - assets/models/
     # Лицензии шрифтов (OFL) — в «О приложении» → «Лицензии».
     - assets/fonts/OFL-WixMadeforDisplay.txt
     - assets/fonts/OFL-Geologica.txt

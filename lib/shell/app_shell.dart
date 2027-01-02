@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../account/account_controller.dart';
+import '../figures/figure_views.dart';
 import '../library/widgets.dart';
 import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
@@ -48,6 +49,7 @@ class _AppShellState extends State<AppShell> {
 
   NarrationController? _narration;
   bool _asking = false;
+  bool _giving = false;
 
   @override
   void didChangeDependencies() {
@@ -59,6 +61,8 @@ class _AppShellState extends State<AppShell> {
     if (identical(n, _narration)) return;
     _narration?.consentAsked.removeListener(_askConsent);
     _narration?.removeListener(_loadCatalog);
+    _narration?.figures.arrived.removeListener(_giveFigures);
+    n.figures.arrived.addListener(_giveFigures);
     _narration = n
       ..consentAsked.addListener(_askConsent)
       ..addListener(_loadCatalog);
@@ -74,6 +78,23 @@ class _AppShellState extends State<AppShell> {
     _catalogAsked = true;
     _catalogFor = from;
     unawaited(n.catalog.refresh());
+    unawaited(n.figures.refresh());
+  }
+
+  /// Книга дочитана, за неё дали фигурку: показать её. Пока окно открыто, новые ждут.
+  Future<void> _giveFigures() async {
+    final figures = _narration!.figures;
+    if (_giving || !mounted || figures.arrived.value.isEmpty) return;
+    _giving = true;
+    try {
+      while (mounted && figures.arrived.value.isNotEmpty) {
+        final given = figures.arrived.value;
+        figures.arrived.value = const [];
+        if (await showFigureGift(context, figures, given) && mounted) _select(AppTab.library);
+      }
+    } finally {
+      _giving = false;
+    }
   }
 
   /// «Слушать» впервые: спросить, можно ли отправлять текст книги серверу голоса.
@@ -93,6 +114,7 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     _narration?.consentAsked.removeListener(_askConsent);
     _narration?.removeListener(_loadCatalog);
+    _narration?.figures.arrived.removeListener(_giveFigures);
     _tabs.dispose();
     _bookOpen.dispose();
     super.dispose();

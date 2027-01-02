@@ -227,6 +227,34 @@ void main() {
     expect(HangKind.lights.available(DateTime(2027, 7)), isTrue);
   });
 
+  test('своё украшение поверх полки: слои, замена, запись', () {
+    const a = ShelfToy(
+      id: 'a',
+      figure: Figure(picture: 'a.png', aspect: .8),
+      book: '1',
+      dx: .2,
+      dy: -1.1,
+      row: 1,
+      x: .4,
+      y: -.3,
+    );
+    const b = ShelfToy(
+      id: 'b',
+      figure: Figure(picture: 'b.png'),
+    );
+    var shelf = const Shelf(id: 's', name: 'S').withToy(a).withToy(b);
+    shelf = shelf.withToy(a.copyWith(size: 9, tilt: -500, flip: true));
+    expect([for (final t in shelf.toys) t.id], ['a', 'b']);
+    // Размер и наклон — в разумных пределах, место осталось.
+    expect(shelf.toys.first.size, ShelfToy.sizeMax);
+    expect(shelf.toys.first.tilt, -ShelfToy.tiltMax);
+    expect((shelf.toys.first.book, shelf.toys.first.dy), ('1', -1.1));
+    expect(ShelfToy.fromJson(shelf.toys.first.toJson()), shelf.toys.first);
+    expect(shelf.pictures, {'a.png', 'b.png'});
+    expect(shelf.withoutToy('a').toys, [b]);
+    expect(ShelfToy.fromJson({'id': 'x'}), isNull);
+  });
+
   group('общая полка', () {
     Book book(String id, int day) =>
         Book(id: id, title: id, chapters: const [], addedAt: DateTime(2026, 12, day));

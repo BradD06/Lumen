@@ -65,6 +65,10 @@ final class ServerLink {
   Uri catalogAudio(String id, int chapter, int part) =>
       _at('/v1/catalog/${Uri.encodeComponent(id)}/audio/$chapter/$part');
 
+  /// Фигурки за прочитанные книги: весь список и картинка одной из них.
+  Uri get figures => _at('/v1/figures');
+  Uri figure(String id, String hash) => _at('/v1/figures/$id/$hash');
+
   /// Заказы «озвучить главы заранее»: `POST` — новый.
   Uri get orders => _at('/v1/orders');
 

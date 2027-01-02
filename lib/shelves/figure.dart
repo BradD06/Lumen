@@ -14,8 +14,9 @@ import '../library/book_look_art.dart' show BookLooksScope, CroppedPicture;
 import '../library/book_look_sheet.dart' show CropShade, CropSizeFields;
 import '../library/widgets.dart';
 import '../screens/tab_page.dart';
-import '../theme/glass.dart';
 import '../theme/graphite.dart';
+import 'cutout.dart';
+import 'figure_light.dart';
 
 /// Значок «Своя фигурка».
 const figureIcon = 'M12 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM7 21v-5a5 5 0 0 1 10 0v5M5 21h14';
@@ -30,6 +31,8 @@ class FigureArt extends StatelessWidget {
     required this.height,
     this.path,
     this.framePath,
+    this.standing = true,
+    this.shadow,
   });
 
   final Figure figure;
@@ -40,6 +43,12 @@ class FigureArt extends StatelessWidget {
 
   /// Путь к картинке своей рамки; `null` — из хранилища.
   final String? framePath;
+
+  /// Стоит на доске: под низом мягкая тень.
+  final bool standing;
+
+  /// Куда падает тень по силуэту, в долях высоты; `null` — без неё.
+  final Offset? shadow;
 
   @override
   Widget build(BuildContext context) {
@@ -56,14 +65,19 @@ class FigureArt extends StatelessWidget {
       ),
     );
     final crop = figure.crop;
+    final cacheHeight = crop != null && crop.length == 4 ? 900 : 600;
     Widget picture = file == null
         ? placeholder
         : crop != null && crop.length == 4
-        ? CroppedPicture(path: file, crop: crop, cacheHeight: 900, fallback: placeholder)
+        ? CroppedPicture(path: file, crop: crop, cacheHeight: cacheHeight, fallback: placeholder)
         : Image.file(
             File(file),
-            fit: frame == null ? BoxFit.contain : BoxFit.cover,
-            cacheHeight: 600,
+            fit: figure.stretch != 1
+                ? BoxFit.fill
+                : frame == null
+                ? BoxFit.contain
+                : BoxFit.cover,
+            cacheHeight: cacheHeight,
             errorBuilder: (_, _, _) => placeholder,
           );
     if (frame != null) {
@@ -76,6 +90,16 @@ class FigureArt extends StatelessWidget {
     } else if (!transparent) {
       picture = ClipRRect(borderRadius: BorderRadius.circular(4), child: picture);
     }
+    if (figure.look != FigureLook.plain || shadow != null) {
+      picture = FigureLight(
+        figure: figure,
+        size: Size(width, height),
+        path: file,
+        cacheHeight: cacheHeight,
+        shadow: shadow,
+        child: picture,
+      );
+    }
     return SizedBox(
       width: width,
       height: height,
@@ -83,18 +107,24 @@ class FigureArt extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           // Мягкая тень на полке под фигуркой.
-          Positioned(
-            left: width * .08,
-            right: width * .08,
-            bottom: -3,
-            height: 8,
-            child: const DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.all(Radius.elliptical(40, 4)),
-                boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
+          if (standing && figure.look.shadow > 0)
+            Positioned(
+              left: width * .08,
+              right: width * .08,
+              bottom: -3,
+              height: 8,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.all(Radius.elliptical(40, 4)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color.fromRGBO(0, 0, 0, .8 * figure.look.shadow),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
           Positioned.fill(child: picture),
         ],
       ),
@@ -320,21 +350,16 @@ img.Image _trim(img.Image p) {
   return img.copyCrop(p, x: left, y: top, width: right - left + 1, height: bottom - top + 1);
 }
 
-/// Выбрать картинку для фигурки и сохранить её; `null` — не выбрали или не картинка.
+/// Выбрать картинку для украшения, убрать у неё фон и сохранить; `null` — не выбрали или не
+/// картинка.
 Future<Figure?> pickFigure(BuildContext context, BookStore store, {Figure? from}) async {
   try {
     final files = await FilePicker.pickFiles(dialogTitle: 'Картинка фигурки', type: FileType.image);
     final file = files.firstOrNull;
     if (file == null) return null;
-    final shrunk = await shrinkFigure(await file.readAsBytes());
-    if (shrunk == null) {
-      if (context.mounted) showNotice(context, 'Эту картинку не удалось открыть');
-      return null;
-    }
-    final (bytes, ext, aspect) = shrunk;
-    final name = await store.savePicture(bytes, extension: ext);
-    // Новая картинка — без обрезки, рамка и размер остаются.
-    return Figure(picture: name, aspect: aspect, size: from?.size ?? .5, frame: from?.frame);
+    final bytes = await file.readAsBytes();
+    if (!context.mounted) return null;
+    return await cutFigure(context, store, bytes, from: from);
   } catch (e) {
     debugPrint('Фигурка не выбралась: $e');
     if (context.mounted) showNotice(context, 'Не открылось окно выбора картинки');
@@ -342,224 +367,55 @@ Future<Figure?> pickFigure(BuildContext context, BookStore store, {Figure? from}
   }
 }
 
-/// Окно фигурки: размер, обрезка, рамка, другая картинка. Вернёт новую фигурку или `null`.
-Future<Figure?> showFigureSheet(BuildContext context, Figure figure, BookStore store) =>
-    showGlassDialog<Figure>(
-      context,
-      maxWidth: 440,
-      maxHeight: 820,
-      builder: (_) => _FigureSheet(figure: figure, store: store),
-    );
-
-class _FigureSheet extends StatefulWidget {
-  const _FigureSheet({required this.figure, required this.store});
-
-  final Figure figure;
-  final BookStore store;
-
-  @override
-  State<_FigureSheet> createState() => _FigureSheetState();
+/// Окно «Фон» для картинки [bytes] и сохранение того, что получилось. [from] — фигурка, чей
+/// вид остаётся; [same] — это её же картинка.
+Future<Figure?> cutFigure(
+  BuildContext context,
+  BookStore store,
+  Uint8List bytes, {
+  Figure? from,
+  bool same = false,
+}) async {
+  final picture = await openPicture(bytes);
+  if (!context.mounted) return null;
+  if (picture == null) {
+    showNotice(context, 'Эту картинку не удалось открыть');
+    return null;
+  }
+  final cut = await showCutout(context, picture);
+  if (cut == null) return null;
+  // У той же картинки отмеченные части света остаются на местах, у другой их нет.
+  final look = from?.look ?? FigureLook.plain;
+  final Rect(:left, :top, :width, :height) = cut.kept;
+  final name = await store.savePicture(cut.bytes, extension: cut.extension);
+  // Новая картинка — без обрезки; рамка остаётся только у фото с фоном.
+  return Figure(
+    picture: name,
+    aspect: cut.aspect,
+    size: from?.size ?? .5,
+    frame: cut.extension == 'png' ? null : from?.frame,
+    stretch: from?.stretch ?? 1,
+    look: same ? look.inside(left, top, width, height) : look.withoutParts,
+  );
 }
 
-class _FigureSheetState extends State<_FigureSheet> {
-  late var _figure = widget.figure;
-
-  /// Последняя рамка: выключили и включили — толщина и своя картинка на месте.
-  late var _lastFrame = widget.figure.frame ?? const FigureFrame();
-
-  void _setFrame(FrameStyle? style) {
-    setState(() {
-      if (style == null) {
-        _figure = _figure.copyWith(clearFrame: true);
-      } else {
-        _lastFrame = _lastFrame.copyWith(style: style);
-        _figure = _figure.copyWith(frame: _lastFrame);
-      }
-    });
-    if (style == FrameStyle.own && _lastFrame.picture == null) _pickFrame();
-  }
-
-  void _frame(FigureFrame frame) => setState(() {
-    _lastFrame = frame;
-    _figure = _figure.copyWith(frame: frame);
-  });
-
-  /// Своя рамка: картинка (лучше PNG с прозрачным окном посередине).
-  Future<void> _pickFrame() async {
-    try {
-      final files = await FilePicker.pickFiles(dialogTitle: 'Картинка рамки', type: FileType.image);
-      final file = files.firstOrNull;
-      if (file == null) return;
-      final shrunk = await shrinkFigure(await file.readAsBytes());
-      if (shrunk == null) {
-        if (mounted) showNotice(context, 'Эту картинку не удалось открыть');
-        return;
-      }
-      final (bytes, ext, _) = shrunk;
-      final name = await widget.store.savePicture(bytes, extension: ext);
-      if (!mounted) return;
-      _frame(_lastFrame.copyWith(style: FrameStyle.own, picture: name));
-    } catch (e) {
-      debugPrint('Рамка не выбралась: $e');
-      if (mounted) showNotice(context, 'Не открылось окно выбора картинки');
+/// Выбрать картинку своей рамки (лучше PNG с прозрачным окном посередине) и сохранить её.
+Future<String?> pickFramePicture(BuildContext context, BookStore store) async {
+  try {
+    final files = await FilePicker.pickFiles(dialogTitle: 'Картинка рамки', type: FileType.image);
+    final file = files.firstOrNull;
+    if (file == null) return null;
+    final shrunk = await shrinkFigure(await file.readAsBytes());
+    if (shrunk == null) {
+      if (context.mounted) showNotice(context, 'Эту картинку не удалось открыть');
+      return null;
     }
-  }
-
-  Future<void> _crop() async {
-    final path = widget.store.picturePath(_figure.picture);
-    if (path == null) return;
-    final crop = await showGlassDialog<List<double>>(
-      context,
-      maxWidth: 520,
-      maxHeight: 760,
-      builder: (_) => FigureCropEditor(path: path, crop: _figure.crop),
-    );
-    if (crop == null || !mounted) return;
-    setState(() => _figure = _figure.copyWith(crop: crop));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final frame = _figure.frame;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
-        children: [
-          const Text('Фигурка', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-          // Фигурка на кусочке полки рядом с книгой — видно, какого она роста.
-          Container(
-            height: 170,
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-            decoration: BoxDecoration(
-              color: Graphite.glassFill,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              children: [
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    spacing: 10,
-                    children: [
-                      Container(
-                        width: 24,
-                        height: 150 * .84,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF3F4E63),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.bottomCenter,
-                          child: FigureArt(
-                            figure: _figure,
-                            height: 150 * _figure.height,
-                            path: widget.store.picturePath(_figure.picture),
-                            framePath: frame?.picture == null
-                                ? null
-                                : widget.store.picturePath(frame!.picture!),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: Graphite.hairlineFill,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const _Caption('Размер'),
-          ThickSlider(
-            value: _figure.size,
-            label: 'Размер',
-            onChanged: (v) => setState(() => _figure = _figure.copyWith(size: v)),
-          ),
-          Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: QuietButton(label: 'Обрезать фото', onPressed: _crop),
-              ),
-              if (_figure.crop != null)
-                QuietButton(
-                  label: 'Целиком',
-                  onPressed: () => setState(() => _figure = _figure.copyWith(clearCrop: true)),
-                ),
-            ],
-          ),
-          Text('Рамка', style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
-          Pills<FrameStyle?>(
-            values: [(null, 'Без рамки'), for (final f in FrameStyle.values) (f, f.title)],
-            value: frame?.style,
-            onChanged: _setFrame,
-          ),
-          if (frame != null) ...[
-            const _Caption('Толщина рамки'),
-            ThickSlider(
-              value: frame.width,
-              label: 'Толщина рамки',
-              onChanged: (v) => _frame(frame.copyWith(width: v)),
-            ),
-          ],
-          if (frame?.style == FrameStyle.own) ...[
-            const _Caption('Где у картинки рамки окно'),
-            ThickSlider(
-              value: (frame!.edge - .02) / .43,
-              label: 'Где у картинки рамки окно',
-              onChanged: (v) => _frame(frame.copyWith(edge: .02 + .43 * v)),
-            ),
-            QuietButton(
-              label: frame.picture == null ? 'Выбрать картинку рамки' : 'Другая рамка',
-              onPressed: _pickFrame,
-            ),
-            Text(
-              'Своя рамка — картинка PNG с прозрачной серединой. Углы рамки не растягиваются, '
-              'поэтому она подходит к фото любого размера. Ползунок «Где окно» — сколько от '
-              'края картинки занимает сама рамка.',
-              style: TextStyle(fontSize: 13, color: Graphite.textMuted),
-            ),
-          ] else
-            Text(
-              'Лучше всего смотрится картинка с прозрачным фоном (PNG): на iPhone '
-              'долгое нажатие на предмет на фото — «Скопировать» или «Поделиться».',
-              style: TextStyle(fontSize: 13, color: Graphite.textMuted),
-            ),
-          QuietButton(
-            label: 'Другая картинка',
-            onPressed: () async {
-              final next = await pickFigure(context, widget.store, from: _figure);
-              if (next != null && mounted) setState(() => _figure = next);
-            },
-          ),
-          Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: OutlineButton(label: 'Отмена', onPressed: () => Navigator.of(context).pop()),
-              ),
-              Expanded(
-                child: AccentButton(
-                  label: 'Готово',
-                  onPressed: () => Navigator.of(context).pop(_figure),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+    final (bytes, ext, _) = shrunk;
+    return await store.savePicture(bytes, extension: ext);
+  } catch (e) {
+    debugPrint('Рамка не выбралась: $e');
+    if (context.mounted) showNotice(context, 'Не открылось окно выбора картинки');
+    return null;
   }
 }
 
@@ -828,17 +684,5 @@ class _FigureCropEditorState extends State<FigureCropEditor> {
         ),
       );
     },
-  );
-}
-
-/// Подпись над ползунком.
-class _Caption extends StatelessWidget {
-  const _Caption(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Text(text, style: TextStyle(fontSize: 13, color: Graphite.textMuted)),
   );
 }

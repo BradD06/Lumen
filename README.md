@@ -71,7 +71,7 @@ The full list of what works today, with the code behind each line, is in [docs/F
 ### Library
 
 - **Import** EPUB, FB2 (also zipped), PDF with text and TXT, or paste text. Lumen splits the book into chapters, removes footnotes, page numbers and running headers, and keeps the illustrations. DRM-protected files and scans are not supported.
-- **Shelves that look like shelves.** Books stand spine-out, cover-out or lying flat; drag them into any order and decorate the planks with plants, lamps, garlands, a cat, or your own pictures. Some items unlock as you keep reading. A list and cards are one tap away.
+- **Shelves that look like shelves.** Books stand spine-out, cover-out or lying flat; drag them into any order and decorate the planks with plants, lamps, garlands, a cat, or cut-outs of your own photos: the background is removed on the device, and an editor adds glow, color and shadow. Some items unlock as you keep reading. A list and cards are one tap away.
 - **Series and worlds** stay together in order, with a brass plaque under each series. Collections, genres, tags and search cover the rest.
 - **Everything about a book on one screen:** status, ratings, characters, quotes, notes, art, and details filled in by ISBN or a barcode scan from Fantlab and Open Library.
 - **Statistics:** time per book, pace and an estimated finish date, a daily goal, streaks, a reading calendar, and monthly and yearly recaps.

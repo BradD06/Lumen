@@ -193,6 +193,8 @@ final class SqliteBookStore implements BookStore {
       ALTER TABLE shelf ADD COLUMN plan TEXT;
       ALTER TABLE shelf_item ADD COLUMN cell INTEGER;
     '''),
+    // v15: свои украшения поверх полки, в любом месте.
+    (db) => db.execute('ALTER TABLE shelf ADD COLUMN toys TEXT'),
   ];
 
   static void _migrate(Database db) {
@@ -583,6 +585,10 @@ final class SqliteBookStore implements BookStore {
               for (final h in jsonDecode(json) as List) ?ShelfHang.fromJson(h),
           ],
           crown: row['crown'] != 0,
+          toys: [
+            if (row['toys'] case final String json)
+              for (final t in jsonDecode(json) as List) ?ShelfToy.fromJson(t),
+          ],
         ).hungGarlands(),
     ];
   }
@@ -599,12 +605,13 @@ final class SqliteBookStore implements BookStore {
     try {
       _db.execute(
         '''INSERT INTO shelf (id, name, wood, wall, lit, on_home, rule, position, created_at, groups,
-             hangs, crown)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             hangs, crown, toys)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET name = excluded.name, wood = excluded.wood,
              wall = excluded.wall, lit = excluded.lit, on_home = excluded.on_home,
              rule = excluded.rule, position = excluded.position, groups = excluded.groups,
-             hangs = excluded.hangs, crown = excluded.crown''',
+             hangs = excluded.hangs, crown = excluded.crown,
+             toys = excluded.toys''',
         [
           shelf.id,
           shelf.name,
@@ -618,6 +625,7 @@ final class SqliteBookStore implements BookStore {
           shelf.groups.isEmpty ? null : jsonEncode([for (final g in shelf.groups) g.toJson()]),
           shelf.hangs.isEmpty ? null : jsonEncode([for (final h in shelf.hangs) h.toJson()]),
           shelf.crown ? 1 : 0,
+          shelf.toys.isEmpty ? null : jsonEncode([for (final t in shelf.toys) t.toJson()]),
         ],
       );
       _db.execute('DELETE FROM shelf_item WHERE shelf_id = ?', [shelf.id]);

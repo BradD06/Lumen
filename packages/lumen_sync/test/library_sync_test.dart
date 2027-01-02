@@ -252,6 +252,14 @@ void main() {
       frame: FigureFrame(style: FrameStyle.own, picture: framePic),
     );
     final hang = ShelfHang.create('h', HangKind.lights).copyWith(sag: .8, color: 0xFF7FD8FF);
+    final toyPic = await mac.store.savePicture([6, 6], extension: 'png');
+    final toy = ShelfToy(
+      id: 't',
+      figure: Figure(picture: toyPic),
+      book: 'b1',
+      dy: -1,
+      flip: true,
+    );
     await mac.store.saveShelf(
       Shelf(
         id: 's',
@@ -263,6 +271,7 @@ void main() {
           ShelfItem.figure(figure),
         ],
         hangs: [hang],
+        toys: [toy],
       ),
     );
     await mac.sync();
@@ -281,6 +290,8 @@ void main() {
     expect(await phone.store.readPicture(figurePic), [5, 5, 5]);
     expect(await phone.store.readPicture(framePic), [4, 4]);
     expect(shelf.hangs, [hang]);
+    expect(shelf.toys, [toy]);
+    expect(await phone.store.readPicture(toyPic), [6, 6]);
 
     // Вид убрали на телефоне — уходит и с Mac.
     now += 1000;
