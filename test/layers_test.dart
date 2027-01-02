@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Зависимости между частями только вниз (docs/FEATURES.md, «Как устроен код»):
+/// Зависимости между частями только вниз (docs/FEATURES.md, "How the code is organized"):
 /// экраны → плеер → озвучка → ядро; хранилище → ядро; разбор книг → ядро.
 const allowed = {
   'lumen_core': <String>{},

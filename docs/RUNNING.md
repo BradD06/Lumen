@@ -1,19 +1,19 @@
-# Как установить и запустить Lumen
+# Installing and running Lumen
 
-Пошагово: как подготовить Mac и Windows-ПК, забрать свежий код и запустить приложение на Mac, iPhone, Windows и Android. Команды можно копировать целиком.
+Step by step: preparing a Mac and a Windows PC, getting the latest code, and running the app on Mac, iPhone, Windows and Android. Commands can be copied as they are.
 
-Проект использует Flutter **3.50.1** (та же версия, что в проверках на GitHub, см. `.github/workflows/ci.yml`). Проверить свою: `flutter --version`.
+The project uses Flutter **3.50.1** (the same version as the GitHub checks, see `.github/workflows/ci.yml`). Check yours with `flutter --version`.
 
-## Где лежит код
+## Where the code lives
 
-| Компьютер | Папка |
+| Computer | Folder |
 |---|---|
 | Mac | `~/Developer/Lumen` |
 | Windows | `C:\dev\Lumen` |
 
-Код переносится между компьютерами только через GitHub (репозиторий `BradD06/Lumen`), не через iCloud: iCloud делает копии файлов вида «файл 2» и ломает сборку. Не кладите проект в `~/Desktop` или `~/Documents` на Mac.
+Code moves between computers only through GitHub (repository `BradD06/Lumen`), not iCloud: iCloud makes copies like "file 2" and breaks the build. Don't put the project in `~/Desktop` or `~/Documents` on a Mac.
 
-Первый раз (если папки ещё нет):
+The first time (if there is no folder yet):
 
 ```sh
 # Mac
@@ -27,9 +27,9 @@ mkdir C:\dev -Force; cd C:\dev
 git clone https://github.com/BradD06/Lumen.git
 ```
 
-## Забрать свежую версию
+## Getting the latest version
 
-Каждый раз перед запуском, на любом компьютере, в папке проекта:
+Before every run, on any computer, in the project folder:
 
 ```sh
 git checkout -f main
@@ -37,160 +37,160 @@ git pull
 flutter pub get
 ```
 
-Что делают эти команды:
+What these commands do:
 
-- `git checkout -f main` переключает папку на основную версию приложения (`main`). Если раньше вы смотрели чью-то ветку (например, PR до мёржа), это вернёт вас на `main`. Флаг `-f` выбрасывает ваши локальные изменения в файлах проекта, например служебный файл `.DS_Store`, который Finder сам создаёт в папках. Без `-f` git отказывается переключаться, пока такие файлы «изменены». Свои правки в коде вы руками не делаете, так что терять нечего.
-- `git pull` скачивает с GitHub всё, что смёржили с прошлого раза.
-- `flutter pub get` докачивает библиотеки, если они поменялись.
+- `git checkout -f main` switches the folder to the main version of the app (`main`). If you were looking at someone's branch (for example, a PR before it was merged), this brings you back. The `-f` flag **throws away your local changes** to project files, such as the `.DS_Store` file Finder creates in folders. Without `-f`, git refuses to switch while such files are "changed". If you edit the code yourself, commit or `git stash` first.
+- `git pull` downloads everything merged since last time.
+- `flutter pub get` downloads libraries if they changed.
 
-Чтобы посмотреть PR до мёржа: `git fetch origin` и `git checkout -f имя-ветки` (имя ветки написано в PR вверху). Потом обратно: `git checkout -f main`.
+To look at a PR before it is merged: `git fetch origin` and `git checkout -f branch-name` (the branch name is at the top of the PR). Then back: `git checkout -f main`.
 
-## Собрать кнопкой, без Терминала
+## Building with a button, without the Terminal
 
-Сборщик Lumen собирает и ставит приложение одной кнопкой: сам берёт свежую версию из GitHub (как шаги выше), собирает и сразу ставит. Mac, iPhone и iPad собирает только Mac, Windows только компьютер с Windows, Android оба.
+The Lumen builder builds and installs the app with one button: it gets the latest version from GitHub (as in the steps above), builds and installs it. Mac, iPhone and iPad are built only on a Mac, Windows only on a Windows computer, Android on both.
 
-**Установить (один раз на каждом компьютере, после подготовки ниже):**
-- Mac: в Finder откройте `~/Developer/Lumen/tool/build_panel` и дважды щёлкните **Установить на Mac.command**. Если macOS не даёт открыть: правый клик → «Открыть».
-- Windows: в `C:\dev\Lumen\tool\build_panel` дважды щёлкните **Установить на Windows.bat**.
+**Install it (once per computer, after the preparation below):**
+- Mac: in Finder open `~/Developer/Lumen/tool/build_panel` and double-click **Установить на Mac.command** ("Install on Mac"). If macOS won't open it: right click → "Open".
+- Windows: in `C:\dev\Lumen\tool\build_panel` double-click **Установить на Windows.bat** ("Install on Windows").
 
-Дальше сборщик запускается сам при входе в систему. Кнопки: в панели сервера голоса, вкладка «Приложение» → «Собрать приложение», или страница http://127.0.0.1:8093 в браузере.
+After that the builder starts by itself when you log in. The buttons are in the voice server panel, tab "App" → "Build the app", or on the page http://127.0.0.1:8093 in a browser.
 
-- **Mac**: Lumen собирается, ставится в «Программы» и открывается.
-- **iPhone**: подключите кабелем и разблокируйте, приложение установится само (подпись Xcode из шага «iPhone» ниже нужна один раз). Через 7 дней просто нажмите снова.
-- **iPad**: то же самое своей кнопкой. iPhone и iPad могут быть подключены одновременно: каждая кнопка ставит на своё устройство. Режим разработчика и доверие на iPad включаются один раз, как в разделе «iPhone».
-- **Windows**: запущенный Lumen закрывается, новый собирается и открывается.
-- **Android**: телефон подключён по USB с отладкой: ставится на него. Нет: собирается файл APK и открывается его папка.
+- **Mac**: Lumen is built, installed into Applications and opened.
+- **iPhone**: connect it with a cable and unlock it; the app installs by itself (the Xcode signing from the "iPhone" section below is needed once). After 7 days just press the button again.
+- **iPad**: the same with its own button. An iPhone and an iPad can be connected at the same time: each button installs on its own device. Developer Mode and trust are set up on the iPad once, as in the "iPhone" section.
+- **Windows**: a running Lumen is closed, the new one is built and opened.
+- **Android**: if a phone is connected by USB with debugging on, the app is installed on it. If not, an APK file is built and its folder opens.
 
-Если в папке проекта были изменения (например, `.DS_Store` от Finder), сборщик откладывает их в `git stash`, а не удаляет. Журнал сборщика на Mac: `~/Library/Logs/lumen-builder.log`. Убрать автозапуск: на Mac `launchctl bootout gui/$UID/io.github.bradd06.lumen.builder` и удалить `~/Library/LaunchAgents/io.github.bradd06.lumen.builder.plist`; на Windows удалить `lumen-builder.cmd` из папки автозагрузки (`Win+R` → `shell:startup`).
+If the project folder had changes (for example, `.DS_Store` from Finder), the builder puts them into `git stash` instead of deleting them. The builder's log on a Mac is `~/Library/Logs/lumen-builder.log`. To remove the autostart: on a Mac run `launchctl bootout gui/$UID/io.github.bradd06.lumen.builder` and delete `~/Library/LaunchAgents/io.github.bradd06.lumen.builder.plist`; on Windows delete `lumen-builder.cmd` from the startup folder (`Win+R` → `shell:startup`).
 
-## Mac: подготовка (один раз)
+## Mac: preparation (once)
 
-1. **Xcode** из App Store. После установки в Терминале:
+1. **Xcode** from the App Store. After installing, in the Terminal:
    ```sh
    sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
    sudo xcodebuild -runFirstLaunch
    sudo xcodebuild -license accept
    ```
-2. **Homebrew** (если ещё нет): команда с сайта https://brew.sh.
-3. **Инструменты:**
+2. **Homebrew** (if you don't have it): the command from https://brew.sh.
+3. **Tools:**
    ```sh
    brew install git gh cocoapods
    brew install --cask flutter android-studio
    ```
-   CocoaPods нужен для iPhone и Mac, как только в приложении появятся плагины (звук, хранилище ключа).
-4. **Android Studio** (нужна только для Android): откройте её, пройдите мастер с вариантом **Standard**, он скачает Android SDK. Затем **Settings → Languages & Frameworks → Android SDK → вкладка SDK Tools**, отметьте **Android SDK Command-line Tools (latest)**, нажмите Apply. Потом в Терминале:
+   CocoaPods is needed for iPhone and Mac because the app uses plugins (audio, key storage).
+4. **Android Studio** (only for Android): open it and go through the wizard with the **Standard** option; it downloads the Android SDK. Then **Settings → Languages & Frameworks → Android SDK → SDK Tools tab**, tick **Android SDK Command-line Tools (latest)** and press Apply. Then in the Terminal:
    ```sh
-   flutter doctor --android-licenses   # на все вопросы отвечайте y
+   flutter doctor --android-licenses   # answer y to every question
    ```
-5. **Проверка:** `flutter doctor`. Зелёные галочки нужны у Flutter, Xcode и (если нужен Android) Android toolchain. Пункты Chrome и Visual Studio на Mac можно не замечать.
+5. **Check:** `flutter doctor`. Flutter, Xcode and (if you need Android) Android toolchain should have green check marks. Chrome and Visual Studio can be ignored on a Mac.
 
-## Mac: запуск
+## Mac: running
 
 ```sh
 cd ~/Developer/Lumen
 flutter run -d macos
 ```
 
-Первая сборка идёт несколько минут, потом быстрее. Пока приложение запущено из Терминала, клавиша `r` подхватывает изменения кода без перезапуска, `q` закрывает.
+The first build takes several minutes, later ones are faster. While the app runs from the Terminal, the `r` key applies code changes without a restart and `q` quits.
 
-### Чтобы Mac не спрашивал пароль после каждой сборки
+### So that the Mac doesn't ask for the password after every build
 
-Lumen хранит ключи в Связке ключей. Без постоянной подписи macOS считает каждую сборку новой программой и снова просит пароль от Mac. Один раз:
+Lumen keeps keys in the Keychain. Without a permanent signature macOS treats every build as a new program and asks for the Mac password again. Once:
 
-1. В Finder откройте `~/Developer/Lumen/tool/mac_signing` и дважды щёлкните **Подписать Mac-версию.command**. Нужен Apple ID, добавленный в Xcode (бесплатного хватит); если сертификата нет, скрипт подскажет, где его создать.
-2. Соберите Lumen как обычно. Если при сборке `codesign` попросит доступ к ключу, введите пароль и нажмите «Разрешать всегда».
-3. При первом запуске Lumen спросит пароль ещё раз, по разу на каждую запись: снова «Разрешать всегда». Сохранённые ключи остаются на месте.
+1. In Finder open `~/Developer/Lumen/tool/mac_signing` and double-click **Подписать Mac-версию.command** ("Sign the Mac version"). You need an Apple ID added to Xcode (a free one is enough); if there is no certificate, the script tells you where to create one.
+2. Build Lumen as usual. If `codesign` asks for access to the key during the build, enter the password and press "Always Allow".
+3. On the first launch Lumen asks for the password again, once per record: "Always Allow" again. Saved keys stay in place.
 
-Эта же подпись нужна виджету на рабочем столе Mac: без неё он всегда пустой («Добавьте книгу»), потому что у приложения и виджета нет общей папки.
+The Mac desktop widget needs the same signature: without it the widget is always empty ("Add a book"), because the app and the widget have no shared folder.
 
-Скрипт создаёт `macos/Runner/Configs/Team.xcconfig`, он не попадает в git. Вернуть временную подпись: удалить этот файл.
+The script creates `macos/Runner/Configs/Team.xcconfig`, which does not get into git. To go back to the temporary signature, delete this file.
 
 ## iPhone
 
-Нужен Mac с Xcode и кабель (или iPhone в той же Wi-Fi, после первого запуска по кабелю).
+You need a Mac with Xcode and a cable (or an iPhone on the same Wi-Fi, after the first run over the cable).
 
-1. **Режим разработчика на iPhone:** Настройки → Конфиденциальность и безопасность → Режим разработчика → включить, телефон перезагрузится. Пункт появляется, когда iPhone хоть раз подключён к Mac с открытым Xcode.
-2. **Подпись (один раз):**
+1. **Developer Mode on the iPhone:** Settings → Privacy & Security → Developer Mode → turn it on; the phone restarts. The item appears after the iPhone has been connected at least once to a Mac with Xcode open.
+2. **Signing (once):**
    ```sh
    cd ~/Developer/Lumen
    open ios/Runner.xcworkspace
    ```
-   В Xcode слева выберите **Runner** → цель **Runner** → вкладка **Signing & Capabilities**. В поле **Team** выберите свой Apple ID (если пусто: Xcode → Settings → Accounts → «+» → Apple ID). Если Xcode пишет, что идентификатор `io.github.bradd06.lumen` занят, допишите в **Bundle Identifier** свой хвост, например `io.github.bradd06.lumen.brad`. То же сделайте у цели **LumenWidget** (виджет): тот же Team, а идентификатор — идентификатор приложения плюс `.widget`.
-3. **Запуск** (iPhone подключён и разблокирован):
+   In Xcode choose **Runner** on the left → target **Runner** → tab **Signing & Capabilities**. In **Team** choose your Apple ID (if empty: Xcode → Settings → Accounts → "+" → Apple ID). If Xcode says the identifier `io.github.bradd06.lumen` is taken, add your own ending in **Bundle Identifier**, for example `io.github.bradd06.lumen.yourname`. Do the same for the target **LumenWidget** (the widget): the same Team, and the app's identifier plus `.widget`.
+3. **Run** (the iPhone is connected and unlocked):
    ```sh
-   flutter devices          # iPhone должен быть в списке
-   flutter run --release    # если устройств несколько: flutter run --release -d <id iPhone>
+   flutter devices          # the iPhone should be in the list
+   flutter run --release    # with several devices: flutter run --release -d <iPhone id>
    ```
-   Чтобы на iPhone было поле подарочного ключа, добавьте `--dart-define=LUMEN_GIFT_KEYS=true` («Собрать кнопкой» добавляет сама). В сборку для App Store его не добавлять: магазин такое поле запрещает.
+   To have the gift key field on an iPhone, add `--dart-define=LUMEN_GIFT_KEYS=true` (building with a button adds it by itself). Don't add it to an App Store build: the store forbids such a field.
 
-   `--release` нужен, чтобы приложение открывалось и без Mac: отладочная сборка на iPhone запускается только из Xcode или Терминала.
-4. **Доверие разработчику:** при первом открытии iPhone скажет «Ненадёжный разработчик». Настройки → Основные → VPN и управление устройством → ваш Apple ID → Доверять.
+   `--release` is needed so that the app opens without the Mac: a debug build on an iPhone starts only from Xcode or the Terminal.
+4. **Trust the developer:** on the first launch the iPhone says "Untrusted Developer". Settings → General → VPN & Device Management → your Apple ID → Trust.
 
-Ограничение бесплатного Apple ID: установленное так приложение работает **7 дней**, потом его нужно снова запустить командой из шага 3. Платная программа Apple Developer ($99 в год) снимает это ограничение и нужна для TestFlight и App Store.
+The limit of a free Apple ID: an app installed this way works for **7 days**, then it has to be run again with the command from step 3. The paid Apple Developer Program ($99 a year) removes this limit and is needed for TestFlight and the App Store.
 
-## Windows: подготовка (один раз)
+## Windows: preparation (once)
 
-1. **Git:** https://git-scm.com/download/win (настройки установщика по умолчанию).
-2. **Flutter:** скачайте архив Flutter для Windows с https://docs.flutter.dev/get-started/install/windows и распакуйте так, чтобы получилось `C:\src\flutter` (внутри лежит папка `bin`). Не кладите его в `C:\Program Files`: там нужны права администратора.
-3. **Добавить Flutter в PATH** (PowerShell, без прав администратора):
+1. **Git:** https://git-scm.com/download/win (default installer settings).
+2. **Flutter:** download the Flutter archive for Windows from https://docs.flutter.dev/get-started/install/windows and unpack it so that you get `C:\src\flutter` (with a `bin` folder inside). Don't put it in `C:\Program Files`: that needs administrator rights.
+3. **Add Flutter to PATH** (PowerShell, no administrator rights):
    ```powershell
    [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";C:\src\flutter\bin", "User")
    ```
-   **Закройте и откройте PowerShell заново** (и VS Code, если он был открыт), иначе новый PATH не подхватится. Проверка: `flutter --version`.
-4. **Visual Studio 2026 Community** (не путать с VS Code): https://visualstudio.microsoft.com. В установщике отметьте нагрузку **«Разработка классических приложений на C++» (Desktop development with C++)**. Справа должны быть отмечены: **MSVC … build tools**, **C++ CMake tools for Windows**, **Windows 11 SDK** (или Windows 10 SDK). Если Visual Studio уже стоит: запустите Visual Studio Installer → «Изменить» и добавьте эту нагрузку.
-5. **NuGet** (нужен системному голосу озвучки при сборке). В PowerShell:
+   **Close and reopen PowerShell** (and VS Code if it was open), otherwise the new PATH is not picked up. Check: `flutter --version`.
+4. **Visual Studio 2026 Community** (not VS Code): https://visualstudio.microsoft.com. In the installer tick the workload **Desktop development with C++**. On the right these must be ticked: **MSVC … build tools**, **C++ CMake tools for Windows**, **Windows 11 SDK** (or Windows 10 SDK). If Visual Studio is already installed: run Visual Studio Installer → "Modify" and add this workload.
+5. **NuGet** (the system voice needs it during the build). In PowerShell:
    ```powershell
    winget install Microsoft.NuGet
    ```
-   Закройте и откройте PowerShell заново. Проверка: `nuget help` печатает версию.
-6. **Проверка:** `flutter doctor`. Нужна зелёная галочка у **Visual Studio — develop Windows apps**.
+   Close and reopen PowerShell. Check: `nuget help` prints a version.
+6. **Check:** `flutter doctor`. **Visual Studio - develop Windows apps** should have a green check mark.
 
-## Windows: запуск
+## Windows: running
 
 ```powershell
 cd C:\dev\Lumen
 flutter run -d windows
 ```
 
-**Без установки Flutter:** готовую сборку собирает GitHub при каждом PR и мёрже. Откройте https://github.com/BradD06/Lumen/actions, выберите последний зелёный запуск CI, внизу в **Artifacts** скачайте **lumen-windows**, распакуйте zip и запустите `lumen.exe` (остальные файлы рядом с ним не удаляйте). Сборки хранятся 7 дней.
+**Without installing Flutter:** GitHub makes a ready build for every PR and merge. Open https://github.com/BradD06/Lumen/actions (you need to be signed in to GitHub), choose the latest green CI run, download **lumen-windows** under **Artifacts** at the bottom, unpack the zip and run `lumen.exe` (don't delete the files next to it). Builds are kept for 7 days.
 
 ## Android
 
-Подготовка: на Mac это шаг 4 из «Mac: подготовка». На Windows установите Android Studio с https://developer.android.com/studio и сделайте то же: мастер Standard, **SDK Command-line Tools**, `flutter doctor --android-licenses`.
+Preparation: on a Mac it is step 4 of "Mac: preparation". On Windows install Android Studio from https://developer.android.com/studio and do the same: the Standard wizard, **SDK Command-line Tools**, `flutter doctor --android-licenses`.
 
-1. **Отладка по USB на телефоне:** Настройки → О телефоне → 7 раз нажать «Номер сборки» (появится «Вы стали разработчиком»). Затем Настройки → Система → Для разработчиков → **Отладка по USB** → включить. Подключите кабель и на телефоне разрешите отладку для этого компьютера.
-2. **Запуск:**
+1. **USB debugging on the phone:** Settings → About phone → tap "Build number" 7 times ("You are now a developer" appears). Then Settings → System → Developer options → **USB debugging** → on. Connect the cable and allow debugging for this computer on the phone.
+2. **Run:**
    ```sh
-   flutter devices     # телефон должен быть в списке
-   flutter run         # если устройств несколько: flutter run -d <id телефона>
+   flutter devices     # the phone should be in the list
+   flutter run         # with several devices: flutter run -d <phone id>
    ```
-   Для постоянной установки без компьютера: `flutter run --release`.
+   To keep it installed without a computer: `flutter run --release`.
 
-**Без компьютера:** в GitHub Actions (как для Windows выше) есть артефакт **lumen-android** с файлом `app-debug.apk`. Скачайте его на телефон и откройте; Android попросит разрешить установку из этого источника.
+**Without a computer:** GitHub Actions (as for Windows above) has the artifact **lumen-android** with the file `app-debug.apk`. Download it to the phone and open it; Android asks you to allow installing from this source.
 
-Эмулятор вместо телефона: Android Studio → Device Manager → Create device, запустите его, затем `flutter run`.
+An emulator instead of a phone: Android Studio → Device Manager → Create device, start it, then `flutter run`.
 
-## Виджет «Продолжить слушать»
+## The "Continue listening" widget
 
-Сначала один раз откройте Lumen: книгу на виджет кладёт само приложение.
+Open Lumen once first: the app itself puts the book on the widget.
 
-- **iPhone (iOS 17 и новее):** зажмите пустое место на экране «Домой» → «Изменить» → «Добавить виджет» → Lumen. На экране блокировки: зажать экран → «Настроить» → «Экран блокировки» → «Добавить виджеты» → Lumen.
-- **Mac (macOS 14 и новее):** правый клик по рабочему столу → «Править виджеты» → Lumen. Нужна постоянная подпись (раздел «Чтобы Mac не спрашивал пароль»).
-- **Android:** зажмите пустое место на экране → «Виджеты» → Lumen. Растягивается и сжимается до 2×2.
+- **iPhone (iOS 17 and later):** hold an empty spot on the Home Screen → "Edit" → "Add Widget" → Lumen. On the Lock Screen: hold the screen → "Customize" → "Lock Screen" → "Add Widgets" → Lumen.
+- **Mac (macOS 14 and later):** right-click the desktop → "Edit Widgets" → Lumen. It needs the permanent signature (see "So that the Mac doesn't ask for the password").
+- **Android:** hold an empty spot on the screen → "Widgets" → Lumen. It can be resized down to 2×2.
 
-Виджет — отдельная программа внутри приложения (`LumenWidget`) с общей папкой App Group: `group.io.github.bradd06.lumen` на iPhone, `<Team>.io.github.bradd06.lumen` на Mac. Бесплатный Apple ID разрешает до 10 новых идентификаторов за 7 дней, приложение с виджетом занимает два. Группу для iPhone Xcode сам заводит в аккаунте Apple при первой сборке: раздел «Если что-то не работает», ошибка про `application-groups`.
+The widget is a separate program inside the app (`LumenWidget`) with a shared App Group folder: `group.io.github.bradd06.lumen` on iPhone, `<Team>.io.github.bradd06.lumen` on Mac. A free Apple ID allows up to 10 new identifiers in 7 days; the app with the widget takes two. Xcode creates the iPhone group in the Apple account on the first build: see the `application-groups` error in "If something doesn't work".
 
-## Вход через Google (синхронизация)
+## Google sign-in (sync)
 
-На iPhone вход работает сразу, на Android — когда в Google Cloud есть клиент Android с SHA-1 этого компьютера ([SYNC.md](SYNC.md)). На Mac и Windows нужен ещё Client secret: положите в корень проекта файл `google_sync.json` (что в нём — [SYNC.md](SYNC.md); в GitHub он не уходит) и добавляйте к любой команде запуска `--dart-define-from-file=google_sync.json`, например:
+On iPhone sign-in works right away, on Android once Google Cloud has an Android client with this computer's SHA-1 ([SYNC.md](SYNC.md)). Mac and Windows also need a Client secret: put the file `google_sync.json` in the project root (what is in it: [SYNC.md](SYNC.md); it doesn't go to GitHub) and add `--dart-define-from-file=google_sync.json` to any run command, for example:
 
 ```sh
 flutter run -d macos --dart-define-from-file=google_sync.json
 ```
 
-## Проверки перед PR
+## Checks before a PR
 
-Это делает и GitHub, но можно запустить у себя (в папке проекта):
+GitHub does this too, but you can run it yourself (in the project folder):
 
 ```sh
 dart format --line-length 100 lib test packages
@@ -198,57 +198,59 @@ flutter analyze
 flutter test
 ```
 
-## Если что-то не работает
+## If something doesn't work
 
-**`flutter` не является внутренней или внешней командой** (Windows) или **`command not found: flutter`** (Mac).
-Windows: проверьте, что есть файл `C:\src\flutter\bin\flutter.bat`, повторите шаг 3 из «Windows: подготовка» и обязательно откройте PowerShell заново. Посмотреть PATH: `$env:Path -split ';'`. Mac: `brew install --cask flutter`, затем новое окно Терминала.
+**`flutter` is not recognized as an internal or external command** (Windows) or **`command not found: flutter`** (Mac).
+Windows: check that the file `C:\src\flutter\bin\flutter.bat` exists, repeat step 3 of "Windows: preparation" and be sure to reopen PowerShell. To see PATH: `$env:Path -split ';'`. Mac: `brew install --cask flutter`, then a new Terminal window.
 
-**`error: Your local changes to the following files would be overwritten by checkout`** (часто про `.DS_Store`).
-Это служебный файл Finder. Используйте `git checkout -f main`, он выбросит такие изменения. Сейчас `.DS_Store` уже в `.gitignore` и в репозитории не хранится, так что ошибка была только со старыми версиями.
+**`error: Your local changes to the following files would be overwritten by checkout`** (often about `.DS_Store`).
+This is a Finder service file. Use `git checkout -f main`, which throws such changes away. `.DS_Store` is now in `.gitignore` and not kept in the repository, so the error only happened with old versions.
 
-**`Unable to find suitable Visual Studio toolchain`** или ошибки CMake / MSVC при `flutter run -d windows`.
-Не хватает частей Visual Studio. Visual Studio Installer → «Изменить» → нагрузка «Разработка классических приложений на C++» с MSVC, CMake tools и Windows SDK. После установки откройте PowerShell заново и проверьте `flutter doctor`.
+**`Unable to find suitable Visual Studio toolchain`** or CMake / MSVC errors with `flutter run -d windows`.
+Parts of Visual Studio are missing. Visual Studio Installer → "Modify" → the workload "Desktop development with C++" with MSVC, CMake tools and the Windows SDK. After installing, reopen PowerShell and check `flutter doctor`.
 
-**`nuget.exe not found. Please install it.`** при `flutter run -d windows`.
-Не хватает NuGet: `winget install Microsoft.NuGet`, откройте PowerShell заново, потом `flutter clean` и снова `flutter run -d windows`.
+**`nuget.exe not found. Please install it.`** with `flutter run -d windows`.
+NuGet is missing: `winget install Microsoft.NuGet`, reopen PowerShell, then `flutter clean` and `flutter run -d windows` again.
 
-**Книга не звучит голосом Lumen.** Во вкладке «Голоса» должно стоять «Подключён». Если там «Не отвечает» — сервер голоса выключен или недоступен из этой сети; пока читает системный голос, голос Lumen вернётся сам, когда сервер ответит. «Ключ не подходит» — скопируйте ссылку из окна сервера заново и нажмите «Вставить ссылку».
+**A book is not read with the Lumen voice.** The app shows the reason in full: over the player in an open book, in the mini-player, and in the "Voice server" card in Profile. "Not responding" means the server is off or can't be reached from this network; reading starts by itself once it answers. "The key doesn't fit": copy the link from the server window again and press "Paste link".
 
-**На iPhone нет русского системного голоса.** Настройки → Универсальный доступ → Устный контент → Голоса → Русский: скачайте любой голос.
+**There is no Russian system voice on the iPhone.** Settings → Accessibility → Spoken Content → Voices → Russian: download any voice.
 
-**`cmdline-tools component is missing`** или **`sdkmanager not found`** при `flutter doctor --android-licenses`.
-В Android Studio → Settings → Android SDK → SDK Tools отметьте **Android SDK Command-line Tools (latest)** и нажмите Apply. Затем повторите команду.
+**`cmdline-tools component is missing`** or **`sdkmanager not found`** with `flutter doctor --android-licenses`.
+In Android Studio → Settings → Android SDK → SDK Tools tick **Android SDK Command-line Tools (latest)** and press Apply. Then repeat the command.
 
-**`Android license status unknown`** — выполните `flutter doctor --android-licenses` и ответьте `y` на всё.
+**`Android license status unknown`**: run `flutter doctor --android-licenses` and answer `y` to everything.
 
-**iPhone не виден в `flutter devices`.**
-Телефон разблокирован, на нём нажато «Доверять этому компьютеру», включён Режим разработчика. Откройте Xcode → Window → Devices and Simulators: там видно, готов ли телефон.
+**The iPhone is not visible in `flutter devices`.**
+The phone must be unlocked, "Trust This Computer" pressed on it, and Developer Mode on. Open Xcode → Window → Devices and Simulators: it shows whether the phone is ready.
 
-**`No profiles for 'io.github.bradd06.lumen' were found`** или «идентификатор недоступен».
-Не выбран Team в Signing & Capabilities, или идентификатор занят: допишите хвост к Bundle Identifier (шаг 2 раздела «iPhone»).
+**`No profiles for 'io.github.bradd06.lumen' were found`** or "identifier is not available".
+No Team is chosen in Signing & Capabilities, or the identifier is taken: add an ending to the Bundle Identifier (step 2 of the "iPhone" section).
 
 **`Provisioning profile … doesn't match the entitlements file's value for the com.apple.security.application-groups entitlement`** (iPhone).
-В аккаунте Apple ещё нет общей папки приложения и виджета, поэтому профиль пришёл с пустым списком групп. Бывает на новом аккаунте. Xcode заводит группу сам, если команда указана в проекте: создайте файл `ios/Flutter/Team.xcconfig` (он не попадает в git) со строкой `DEVELOPMENT_TEAM = ваша команда` (10 букв и цифр, та же, что в `macos/Runner/Configs/Team.xcconfig`) и соберите ещё раз. Дальше файл не нужен.
+The Apple account doesn't have the shared folder of the app and the widget yet, so the profile came with an empty list of groups. This happens with a new account. Xcode creates the group itself if the team is set in the project: create the file `ios/Flutter/Team.xcconfig` (it doesn't get into git) with the line `DEVELOPMENT_TEAM = your team` (10 letters and digits, the same as in `macos/Runner/Configs/Team.xcconfig`) and build again. The file is not needed after that.
 
-**`Signing for "LumenWidget" requires a development team`** или **`doesn't support the App Groups capability`**.
-Подпись не выбрана у цели виджета: шаг 2 раздела «iPhone», цель **LumenWidget**, тот же Team.
+**`Signing for "LumenWidget" requires a development team`** or **`doesn't support the App Groups capability`**.
+The widget target has no signing chosen: step 2 of the "iPhone" section, target **LumenWidget**, the same Team.
 
-**На iPhone всё подтормаживает: книги и главы открываются рывками.**
-Скорее всего, запущена отладочная сборка (`flutter run` без `--release`, или ▶ в Xcode со схемой Debug). На iPhone она работает в разы медленнее настоящей. Проверять плавность нужно так: `flutter run --release` (или `flutter run --profile`, если хочется смотреть кадры в DevTools).
+**No Xcode build settings** during an iOS build: open Xcode once on this Mac, then build again.
 
-**Приложение на iPhone перестало открываться через неделю.**
-Закончились 7 дней бесплатной подписи. Подключите iPhone и снова выполните `flutter run --release`.
+**Everything on the iPhone stutters: books and chapters open in jerks.**
+Most likely a debug build is running (`flutter run` without `--release`, or ▶ in Xcode with the Debug scheme). On an iPhone it is several times slower than the real one. Judge smoothness with `flutter run --release` (or `flutter run --profile` to see frames in DevTools).
 
-**`CocoaPods not installed`** — `brew install cocoapods`, затем снова `flutter run`.
+**The app on the iPhone stopped opening after a week.**
+The 7 days of the free signature are over. Connect the iPhone and run `flutter run --release` again.
 
-**Xcode просит принять лицензию** или `xcodebuild` выдаёт ошибку при первом запуске — `sudo xcodebuild -license accept` и `sudo xcodebuild -runFirstLaunch`.
+**`CocoaPods not installed`**: `brew install cocoapods`, then `flutter run` again.
 
-**Первая сборка после добавления PDF дольше обычного или падает с ошибкой загрузки `pdfium`.**
-Для чтения PDF приложение при первой сборке скачивает библиотеку PDFium (около 10 МБ). Нужен интернет; при ошибке просто повторите `flutter run`.
+**Xcode asks to accept the license** or `xcodebuild` fails on the first run: `sudo xcodebuild -license accept` and `sudo xcodebuild -runFirstLaunch`.
 
-**Странные ошибки сборки после обновления** — очистка и повтор:
+**The first build is longer than usual or fails while downloading `pdfium`.**
+To read PDF, the app downloads the PDFium library (about 10 MB) during the first build. It needs the internet; on an error just repeat `flutter run`.
+
+**Strange build errors after an update**: clean and repeat:
 ```sh
 flutter clean
 flutter pub get
-flutter run -d macos   # или ваша платформа
+flutter run -d macos   # or your platform
 ```

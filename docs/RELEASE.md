@@ -1,39 +1,41 @@
-# Выпуск в App Store и Google Play
+# Releasing to the App Store and Google Play
 
-## Собрать файлы для магазинов
+Lumen is not in the stores yet. This page describes how the store builds are made and what the project already does to meet the stores' rules.
 
-На Mac в Finder: `~/Developer/Lumen/tool/release` → дважды щёлкнуть **Собрать для магазинов.command**. Перед этим забрать свежий `main` (docs/RUNNING.md). Файлы лягут на рабочий стол в папку «Lumen для магазинов»:
+## Building files for the stores
 
-- `Lumen-<версия>-<сборка>.aab` → Google Play Console;
-- `Lumen-<версия>-<сборка>.ipa` → App Store Connect через программу **Transporter**.
+On a Mac, open `~/Developer/Lumen/tool/release` in Finder and double-click **Собрать для магазинов.command** ("Build for the stores"). Get the latest `main` first ([RUNNING.md](RUNNING.md)). The files land on the desktop in the folder «Lumen для магазинов» ("Lumen for the stores"):
 
-То же из Терминала: `tool/release/build_stores.sh` (можно добавить `android` или `ios`).
+- `Lumen-<version>-<build>.aab` → Google Play Console;
+- `Lumen-<version>-<build>.ipa` → App Store Connect through the **Transporter** app.
 
-**Ключ Google Play.** Первый запуск создаёт папку `~/LumenKeys` с ключом загрузки и паролем. Её копию надо сохранить отдельно и никому не давать. В репозиторий она не попадает: он публичный. Потерянный ключ загрузки Google заменит по обращению.
+The same from the Terminal: `tool/release/build_stores.sh` (optionally with `android` or `ios`).
 
-**Team ID Apple.** Скрипт спросит его один раз (developer.apple.com/account → Membership details) и сохранит в `ios/Flutter/Team.xcconfig`, тоже вне git.
+**Google Play key.** The first run creates the folder `~/LumenKeys` with the upload key and its password. Keep a separate copy and give it to no one. It never gets into the repository, which is public. Google replaces a lost upload key on request.
 
-**Номер сборки** — число изменений в проекте, растёт сам. **Версия** (`1.0.0`) меняется в двух местах: `version` в `pubspec.yaml` и `appVersion` в `lib/app_links.dart`; их сверяет тест.
+**Apple Team ID.** The script asks for it once (developer.apple.com/account → Membership details) and saves it in `ios/Flutter/Team.xcconfig`, also outside git.
 
-## Что в проекте сделано под правила магазинов
+**The build number** is the number of changes in the project and grows by itself. **The version** (`1.0.0`) is set in two places: `version` in `pubspec.yaml` and `appVersion` in `lib/app_links.dart`; a test compares them.
 
-| Правило | Где |
+## What the project does to meet the store rules
+
+| Rule | Where |
 |---|---|
-| Согласие до отправки текста книги нейросети (App Store 5.1.2) | `lib/narration/text_consent.dart`, `NarrationController.asksConsent`; пока согласия нет, сервер голоса не подключён к диктору |
-| Удаление данных из облака и отзыв доступа (App Store 5.1.1) | `SyncController.deleteCloud`, `signOut` |
-| Нет заглушек «скоро» (App Store 2.1) | кнопка Apple ID скрыта, пока `SyncConfig.appleEnabled = false` |
-| Озвучка не попадает в копию iCloud | `ios/Runner/AppDelegate.swift`, `keepPhrasesOutOfBackup` |
-| Манифест конфиденциальности iOS | `ios/Runner/PrivacyInfo.xcprivacy`; меняется набор данных — поправить и его, и анкеты в магазинах |
-| Поддержка, документы, лицензии, версия в приложении | `lib/screens/about_group.dart`, ссылки в `lib/app_links.dart` |
-| Android: целевая версия 36, страницы памяти 16 КБ, подпись | `android/app/build.gradle.kts`, `tool/release/check_16kb.py`, проверяются в CI |
+| Consent before book text is sent to a neural network (App Store 5.1.2) | `lib/narration/text_consent.dart`, `NarrationController.asksConsent`; without consent the voice server is not connected to the narrator |
+| Deleting cloud data and revoking access (App Store 5.1.1) | `SyncController.deleteCloud`, `signOut` |
+| No "coming soon" stubs (App Store 2.1) | the Apple ID button is hidden while `SyncConfig.appleEnabled = false` |
+| Narration stays out of the iCloud backup | `ios/Runner/AppDelegate.swift`, `keepPhrasesOutOfBackup` |
+| iOS privacy manifest | `ios/Runner/PrivacyInfo.xcprivacy`; if the set of data changes, update it and the store questionnaires |
+| Support, documents, licenses and version inside the app | `lib/screens/about_group.dart`, links in `lib/app_links.dart` |
+| Android: target version 36, 16 KB memory pages, signing | `android/app/build.gradle.kts`, `tool/release/check_16kb.py`, checked in CI |
 
-В сборку для App Store нельзя передавать `LUMEN_GIFT_KEYS`: свои ключи, снимающие лимит, запрещены правилом 3.1.1.
+`LUMEN_GIFT_KEYS` must not be passed to an App Store build: rule 3.1.1 forbids our own keys that lift the limit.
 
-## Товары в магазинах
+## Store products
 
-- Подписка: `lumen_monthly`.
-- Книга каталога навсегда: разовая покупка (non-consumable) с номером `lumen_book_<id>`, где `<id>` — номер книги из панели сервера, вкладка «Каталог». Пока товара нет, кнопка «Купить навсегда» в приложении не показывается, остаётся подписка.
+- Subscription: `lumen_monthly`.
+- A catalog book for good: a non-consumable purchase named `lumen_book_<id>`, where `<id>` is the book's number in the server panel, "Catalog" tab. Until the product exists the app does not show the "Buy for good" button; only the subscription remains.
 
-## После публикации в Google Play
+## After publishing on Google Play
 
-Google подписывает приложение своим ключом, поэтому вход через Google на Android заработает только после того, как SHA-1 из Play Console («Целостность приложения» → «Подписание приложений») добавлен клиентом **Android** в Google Cloud (docs/SYNC.md, шаг 6).
+Google signs the app with its own key, so Google sign-in on Android starts working only after the SHA-1 from the Play Console ("App integrity" → "App signing") is added as an **Android** client in Google Cloud ([SYNC.md](SYNC.md), step 6).

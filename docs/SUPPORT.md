@@ -1,3 +1,23 @@
+# Lumen Support
+
+**Contact us or report a problem:** [open an issue](https://github.com/BradD06/Lumen/issues/new). Issues are public, so please leave out email addresses, keys and other personal data. We answer in English and Russian.
+
+Write here too if the voice said something offensive that is not in the book's text: name the book and the phrase.
+
+## Common questions
+
+**Which books can I open?** EPUB, FB2 (also zipped), PDF with text and TXT, all without copy protection. You can also paste text from the clipboard: «Добавить» (Add) → «Вставить текст» (Paste text). Scans without text are not supported.
+
+**The voice takes long to start.** If nobody has used the server for a while, it needs a few minutes to wake up. You can wait: reading starts by itself. Or choose «Системный голос» (System voice), which works offline.
+
+**How do I sync my devices?** Profile → «Синхронизация» (Sync) → «Войти через Google» (Sign in with Google). Books, shelves and your place are kept in a hidden Lumen folder in your own Google Drive.
+
+**How do I delete my data?** See [account and data deletion](DELETE_ACCOUNT.md).
+
+Also: [privacy policy](PRIVACY.md), [terms of use](TERMS.md).
+
+---
+
 # Помощь с Lumen
 
 **Написать нам или сообщить о проблеме:** [создать обращение](https://github.com/BradD06/Lumen/issues/new). Обращения видны всем, поэтому не пишите в них почту, ключи и другие личные данные. Отвечаем по-русски и по-английски.
@@ -15,13 +35,3 @@
 **Как удалить данные?** Подробно: [удаление аккаунта и данных](DELETE_ACCOUNT.md).
 
 Ещё: [политика конфиденциальности](PRIVACY.md), [условия использования](TERMS.md).
-
----
-
-# Lumen Support (English)
-
-**Contact us or report a problem:** [open an issue](https://github.com/BradD06/Lumen/issues/new). Issues are public, so please leave out email addresses, keys and other personal data. Also use it to report anything offensive the AI voice said that is not in the book's text: name the book and the phrase.
-
-- **Supported books:** DRM-free EPUB, FB2, text-based PDF and TXT, or pasted text.
-- **The voice takes long to start:** an idle server needs a few minutes to wake up; reading then starts by itself. The system voice works offline.
-- **Delete your data:** see [account and data deletion](DELETE_ACCOUNT.md).
