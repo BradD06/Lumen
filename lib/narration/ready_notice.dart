@@ -79,6 +79,10 @@ final class ReadyNotice {
     '«${job.title}» уже на устройстве, можно слушать без интернета.',
   );
 
+  /// Дочитали или дослушали книгу, за которую дают фигурку.
+  static Future<void> figureGiven(String figure, String book) =>
+      _show('Новая фигурка на полке', '«$figure» — за книгу «$book».');
+
   static Future<void> _show(String title, String body) async {
     if (!await _start()) return;
     try {

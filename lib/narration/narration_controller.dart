@@ -10,7 +10,9 @@ import 'package:lumen_storage/lumen_storage.dart';
 import 'package:lumen_sync/lumen_sync.dart' show VoiceCloud, VoicedChapter, VoicedPart;
 import 'package:lumen_voice/lumen_voice.dart';
 
+import '../figures/book_figures.dart';
 import '../library/chapter_content.dart';
+import '../sync/sync_controller.dart' show SyncController;
 import 'audio_outputs.dart';
 import 'book_voicing.dart';
 import '../catalog/catalog_shelf.dart';
@@ -87,6 +89,20 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     server: () => _server,
     folder: cacheFolder,
     cache: () => _cache,
+  );
+
+  /// Фигурки за прочитанные книги.
+  late final figures = BookFigures(
+    prefs: _prefs,
+    server: () => _server,
+    folder: cacheFolder,
+    hold: () => SyncController.firstSyncAhead(_prefs),
+    onGiven: (given) {
+      if (_onScreen) return;
+      for (final (figure, book) in given) {
+        unawaited(ReadyNotice.figureGiven(figure.name, book.title));
+      }
+    },
   );
 
   /// Озвученные главы на всех устройствах: отправка в облако и загрузка оттуда.
@@ -740,6 +756,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   /// Продолжить подготовку: приложение снова перед глазами или его разбудила система.
   Future<void> resumePreparing() {
     marking.kick();
+    unawaited(figures.refresh());
     return cues.kick();
   }
 
@@ -775,7 +792,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   /// Поднять голос сервера и экран блокировки. Вызывается один раз при запуске.
   Future<void> start({BookStore? store, MediaSession? media}) async {
-    _store ??= store;
+    if (store != null) attachStore(store);
     _media = media;
     _saved = await _settings
         .saved()
@@ -898,7 +915,10 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     await _useServer(link, check: true);
   }
 
-  void attachStore(BookStore store) => _store ??= store;
+  void attachStore(BookStore store) {
+    _store ??= store;
+    figures.attach(store);
+  }
 
   // ——— Книга и глава ———
 
@@ -1955,6 +1975,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     voicing.dispose();
     cloudVoice.dispose();
     marking.dispose();
+    figures.dispose();
     cues.dispose();
     narrator.dispose();
     live.dispose();
