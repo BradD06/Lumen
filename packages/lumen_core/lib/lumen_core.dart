@@ -2,6 +2,7 @@
 library;
 
 export 'src/book.dart';
+export 'src/book_figure.dart';
 export 'src/book_groups.dart';
 export 'src/emotion.dart';
 export 'src/isbn.dart';

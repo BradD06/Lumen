@@ -48,13 +48,16 @@ Future<String?> showBookStage(
 /// Что меняется на сцене, пока она открыта: что написать над кнопками
 /// (книга готовится к прослушиванию — полоса прогресса).
 final class StageState {
-  const StageState({required this.changes, required this.status});
+  const StageState({required this.changes, required this.status, this.figure});
 
   /// Сообщает, что пора перерисовать кнопки.
   final Listenable changes;
 
   /// Строка над кнопками; `null` — нет.
   final Widget? Function(BuildContext context) status;
+
+  /// Фигурка за книгу под кнопками «Читать» и «Слушать»; `null` — нет.
+  final Widget? Function(BuildContext context)? figure;
 }
 
 class _BookStage extends StatelessWidget {
@@ -233,6 +236,11 @@ class _BookStage extends StatelessWidget {
                 ),
             ],
           ),
+        if (state?.figure?.call(context) case final figure?) ...[
+          const SizedBox(height: 14),
+          figure,
+          const SizedBox(height: 4),
+        ],
         const SizedBox(height: 10),
         _group(actions.skip(actions.length >= 2 ? 2 : 0)),
         if (bottom.isNotEmpty) ...[const SizedBox(height: 14), _group(bottom, danger: true)],

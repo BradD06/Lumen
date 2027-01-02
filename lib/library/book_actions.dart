@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:lumen_core/lumen_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../figures/figure_views.dart';
 import '../narration/cloud_voice_bar.dart';
 import '../narration/narration_scope.dart';
 import '../narration/preparing_bar.dart';
@@ -85,7 +86,8 @@ Future<void> showBookActions(
     ],
     bottom: bookBottomActions,
     state: StageState(
-      changes: Listenable.merge([n, n.voicing, n.cloudVoice]),
+      changes: Listenable.merge([n, n.voicing, n.cloudVoice, n.figures]),
+      figure: (_) => FigureBar.of(n.figures, book),
       status: (_) {
         if (n.preparation(book.id) case final p?) {
           return PreparingBar(preparation: p, waiting: n.waitsForBook(book.id));

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lumen_storage/lumen_storage.dart';
 import 'package:lumen_sync/lumen_sync.dart';
 
+import '../figures/book_figures.dart';
 import '../narration/book_marking.dart';
 import '../narration/cloud_voice.dart';
 import '../narration/prefs.dart';
@@ -43,6 +44,11 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
 
   static const _providerKey = 'sync.provider';
   static const _lastKey = 'sync.last';
+
+  /// Вход выполнен, но библиотека с других устройств ещё ни разу не приходила.
+  static bool firstSyncAhead(Prefs prefs) =>
+      CloudProvider.byName(prefs.getString(_providerKey)) != null &&
+      (prefs.getString(_lastKey) ?? '').isEmpty;
   static const _deviceKey = 'sync.device';
 
   /// Аватарка профиля: имя картинки (сама картинка уходит в облако вместе с настройкой).
@@ -73,7 +79,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     'library.view',
     avatarKey,
   };
-  static const syncedPrefixes = [BookMarking.prefix];
+  static const syncedPrefixes = [BookMarking.prefix, BookFigures.prefix];
 
   CloudAccount? _account;
   CloudUser? _user;

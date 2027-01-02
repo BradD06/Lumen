@@ -287,6 +287,29 @@ final class VoiceServer {
   static String catalogCacheKey(String id, int chapter, int part, String text) =>
       sha256.convert(utf8.encode('catalog|$id|$chapter|$part|$text')).toString();
 
+  // ——— Фигурки за книги ———
+
+  /// Список фигурок, как пришёл с сервера (`BookFigure.parseList`). Какие книги у читателя,
+  /// серверу не говорим. `null` — сервер фигурок не знает.
+  Future<String?> figures() async {
+    try {
+      final response = await _send(
+        () => _client.get(link.figures, headers: _headers),
+        requestTimeout,
+      );
+      return utf8.decode(response.bodyBytes);
+    } on VoiceError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Картинка фигурки (PNG).
+  Future<Uint8List> figurePicture(String id, String hash) async => (await _send(
+    () => _client.get(link.figure(id, hash), headers: _headers),
+    variantTimeout,
+  )).bodyBytes;
+
   static Object? _json(http.Response response) {
     try {
       return jsonDecode(utf8.decode(response.bodyBytes));
