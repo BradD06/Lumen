@@ -55,4 +55,7 @@ void registerAssetLicenses() => LicenseRegistry.addLicense(() async* {
   yield LicenseEntryWithLineBreaks([
     'Фоновая музыка',
   ], await rootBundle.loadString('assets/music/LICENSES.txt'));
+  yield LicenseEntryWithLineBreaks([
+    'U²-Net (удаление фона)',
+  ], await rootBundle.loadString('assets/models/LICENSE.txt'));
 });

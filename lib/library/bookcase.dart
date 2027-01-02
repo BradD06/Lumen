@@ -68,7 +68,9 @@ class _LibraryBookcaseState extends State<LibraryBookcase> {
     builder: (context, data) => Padding(
       padding: EdgeInsets.symmetric(horizontal: ShelfArt.marginFor(context)),
       child: ShelfArt(
-        shelf: widget.only == null ? data.shelf : data.shelf.copyWith(hangs: const []),
+        shelf: widget.only == null
+            ? data.shelf
+            : data.shelf.copyWith(hangs: const [], toys: const []),
         things: [
           for (final t in data.thingsOf(data.shelf))
             if (widget.only?.contains(t.item.bookId) ?? true) t,

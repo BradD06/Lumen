@@ -485,6 +485,7 @@ final class LibrarySync {
     if (s.groups.isNotEmpty) 'groups': [for (final g in s.groups) g.toJson()],
     if (s.hangs.isNotEmpty) 'hangs': [for (final h in s.hangs) h.toJson()],
     if (!s.crown) 'crown': false,
+    if (s.toys.isNotEmpty) 'toys': [for (final t in s.toys) t.toJson()],
   };
 
   static Shelf shelfFromJson(String id, Map<dynamic, dynamic> json) {
@@ -521,6 +522,7 @@ final class LibrarySync {
       ],
       hangs: [for (final h in json['hangs'] as List? ?? const []) ?ShelfHang.fromJson(h)],
       crown: json['crown'] as bool? ?? true,
+      toys: [for (final t in json['toys'] as List? ?? const []) ?ShelfToy.fromJson(t)],
     ).hungGarlands();
   }
 }

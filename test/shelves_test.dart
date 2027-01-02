@@ -657,10 +657,10 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Украсить полку'));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Своя фигурка'), findsOneWidget);
+    expect(find.bySemanticsLabel('Своё украшение'), findsOneWidget);
     await tester.tap(find.byType(FigureArt).first);
     await tester.pumpAndSettle();
-    expect(find.text('Фигурка'), findsNWidgets(2));
+    expect(find.text('Фигурка'), findsOneWidget);
     // Рамка «Золото» и толщина: фигурка шире на рамку.
     await tester.ensureVisible(find.text('Золото'));
     await tester.tap(find.text('Золото'));

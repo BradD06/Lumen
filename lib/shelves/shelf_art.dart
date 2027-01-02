@@ -18,6 +18,7 @@ import 'hang_art.dart';
 import 'plank_art.dart';
 import 'plaque_art.dart';
 import 'shelf_move.dart';
+import 'toy_art.dart';
 
 /// Вещь на полке, как её рисовать: книга (если она есть в библиотеке) или предмет.
 final class ShelfThing {
@@ -62,6 +63,11 @@ class ShelfArt extends StatelessWidget {
     this.onHangDrop,
     this.showCrown = false,
     this.onBoards,
+    this.onToy,
+    this.selectedToy,
+    this.onToyMove,
+    this.onToyDrop,
+    this.onRoom,
   });
 
   final Shelf shelf;
@@ -117,6 +123,16 @@ class ShelfArt extends StatelessWidget {
 
   /// На сколько досок под книгами можно повесить украшение (окно украшения).
   final ValueChanged<int>? onBoards;
+
+  /// Своё украшение поверх полки (в [editing]): нажали, тащат ([onToyMove] — ещё не
+  /// сохранять), отпустили. У выбранного, [selectedToy], рамка и кружок размера.
+  final ValueChanged<String>? onToy;
+  final String? selectedToy;
+  final ValueChanged<ShelfToy>? onToyMove;
+  final ValueChanged<ShelfToy>? onToyDrop;
+
+  /// Где сейчас доски, книги и украшения: чтобы поставить новое и прокрутить к выбранному.
+  final ValueChanged<ToyRoom>? onRoom;
 
   /// Во сколько раз ряд выше обычных 150 pt. Брэд, 27.12.2026: книги на общей полке были
   /// мелкие (1 и 0,88), теперь окно от 700 pt — 1,4, телефон — 1,15.
@@ -420,17 +436,182 @@ class ShelfArt extends StatelessWidget {
           for (final (i, l) in layouts.indexed) ..._plaquesOf(l, width, rowTops[i], looks),
         ],
       );
-      if (onMove == null) return art;
-      return ShelfDragLayer(
-        rows: _slotsOf(rows, layouts, [
-          for (final (i, l) in layouts.indexed) rowTops[i] + l.top,
-        ], looks),
-        onDrop: (drag, at) =>
-            drag.item != null ? onDropItem?.call(drag.item!, at) : onMove!(drag.what, at),
-        child: art,
+      final Widget shelfArt = onMove == null
+          ? art
+          : ShelfDragLayer(
+              rows: _slotsOf(rows, layouts, [
+                for (final (i, l) in layouts.indexed) rowTops[i] + l.top,
+              ], looks),
+              onDrop: (drag, at) =>
+                  drag.item != null ? onDropItem?.call(drag.item!, at) : onMove!(drag.what, at),
+              child: art,
+            );
+      final room = ToyRoom(
+        scale: scale,
+        width: width,
+        height: height,
+        planks: [for (final (i, l) in layouts.indexed) rowTops[i] + l.top + _row],
+        crown: _crown ? _crownHeight - _plank : null,
+        books: _bookSpots(rows, layouts, rowTops, looks),
+      );
+      final known = {
+        for (final t in things)
+          if (t.item.isBook) t.item.bookId,
+      };
+      final toys = [
+        for (final toy in shelf.toys)
+          // Книга в ряду, которого в превью не видно, — и украшения не видно.
+          if (!hidden || room.books.containsKey(toy.book) || !known.contains(toy.book))
+            (toy, room.rectOf(toy)),
+      ];
+      // Сидящее на верхней доске или свисающее с нижней занимает место над и под полкой.
+      // В «Украсить» оно постоянное, чтобы полка не прыгала под пальцем.
+      final bounds = [for (final (toy, rect) in toys) tiltedBounds(rect, toy.tilt)];
+      final above = toys.isEmpty
+          ? 0.0
+          : editing
+          ? room.air
+          : bounds.fold(0.0, (m, r) => math.max(m, -r.top));
+      final under = toys.isEmpty
+          ? 0.0
+          : editing
+          ? room.air
+          : bounds.fold(0.0, (m, r) => math.max(m, r.bottom - height));
+      if (onRoom != null) {
+        room.above = above;
+        WidgetsBinding.instance.addPostFrameCallback((_) => onRoom!(room));
+      }
+      if (toys.isEmpty) return shelfArt;
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(top: above, bottom: under),
+            child: shelfArt,
+          ),
+          for (final (toy, rect) in toys) _toy(toy, rect.translate(0, above), rect, room),
+          for (final (toy, rect) in toys)
+            if (toy.id == selectedToy && _canPlace)
+              _toyHandle(toy, rect.translate(0, above), rect, room),
+        ],
       );
     },
   );
+
+  bool get _canPlace => editing && onToyMove != null && onToyDrop != null;
+
+  /// Украшение: [shown] — где нарисовано, [rect] — то же место на самой полке.
+  Widget _toy(ShelfToy toy, Rect shown, Rect rect, ToyRoom room) {
+    final art = ToyArt(toy: toy, height: rect.height);
+    // В библиотеке оно не мешает нажимать книги под ним.
+    if (!_canPlace) {
+      return Positioned.fromRect(
+        rect: shown,
+        child: IgnorePointer(child: art),
+      );
+    }
+    final selected = toy.id == selectedToy;
+    ShelfToy moved(Offset m) => room.at(toy, rect.center + m);
+    return Positioned.fromRect(
+      rect: shown,
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: selected,
+        label: 'Своё украшение: настроить, двигать пальцем',
+        excludeSemantics: true,
+        onIncrease: () => onToyDrop!(moved(Offset(room.width * .05, 0))),
+        onDecrease: () => onToyDrop!(moved(Offset(-room.width * .05, 0))),
+        child: HangGrip<ShelfToy>(
+          key: ValueKey('toy-${toy.id}'),
+          free: true,
+          begin: () => moved,
+          onTap: () => onToy?.call(toy.id),
+          onMove: onToyMove!,
+          onDrop: (t) {
+            onToyDrop!(t);
+            if (!selected) onToy?.call(toy.id);
+          },
+          child: Container(
+            // Тащится за всю рамку, а не только за непрозрачное.
+            color: const Color(0x00000000),
+            foregroundDecoration: selected
+                ? BoxDecoration(
+                    border: Border.all(color: Graphite.accent, width: 1.5),
+                    borderRadius: BorderRadius.circular(8),
+                  )
+                : null,
+            child: art,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Кружок в правом нижнем углу выбранного украшения: размер, середина на месте.
+  Widget _toyHandle(ShelfToy toy, Rect shown, Rect rect, ToyRoom room) => Positioned(
+    key: const ValueKey('toy-handle'),
+    left: shown.right - 18,
+    top: shown.bottom - 18,
+    width: 36,
+    height: 36,
+    child: Semantics(
+      container: true,
+      label: 'Размер украшения',
+      child: HangGrip<ShelfToy>(
+        free: true,
+        begin: () {
+          final corner = rect.bottomRight - rect.center;
+          return (m) => room.at(
+            toy.copyWith(size: toy.size * math.max(.01, 1 + _along(m, corner))),
+            rect.center,
+          );
+        },
+        onMove: onToyMove!,
+        onDrop: onToyDrop!,
+        child: const Center(child: _HandleDot()),
+      ),
+    ),
+  );
+
+  /// Насколько сдвиг [m] удлиняет отрезок от середины до угла [corner], долей.
+  static double _along(Offset m, Offset corner) =>
+      (m.dx * corner.dx + m.dy * corner.dy) / corner.distanceSquared;
+
+  /// Где стоит каждая книга: от них считают место украшений.
+  Map<String, Rect> _bookSpots(
+    List<List<ShelfThing>> rows,
+    List<_RowLayout> layouts,
+    List<double> rowTops,
+    BookLooks? looks,
+  ) {
+    final out = <String, Rect>{};
+    for (final (i, row) in rows.indexed) {
+      final floor = rowTops[i] + layouts[i].top + _row;
+      var x = layouts[i].left;
+      for (final unit in _units(row, looks)) {
+        final width = _unitWidth(unit, looks);
+        if (unit.first.item.lying) {
+          var bottom = floor;
+          for (final t in unit.reversed) {
+            final thick = _thickOf(t, looks);
+            out[t.item.bookId!] = Rect.fromLTWH(
+              x + _stackShift(unit, t, looks),
+              bottom - thick,
+              _lengthOf(t, looks),
+              thick,
+            );
+            bottom -= thick;
+          }
+        } else if (unit.first.item.bookId case final id?) {
+          final high = _heightOf(unit.first, looks);
+          out[id] = Rect.fromLTWH(x, floor - high, width, high);
+        }
+        x += width + _gap;
+      }
+    }
+    return out;
+  }
 
   /// Низ доски, на которой висит [hang]; `null` — такой доски нет.
   double? _plankFor(ShelfHang hang, Map<int, double> planks) =>
@@ -836,7 +1017,6 @@ class ShelfArt extends StatelessWidget {
 
   /// Лежащие книги друг на друге, чуть вразнобой.
   Widget _stack(List<ShelfThing> unit, BookLooks? looks, Widget Function(ShelfThing) book) {
-    final room = _unitWidth(unit, looks) - _frontAir - _stackAir;
     return SizedBox(
       width: _unitWidth(unit, looks),
       child: Column(
@@ -845,16 +1025,18 @@ class ShelfArt extends StatelessWidget {
         children: [
           for (final t in unit)
             Padding(
-              padding: EdgeInsets.only(
-                left:
-                    _frontAir +
-                    (room - _lengthOf(t, looks)) * (idHash(t.item.bookId!) ~/ 7 % 3) / 2,
-              ),
+              padding: EdgeInsets.only(left: _stackShift(unit, t, looks)),
               child: book(t),
             ),
         ],
       ),
     );
+  }
+
+  /// Отступ лежащей книги [t] от края её стопки.
+  double _stackShift(List<ShelfThing> unit, ShelfThing t, BookLooks? looks) {
+    final room = _unitWidth(unit, looks) - _frontAir - _stackAir;
+    return _frontAir + (room - _lengthOf(t, looks)) * (idHash(t.item.bookId!) ~/ 7 % 3) / 2;
   }
 
   Widget _spine(BuildContext context, ShelfThing t) {
@@ -1060,6 +1242,109 @@ class ShelfArt extends StatelessWidget {
   }
 }
 
+/// Место для своих украшений: где доски и книги и как из них получается место украшения.
+final class ToyRoom {
+  ToyRoom({
+    required this.scale,
+    required this.width,
+    required this.height,
+    required this.planks,
+    required this.crown,
+    required this.books,
+  });
+
+  final double scale;
+  final double width;
+  final double height;
+
+  /// Верх каждой доски с книгами и верхней доски без книг.
+  final List<double> planks;
+  final double? crown;
+  final Map<String, Rect> books;
+
+  /// Сколько места над полкой занято украшениями: на столько полка ниже верха [ShelfArt].
+  double above = 0;
+
+  /// Украшение в [ShelfArt], считая от его угла.
+  Rect shownAt(ShelfToy toy) => tiltedBounds(rectOf(toy), toy.tilt).translate(0, above);
+
+  double get _row => 150 * scale;
+
+  /// Насколько украшение может выйти за верх и низ полки.
+  double get air => _row * .6;
+
+  Rect rectOf(ShelfToy toy) {
+    final high = toy.size * _row;
+    final size = Size(toy.figure.widthFor(high), high);
+    final book = books[toy.book];
+    final Offset centre;
+    if (book != null) {
+      centre = book.bottomCenter + Offset(toy.dx, toy.dy) * _row;
+    } else {
+      final plank = toy.row < 0
+          ? crown ?? planks.first
+          : planks[math.min(toy.row, planks.length - 1)];
+      centre = Offset(toy.x * width, plank + toy.y * _row);
+    }
+    return Rect.fromCenter(
+      center: _kept(centre, tiltedBounds(Offset.zero & size, toy.tilt).height),
+      width: size.width,
+      height: size.height,
+    );
+  }
+
+  /// Не дать украшению высотой [high] уйти с полки: дальше его было бы не взять.
+  Offset _kept(Offset centre, double high) {
+    final top = high / 2 - air, bottom = height + air - high / 2;
+    return Offset(
+      centre.dx.clamp(0.0, width),
+      top > bottom ? height / 2 : centre.dy.clamp(top, bottom),
+    );
+  }
+
+  /// Украшение с серединой в точке [to].
+  ShelfToy at(ShelfToy toy, Offset to) {
+    final high = toy.size * _row;
+    final box = tiltedBounds(Offset.zero & Size(toy.figure.widthFor(high), high), toy.tilt);
+    final centre = _kept(to, box.height);
+    // Сидящее на доске держится книг на ней, а не тех, что под ногами.
+    double far(Rect r) {
+      final dx = math.max(0.0, math.max(r.left - centre.dx, centre.dx - r.right));
+      final dy = math.max(0.0, math.max(r.top - centre.dy, centre.dy - r.bottom));
+      return math.sqrt(dx * dx + dy * dy) * (r.top > centre.dy ? 1.5 : 1);
+    }
+
+    String? near;
+    for (final MapEntry(:key, :value) in books.entries) {
+      if (near == null || far(value) < far(books[near]!)) near = key;
+    }
+    final row = _nearest(centre.dy);
+    final from = near == null ? Offset.zero : centre - books[near]!.bottomCenter;
+    return toy.placed(
+      book: near,
+      dx: from.dx / _row,
+      dy: from.dy / _row,
+      row: row,
+      x: centre.dx / width,
+      y: (centre.dy - _plank(row)) / _row,
+    );
+  }
+
+  double _plank(int row) => row < 0 ? crown! : planks[row];
+
+  int _nearest(double y) {
+    var best = crown == null ? 0 : -1;
+    for (var i = 0; i < planks.length; i++) {
+      if ((planks[i] - y).abs() < (_plank(best) - y).abs()) best = i;
+    }
+    return best;
+  }
+
+  /// Поставить на доску, ближайшую к точке [to] от угла [ShelfArt].
+  ShelfToy stand(ShelfToy toy, Offset to) =>
+      at(toy, Offset(to.dx, _plank(_nearest(to.dy - above)) - toy.size * _row / 2));
+}
+
 /// Ряд полки: таблички и место над и под ним для них.
 typedef _RowLayout = ({
   List<(double, double, ShelfGroup, int)> plaques,
@@ -1086,7 +1371,7 @@ class _HandleDot extends StatelessWidget {
   );
 }
 
-/// Тащить пальцем украшение (или край пустого места): [T] — то, что меняют. [free] — выбранное: едет сразу в любую сторону (страница
+/// Тащить пальцем украшение (или край пустого места): [T] — то, что меняют. [free] — едет сразу в любую сторону (страница
 /// под ним не прокручивается, можно перетащить на другую доску); невыбранное едет
 /// только вдоль полки, а вверх-вниз палец прокручивает страницу.
 class HangGrip<T extends Object> extends StatefulWidget {
@@ -1159,6 +1444,11 @@ class _HangGripState<T extends Object> extends State<HangGrip<T>> {
     return RawGestureDetector(
       behavior: HitTestBehavior.deferToChild,
       gestures: {
+        if (widget.onTap != null)
+          TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+            TapGestureRecognizer.new,
+            (r) => r.onTap = widget.onTap,
+          ),
         ImmediateMultiDragGestureRecognizer:
             GestureRecognizerFactoryWithHandlers<ImmediateMultiDragGestureRecognizer>(
               ImmediateMultiDragGestureRecognizer.new,

@@ -16,6 +16,7 @@ import '../library/widgets.dart';
 import '../screens/tab_page.dart';
 import '../theme/glass.dart';
 import '../theme/graphite.dart';
+import 'cutout.dart';
 
 /// Значок «Своя фигурка».
 const figureIcon = 'M12 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM7 21v-5a5 5 0 0 1 10 0v5M5 21h14';
@@ -30,6 +31,7 @@ class FigureArt extends StatelessWidget {
     required this.height,
     this.path,
     this.framePath,
+    this.standing = true,
   });
 
   final Figure figure;
@@ -40,6 +42,9 @@ class FigureArt extends StatelessWidget {
 
   /// Путь к картинке своей рамки; `null` — из хранилища.
   final String? framePath;
+
+  /// Стоит на доске: под низом мягкая тень.
+  final bool standing;
 
   @override
   Widget build(BuildContext context) {
@@ -83,18 +88,19 @@ class FigureArt extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           // Мягкая тень на полке под фигуркой.
-          Positioned(
-            left: width * .08,
-            right: width * .08,
-            bottom: -3,
-            height: 8,
-            child: const DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.all(Radius.elliptical(40, 4)),
-                boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
+          if (standing)
+            Positioned(
+              left: width * .08,
+              right: width * .08,
+              bottom: -3,
+              height: 8,
+              child: const DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.all(Radius.elliptical(40, 4)),
+                  boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
+                ),
               ),
             ),
-          ),
           Positioned.fill(child: picture),
         ],
       ),
@@ -320,21 +326,16 @@ img.Image _trim(img.Image p) {
   return img.copyCrop(p, x: left, y: top, width: right - left + 1, height: bottom - top + 1);
 }
 
-/// Выбрать картинку для фигурки и сохранить её; `null` — не выбрали или не картинка.
+/// Выбрать картинку для украшения, убрать у неё фон и сохранить; `null` — не выбрали или не
+/// картинка.
 Future<Figure?> pickFigure(BuildContext context, BookStore store, {Figure? from}) async {
   try {
     final files = await FilePicker.pickFiles(dialogTitle: 'Картинка фигурки', type: FileType.image);
     final file = files.firstOrNull;
     if (file == null) return null;
-    final shrunk = await shrinkFigure(await file.readAsBytes());
-    if (shrunk == null) {
-      if (context.mounted) showNotice(context, 'Эту картинку не удалось открыть');
-      return null;
-    }
-    final (bytes, ext, aspect) = shrunk;
-    final name = await store.savePicture(bytes, extension: ext);
-    // Новая картинка — без обрезки, рамка и размер остаются.
-    return Figure(picture: name, aspect: aspect, size: from?.size ?? .5, frame: from?.frame);
+    final bytes = await file.readAsBytes();
+    if (!context.mounted) return null;
+    return await cutFigure(context, store, bytes, from: from);
   } catch (e) {
     debugPrint('Фигурка не выбралась: $e');
     if (context.mounted) showNotice(context, 'Не открылось окно выбора картинки');
@@ -342,17 +343,52 @@ Future<Figure?> pickFigure(BuildContext context, BookStore store, {Figure? from}
   }
 }
 
-/// Окно фигурки: размер, обрезка, рамка, другая картинка. Вернёт новую фигурку или `null`.
-Future<Figure?> showFigureSheet(BuildContext context, Figure figure, BookStore store) =>
-    showGlassDialog<Figure>(
-      context,
-      maxWidth: 440,
-      maxHeight: 820,
-      builder: (_) => _FigureSheet(figure: figure, store: store),
-    );
+/// Окно «Фон» для картинки [bytes] и сохранение того, что получилось.
+Future<Figure?> cutFigure(
+  BuildContext context,
+  BookStore store,
+  Uint8List bytes, {
+  Figure? from,
+}) async {
+  final picture = await openPicture(bytes);
+  if (!context.mounted) return null;
+  if (picture == null) {
+    showNotice(context, 'Эту картинку не удалось открыть');
+    return null;
+  }
+  final cut = await showCutout(context, picture);
+  if (cut == null) return null;
+  final name = await store.savePicture(cut.bytes, extension: cut.extension);
+  // Новая картинка — без обрезки; рамка остаётся только у фото с фоном.
+  return Figure(
+    picture: name,
+    aspect: cut.aspect,
+    size: from?.size ?? .5,
+    frame: cut.extension == 'png' ? null : from?.frame,
+  );
+}
+
+/// Что решили в окне фигурки; [free] — снять с доски и ставить где угодно.
+typedef FigureChoice = ({Figure figure, bool free});
+
+/// Окно фигурки: размер, фон, обрезка, рамка, другая картинка. У украшения поверх полки
+/// ([free]) размера нет: его меняют на самой полке.
+Future<FigureChoice?> showFigureSheet(
+  BuildContext context,
+  Figure figure,
+  BookStore store, {
+  bool free = false,
+}) => showGlassDialog<FigureChoice>(
+  context,
+  maxWidth: 440,
+  maxHeight: 820,
+  builder: (_) => _FigureSheet(figure: figure, store: store, free: free),
+);
 
 class _FigureSheet extends StatefulWidget {
-  const _FigureSheet({required this.figure, required this.store});
+  const _FigureSheet({required this.figure, required this.store, required this.free});
+
+  final bool free;
 
   final Figure figure;
   final BookStore store;
@@ -405,6 +441,17 @@ class _FigureSheetState extends State<_FigureSheet> {
     }
   }
 
+  /// Убрать фон у этой картинки или поправить край.
+  Future<void> _background() async {
+    final bytes = await widget.store.readPicture(_figure.picture);
+    if (!mounted) return;
+    if (bytes == null) return showNotice(context, 'Картинка ещё не загрузилась');
+    final next = await cutFigure(context, widget.store, Uint8List.fromList(bytes), from: _figure);
+    if (next != null && mounted) setState(() => _figure = next);
+  }
+
+  void _close({bool free = false}) => Navigator.of(context).pop((figure: _figure, free: free));
+
   Future<void> _crop() async {
     final path = widget.store.picturePath(_figure.picture);
     if (path == null) return;
@@ -428,7 +475,10 @@ class _FigureSheetState extends State<_FigureSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          const Text('Фигурка', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          Text(
+            widget.free ? 'Картинка' : 'Фигурка',
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          ),
           // Фигурка на кусочке полки рядом с книгой — видно, какого она роста.
           Container(
             height: 170,
@@ -480,12 +530,16 @@ class _FigureSheetState extends State<_FigureSheet> {
               ],
             ),
           ),
-          const _Caption('Размер'),
-          ThickSlider(
-            value: _figure.size,
-            label: 'Размер',
-            onChanged: (v) => setState(() => _figure = _figure.copyWith(size: v)),
-          ),
+          if (!widget.free) ...[
+            const _Caption('Размер'),
+            ThickSlider(
+              value: _figure.size,
+              label: 'Размер',
+              onChanged: (v) => setState(() => _figure = _figure.copyWith(size: v)),
+            ),
+            QuietButton(label: 'Ставить где угодно', onPressed: () => _close(free: true)),
+          ],
+          QuietButton(label: 'Убрать фон', onPressed: _background),
           Row(
             spacing: 10,
             children: [
@@ -532,8 +586,8 @@ class _FigureSheetState extends State<_FigureSheet> {
             ),
           ] else
             Text(
-              'Лучше всего смотрится картинка с прозрачным фоном (PNG): на iPhone '
-              'долгое нажатие на предмет на фото — «Скопировать» или «Поделиться».',
+              '«Убрать фон» оставит от фото только сам предмет; край можно поправить '
+              'пальцем. Рамка подходит фото с фоном.',
               style: TextStyle(fontSize: 13, color: Graphite.textMuted),
             ),
           QuietButton(
@@ -550,10 +604,7 @@ class _FigureSheetState extends State<_FigureSheet> {
                 child: OutlineButton(label: 'Отмена', onPressed: () => Navigator.of(context).pop()),
               ),
               Expanded(
-                child: AccentButton(
-                  label: 'Готово',
-                  onPressed: () => Navigator.of(context).pop(_figure),
-                ),
+                child: AccentButton(label: 'Готово', onPressed: _close),
               ),
             ],
           ),
