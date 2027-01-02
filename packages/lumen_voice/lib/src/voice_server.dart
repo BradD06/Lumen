@@ -360,6 +360,20 @@ final class VoiceServer {
     return null;
   }
 
+  // ——— Интонации заранее ———
+
+  /// Расставить интонации в частях книги [parts] (теми же частями их потом просит [speak]):
+  /// решения остаются на сервере. Сервер, который этого не умеет, отвечает 404; нейросеть ещё
+  /// загружается — [VoiceErrorKind.starting].
+  Future<void> prepareMarks(List<String> parts, {String? language, required String book}) => _send(
+    () => _client.post(
+      link.marks,
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'parts': parts, 'language': ?VoiceLanguages.code(language), 'book': book}),
+    ),
+    moodsTimeout,
+  );
+
   // ——— Главы заранее ———
 
   /// Попросить озвучить главы заранее. `null` — этот сервер заказов не берёт (старый или

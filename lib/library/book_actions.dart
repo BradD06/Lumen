@@ -87,7 +87,9 @@ Future<void> showBookActions(
     state: StageState(
       changes: Listenable.merge([n, n.voicing, n.cloudVoice]),
       status: (_) {
-        if (n.preparing(book.id)) return PreparingBar(cast: n.castOf(book.id));
+        if (n.preparation(book.id) case final p?) {
+          return PreparingBar(preparation: p, waiting: n.waitsForBook(book.id));
+        }
         final voicing = n.voicing.openOf(book.id);
         if (voicing.isNotEmpty) return VoicingBar(jobs: voicing);
         return CloudVoiceBar.shows(n.cloudVoice, book.id)

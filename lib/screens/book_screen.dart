@@ -17,6 +17,7 @@ import '../narration/music.dart';
 import '../narration/narration_controller.dart';
 import '../narration/narration_scope.dart';
 import '../narration/narration_sheets.dart';
+import '../narration/preparing_bar.dart';
 import '../reader/chapter_header.dart';
 import '../reader/full_player.dart';
 import '../reader/narration_controls.dart';
@@ -134,6 +135,7 @@ class _BookScreenState extends State<BookScreen> {
     // Книга из каталога: какие главы уже озвучены.
     if (book != null) await narration.catalog.prepare(book);
     if (!mounted) return;
+    if (book != null) narration.bookOpened(book);
     setState(() {
       _book = book;
       _progress = progress;
@@ -217,6 +219,14 @@ class _BookScreenState extends State<BookScreen> {
                         ),
                 ),
               ),
+            ),
+          // Под шапкой книги: первый раз она готовится к прослушиванию.
+          if (ready && book != null)
+            Positioned(
+              left: 16,
+              right: 16,
+              top: ChapterHeader.heightOf(context) + 8,
+              child: Center(child: PreparingCard(bookId: book.id)),
             ),
           if (_loaded && (book == null || book.chapters.isEmpty))
             Center(
@@ -704,10 +714,9 @@ class _ChapterTextScreenState extends State<ChapterTextScreen> {
 
   /// Герои книги готовятся: виден и до первой фразы, сразу после «Слушать».
   String? _preparingNotice(NarrationController n) {
-    if (!n.preparing(widget.book.id)) return null;
-    final cast = n.castOf(widget.book.id);
-    const text = 'Книга готовится к прослушиванию';
-    return cast == null ? text : '$text · ${(cast.progress * 100).round()}%';
+    final p = n.preparation(widget.book.id);
+    if (p == null || n.state.playing) return null;
+    return 'Книга готовится · ${(p.share * 100).floor()} %';
   }
 
   static String? _noticeOf(NarrationController n) {

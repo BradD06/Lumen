@@ -50,6 +50,9 @@ final class ServerLink {
   /// Настроение сцен в куске книги: под него подбирается музыка.
   Uri get moods => _at('/v1/moods');
 
+  /// Интонации для голоса заранее.
+  Uri get marks => _at('/v1/marks');
+
   /// Каталог: книги, озвученные на сервере заранее.
   Uri get catalog => _at('/v1/catalog');
 
