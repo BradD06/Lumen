@@ -72,11 +72,16 @@ class BookMarking extends ChangeNotifier {
   /// Книга размечается прямо сейчас.
   bool isMarking(String bookId) => _running && _queue.firstOrNull == bookId;
 
-  /// Разметить книгу, если ещё не размечена.
-  void add(String bookId) {
+  /// Разметить книгу, если ещё не размечена; [first] — раньше остальных: её открыли.
+  void add(String bookId, {bool first = false}) {
     if (!(of(bookId)?.isReady ?? false)) {
       final queue = _queue;
-      if (!queue.contains(bookId)) _prefs.setString(_queueKey, [...queue, bookId].join(','));
+      if (first && queue.firstOrNull != bookId) {
+        final rest = queue.where((other) => other != bookId);
+        _prefs.setString(_queueKey, [bookId, ...rest].join(','));
+      } else if (!queue.contains(bookId)) {
+        _prefs.setString(_queueKey, [...queue, bookId].join(','));
+      }
     }
     kick();
   }
@@ -91,6 +96,8 @@ class BookMarking extends ChangeNotifier {
         _tell();
       }),
     );
+    // Не сразу: просят и посреди построения экрана.
+    scheduleMicrotask(_tell);
   }
 
   void _tell() {
@@ -102,6 +109,8 @@ class BookMarking extends ChangeNotifier {
       final id = _queue.firstOrNull;
       if (id == null) return;
       if (!await _mark(id)) return;
+      // Посреди книги открыли другую: сначала она, эта продолжится с того же места.
+      if (_queue.firstOrNull != id && !(of(id)?.isReady ?? true)) continue;
       _prefs.setString(_queueKey, _queue.where((other) => other != id).join(','));
       _tell();
     }
@@ -131,6 +140,7 @@ class BookMarking extends ChangeNotifier {
       moods = moods.plus(pieces[moods.done], scenes ?? const [], total: pieces.length);
       _prefs.setString('$prefix$id', moods.encode());
       _tell();
+      if (_queue.firstOrNull != id) return true;
       // Сервер проснулся: дальше по нескольку. Ошибку куска покажет `await`, когда дойдёт до него.
       while (sent.length < _together && next < pieces.length) {
         sent.add(_ask(pieces[next++].texts)..ignore());

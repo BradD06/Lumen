@@ -16,10 +16,14 @@ import 'book_voicing.dart';
 import '../catalog/catalog_shelf.dart';
 import 'cloud_voice.dart';
 import 'media_session.dart';
+import 'book_cues.dart';
 import 'book_marking.dart';
 import 'music.dart';
 import 'prefs.dart';
 import 'ready_notice.dart';
+
+/// Как готовится книга: какая часть сделана (0…1) и что делается сейчас.
+typedef Preparation = ({double share, String step});
 
 /// Озвучка книги на всё приложение: одна книга играет, пока ходишь по разделам
 /// (мини-плеер над островом), в фоне и с экрана блокировки.
@@ -102,11 +106,13 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   var _voicingActive = false;
   var _cloudActive = false;
+  var _cuesActive = false;
 
-  void _tellActive({bool? voicing, bool? cloud}) {
+  void _tellActive({bool? voicing, bool? cloud, bool? cues}) {
+    _cuesActive = cues ?? _cuesActive;
     _voicingActive = voicing ?? _voicingActive;
     _cloudActive = cloud ?? _cloudActive;
-    onVoicing?.call(_voicingActive || _cloudActive);
+    onVoicing?.call(_voicingActive || _cloudActive || _cuesActive);
   }
 
   /// Из каких фраз состоит глава, озвученная заранее.
@@ -385,7 +391,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     final book = _book;
     final voice = _serverVoice;
     // Пока диктор учится играть героев, каждая фраза ещё сменит озвучку.
-    if (book == null || voice == null || preparing(book.id)) return;
+    if (book == null || voice == null || _holds(book.id)) return;
     // Книга из каталога уже озвучена: её звук скачивается, а не готовится заново.
     if (book.catalog != null) return;
     var from = state.offset;
@@ -496,7 +502,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void allowServerText({bool andPlay = true}) {
     _prefs.setBool(_consentKey, true);
     _applyServer();
-    marking.kick();
+    resumePreparing();
     if (andPlay) play();
   }
 
@@ -603,8 +609,45 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     return parts.length == 2 ? (parts[0] == CastState.ready.name, parts[1]) : null;
   }
 
-  /// Книга ещё готовится: сервер ищет героев или диктор учится их играть. Голос подождёт.
-  bool preparing(String bookId) {
+  /// Книга ещё готовится: это видно на экранах ([preparation]).
+  bool preparing(String bookId) => preparation(bookId) != null;
+
+  /// Как идёт подготовка книги; `null` — готова или сейчас ею никто не занят.
+  Preparation? preparation(String bookId) {
+    if (_castPreparing(bookId)) {
+      final cast = castOf(bookId);
+      final step = cast?.step ?? '';
+      return (share: cast?.progress ?? 0, step: step.isEmpty ? 'Знакомлюсь с героями книги' : step);
+    }
+    final voice = cues.isMarking(bookId);
+    final music = marking.isMarking(bookId);
+    if (!voice && !music) return null;
+    final moods = marking.of(bookId);
+    final heard = moods == null || moods.total == 0 ? 0.0 : moods.done / moods.total;
+    if (!voice && !cues.isReady(bookId)) return (share: heard, step: 'Подбираю музыку к сценам');
+    // Интонаций в книге больше, чем сцен, и идут они дольше. Музыку сервер может и не
+    // размечать: тогда полоса — одни интонации.
+    final said = voice ? cues.share : 1.0;
+    return (
+      share: music || (moods?.isReady ?? false) ? said * .8 + heard * .2 : said,
+      step: !voice
+          ? 'Подбираю музыку к сценам'
+          : cues.awake
+          ? 'Расставляю интонации для голоса'
+          : 'Сервер просыпается',
+    );
+  }
+
+  /// «Слушать» нажали, и голос ждёт, пока книга будет готова.
+  bool waitsForBook(String bookId) => _playWhenReady == bookId;
+
+  /// Голос подождёт эту книгу: нажавший «Слушать» ещё раз не ждёт ([_early]).
+  bool _holds(String bookId) =>
+      _castPreparing(bookId) || cues.isMarking(bookId) && !_early.contains(bookId);
+  final _early = <String>{};
+
+  /// Сервер ищет героев или диктор учится их играть.
+  bool _castPreparing(String bookId) {
     if (!heroVoices) return false;
     if (_asking.contains(bookId)) return true;
     final cast = castOf(bookId);
@@ -656,8 +699,69 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
         allowed: () => !_systemOnly && (!asksConsent || (_prefs.getBool(_consentKey) ?? false)),
       )..addListener(() {
         _updateMusic();
-        notifyListeners();
+        _preparationMoved();
       });
+
+  /// Интонации книг: сервер голоса расставляет их заранее, когда книгу впервые открыли.
+  late final cues = BookCues(
+    prefs: _prefs,
+    book: (id) async => _book?.id == id ? _book : await _store?.book(id),
+    server: () => _server,
+    allowed: marking.allowed,
+    textOf: (book, index, server) {
+      final chapter = book.chapters[index];
+      final (text, parts) = _chapterParts[chapter] ??= _split(book, chapter);
+      if (!text.readableBy(server)) return null;
+      return (
+        language: text.language,
+        parts: [
+          for (final part in parts)
+            if (part.spoken.trim().isNotEmpty) part.spoken,
+        ],
+      );
+    },
+    onReady: (book, took) {
+      // Управились за секунды (сервер эту книгу уже знал) — сообщать не о чем.
+      if (took > const Duration(seconds: 20) || !_onScreen) _prepared[book.id] = book.title;
+    },
+    onActive: (active) => _tellActive(cues: active),
+  )..addListener(_preparationMoved);
+
+  /// Книги, о готовности которых осталось сообщить: имя по id.
+  final _prepared = <String, String>{};
+
+  /// Книгу открыли: впервые — сервер сразу размечает её целиком, и интонации, и музыку.
+  void bookOpened(Book book) {
+    if (book.catalog != null || book.chapters.isEmpty) return;
+    marking.add(book.id, first: true);
+    cues.add(book.id);
+  }
+
+  /// Продолжить подготовку: приложение снова перед глазами или его разбудила система.
+  Future<void> resumePreparing() {
+    marking.kick();
+    return cues.kick();
+  }
+
+  void _preparationMoved() {
+    if (_closed) return;
+    String? started;
+    if (_playWhenReady case final id? when !_holds(id)) {
+      _playWhenReady = null;
+      if (_book?.id == id && _onScreen) {
+        started = id;
+        _startVoice();
+      }
+    }
+    for (final MapEntry(key: id, value: title) in _prepared.entries.toList()) {
+      if (marking.isMarking(id)) continue;
+      _prepared.remove(id);
+      if (id != started) unawaited(ReadyNotice.bookReady(title));
+    }
+    _updateSilence();
+    notifyListeners();
+  }
+
   double _musicLevel = 0;
   Timer? _fader;
 
@@ -695,7 +799,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     await cloudVoice.start();
     _offerVoiced();
     _refreshRecording();
-    marking.kick();
+    resumePreparing();
   }
 
   var _started = false;
@@ -875,8 +979,10 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     }
     _watchFor(book);
     // Книга готовится: экраны показывают, сколько осталось; голос начнёт, когда готово.
-    if (preparing(book.id)) {
+    // Нажали ещё раз — ждать не хотят.
+    if (_holds(book.id) && (_castPreparing(book.id) || _playWhenReady != book.id)) {
       _playWhenReady = book.id;
+      _updateSilence();
       notifyListeners();
       return;
     }
@@ -885,6 +991,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
 
   void _startVoice() {
     _playWhenReady = null;
+    // Раз голос начал, подготовка его больше не останавливает, даже если продолжится потом.
+    if (_book case final book?) _early.add(book.id);
     _sleepFade.cancel();
     narrator.play();
     _markForMusic();
@@ -893,6 +1001,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   @override
   void pause() {
     _playWhenReady = null;
+    _updateSilence();
     narrator.pause();
     _sleepFade.cancel();
     _musicStep = _quickStep;
@@ -1065,6 +1174,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     if (folder == null) return;
     await voicing.forget(bookId);
     await cloudVoice.forget(bookId);
+    cues.forget(bookId);
     await (_cache ?? PhraseCache(await folder)).clearBook(bookId);
     if (_book?.id == bookId) {
       narrator.forgetServerAudio();
@@ -1220,7 +1330,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     }
     books.values.forEach(_watchFor);
     // Другому диктору готовить нечего — ждавший голос начинает.
-    if (_playWhenReady case final id? when !preparing(id)) _startVoice();
+    if (_playWhenReady case final id? when !_holds(id)) _startVoice();
   }
 
   void _forget(String bookId) {
@@ -1317,7 +1427,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
       _forget(book.id);
       if (error.status == 404) _noCast.add(_castKey(book.id));
     }
-    if (_playWhenReady == book.id && !preparing(book.id)) _startVoice();
+    if (_playWhenReady == book.id && !_holds(book.id)) _startVoice();
     notifyListeners();
   }
 
@@ -1663,7 +1773,8 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
   void _updateSilence() {
     final player = silence;
     if (player == null || !keepAwake) return;
-    final needed = state.playing && !(_mix.musicOn);
+    // И пока голос ждёт книгу: свёрнутое приложение доведёт подготовку до конца.
+    final needed = state.playing && !(_mix.musicOn) || _playWhenReady != null;
     if (needed) {
       unawaited(_silenceFile().then((path) => player.play(path, asset: false)));
     } else {
@@ -1826,6 +1937,7 @@ class NarrationController extends ChangeNotifier implements MediaCommands {
     voicing.dispose();
     cloudVoice.dispose();
     marking.dispose();
+    cues.dispose();
     narrator.dispose();
     live.dispose();
     consentAsked.dispose();

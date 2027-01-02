@@ -61,8 +61,8 @@ class MiniPlayer extends StatelessWidget {
             .ofBook(chars),
       ),
     );
-    final subtitle = n.preparing(book.id)
-        ? 'Готовлю книгу к прослушиванию'
+    final subtitle = n.preparing(book.id) && !s.playing
+        ? 'Книга готовится'
         : n.waitingText ?? chapter.title;
     final body = SizedBox(
       height: height,

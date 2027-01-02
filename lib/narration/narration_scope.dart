@@ -62,6 +62,7 @@ Future<NarrationController> openNarration() async {
 Future<void> startNarration(NarrationController controller, BookStore store) async {
   controller.attachStore(store);
   VoicingBackground.attach(() async {
+    await controller.resumePreparing();
     await controller.voicing.checkNow();
     await controller.cloudVoice.kick();
   });
@@ -101,9 +102,17 @@ class NarrationScope extends StatefulWidget {
 
 class _NarrationScopeState extends State<NarrationScope> {
   late final NarrationController _controller = widget.controller ?? NarrationController.silent();
+  late final _life = AppLifecycleListener(onResume: () => _controller.resumePreparing());
+
+  @override
+  void initState() {
+    super.initState();
+    _life;
+  }
 
   @override
   void dispose() {
+    _life.dispose();
     // Своя (беззвучная) озвучка живёт вместе с окном; настоящую закрывает приложение.
     if (widget.controller == null) _controller.dispose();
     super.dispose();

@@ -10,6 +10,7 @@ import 'account/purchases.dart';
 import 'app.dart';
 import 'library/library_scope.dart';
 import 'narration/narration_scope.dart';
+import 'narration/ready_notice.dart';
 import 'screens/about_group.dart';
 import 'narration/secure_secret_store.dart';
 import 'sync/open_sync.dart';
@@ -50,6 +51,7 @@ Future<void> main() async {
   }
   if (narration.startupError == null) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(ReadyNotice.ask());
       unawaited(startNarration(narration, library));
       if (account != null) unawaited(account.start());
     });
